@@ -2,8 +2,11 @@
 // (lms-high-time/learning-services#688): localStorage (quiz answers in
 // progress, editor state), sessionStorage, IndexedDB (frappe-ui's resource
 // cache: courses, progress, notifications) and Cache Storage (the service
-// worker's page cache). The logout response also carries
-// `Clear-Site-Data`; this covers browsers that ignore that header.
+// worker's page cache). The same happens when the server ends the session on
+// its own and answers SessionExpired (`clearOnSessionExpiry`). The server's
+// `Clear-Site-Data` clears only the HTTP cache: with "storage" Chrome held the
+// response indefinitely and kept the session cookie, and logging out hung
+// (lms-high-time/learning-services#866).
 //
 // IndexedDB stores are emptied rather than the databases deleted: frappe-ui
 // keeps its connection open, and `deleteDatabase` would wait on it until the
@@ -40,10 +43,13 @@ const clearDatabase = (factory: IDBFactory, name: string): Promise<void> =>
 			}
 			const tx = db.transaction(stores, 'readwrite')
 			stores.forEach((store) => tx.objectStore(store).clear())
-			tx.oncomplete = tx.onerror = tx.onabort = () => {
-				db.close()
-				resolve()
-			}
+			tx.oncomplete =
+				tx.onerror =
+				tx.onabort =
+					() => {
+						db.close()
+						resolve()
+					}
 		}
 	})
 
@@ -85,3 +91,26 @@ export const clearBrowserData = async (): Promise<void> => {
 		new Promise((resolve) => setTimeout(resolve, TIMEOUT_MS)),
 	])
 }
+
+// The cleanup running for a SessionExpired answer: the app's requests at
+// start fail together, and one cleanup serves them all.
+let expiryCleanup: Promise<void> | null = null
+
+// Wraps frappe-ui's resource fetcher: a request the server answers with
+// SessionExpired (the session expired or was ended on another device) clears
+// the site storage before the error reaches the caller.
+export const clearOnSessionExpiry =
+	<A extends unknown[], R>(fetcher: (...args: A) => Promise<R>) =>
+	async (...args: A): Promise<R> => {
+		try {
+			return await fetcher(...args)
+		} catch (error) {
+			if ((error as { exc_type?: string })?.exc_type === 'SessionExpired') {
+				expiryCleanup ??= clearBrowserData().finally(
+					() => (expiryCleanup = null),
+				)
+				await expiryCleanup
+			}
+			throw error
+		}
+	}
