@@ -31,7 +31,7 @@ app.provide('$socket', initSocket())
 // After the translations, so the first paint is already Russian — strings a
 // component builds once in setup would not update on a late answer (#564).
 Promise.all([translationsReady(), browserDataChecked]).then(() =>
-	app.mount('#app'),
+	app.mount('#app')
 )
 
 const { userResource, allUsers } = usersStore()
