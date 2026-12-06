@@ -114,3 +114,32 @@ export const clearOnSessionExpiry =
 			throw error
 		}
 	}
+
+// Who the data in this browser belongs to. More often than SessionExpired the
+// session ends on the page load itself: the expired `sid` reaches the server
+// with the document request, which answers as a guest and drops the cookies,
+// so the app starts as a guest and never sees SessionExpired
+// (lms-high-time/learning-services#866). At start the stored owner is
+// compared with the current user, and another user's data is cleared.
+const OWNER_KEY = 'browserDataOwner'
+
+const currentUser = (): string | null => {
+	const user = new URLSearchParams(document.cookie.split('; ').join('&')).get(
+		'user_id',
+	)
+	return user && user !== 'Guest' ? user : null
+}
+
+export const clearIfOwnerChanged = async (): Promise<void> => {
+	const user = currentUser()
+	let owner: string | null = null
+	try {
+		owner = localStorage.getItem(OWNER_KEY)
+	} catch {}
+	if (owner && owner !== user) await clearBrowserData()
+	if (user && owner !== user) {
+		try {
+			localStorage.setItem(OWNER_KEY, user)
+		} catch {}
+	}
+}

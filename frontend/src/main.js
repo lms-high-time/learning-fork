@@ -11,7 +11,10 @@ import { initSocket } from './socket'
 import { FrappeUI, setConfig, frappeRequest, pageMetaPlugin } from 'frappe-ui'
 import { installTelemetry } from './telemetry'
 import { registerDirectives } from './directives'
-import { clearOnSessionExpiry } from '@/utils/browserData'
+import { clearIfOwnerChanged, clearOnSessionExpiry } from '@/utils/browserData'
+
+// Before anything reads the stored data (lms-high-time/learning-services#866).
+const browserDataChecked = clearIfOwnerChanged()
 
 let pinia = createPinia()
 let app = createApp(App)
@@ -27,7 +30,9 @@ app.provide('$dayjs', dayjs)
 app.provide('$socket', initSocket())
 // After the translations, so the first paint is already Russian — strings a
 // component builds once in setup would not update on a late answer (#564).
-translationsReady().then(() => app.mount('#app'))
+Promise.all([translationsReady(), browserDataChecked]).then(() =>
+	app.mount('#app')
+)
 
 const { userResource, allUsers } = usersStore()
 app.provide('$user', userResource)
