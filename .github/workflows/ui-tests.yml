@@ -119,8 +119,13 @@ jobs:
           cd ~/frappe-bench/apps/lms
           yarn add cypress@^10 --no-lockfile -W
 
+      # Electron bundled with Cypress rather than the runner's Chrome: Frappe
+      # pins Cypress 13, and between specs it clears browser data for origin
+      # "*", which Chrome 158 rejects ("* is not a valid URL") — the second spec
+      # of every split failed before its first test. Electron moves with
+      # Cypress, not with the runner image (lms-high-time/learning-services#867).
       - name: UI Tests
-        run: cd ~/frappe-bench/ && bench --site lms.test run-ui-tests lms --headless
+        run: cd ~/frappe-bench/ && bench --site lms.test run-ui-tests lms --headless --browser electron
         env:
           CYPRESS_BASE_URL: http://lms.test:8000
           SPLIT: ${{ strategy.job-total }}
