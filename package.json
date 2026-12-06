@@ -39,6 +39,6 @@
     "pre-commit": "^1.2.2"
   },
   "resolutions": {
-    "pre-commit/cross-spawn": "6.0.7"
+    "pre-commit/cross-spawn": "6.0.8"
   }
 }
