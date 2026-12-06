@@ -562,7 +562,7 @@ msgstr "Вы уверены, что хотите отменить эту оце�
 
 #: frontend/src/components/Sidebar/UserDropdown.vue:237
 msgid "Are you sure you want to clear the demo data? This would delete the course \"A guide  to Frappe Learning\" along with all its associated data. This action cannot be undone."
-msgstr ""
+msgstr "Удалить демо-данные? Вместе с ними удалится курс «A guide to Frappe Learning» и всё, что с ним связано. Вернуть их будет нельзя."
 
 #: frontend/src/pages/Programs/ProgramForm.vue:556
 msgid "Are you sure you want to delete this program? This action cannot be undone."
@@ -1076,7 +1076,7 @@ msgstr "Содержимое"
 
 #: frontend/src/components/Sidebar/AppSidebar.vue:186
 msgid "Book a free onboarding session with the Frappe team"
-msgstr ""
+msgstr "Записаться на бесплатное знакомство с командой Frappe"
 
 #. Option for the 'Collaboration Preference' (Select) field in DocType 'User'
 #: lms/fixtures/custom_field.json
@@ -1344,7 +1344,7 @@ msgstr "Глава успешно добавлена"
 
 #: frontend/src/components/CourseOutline.vue:275
 msgid "Chapter renamed successfully"
-msgstr ""
+msgstr "Глава переименована"
 
 #: frontend/src/components/Modals/ChapterModal.vue:182
 msgid "Chapter updated successfully"
@@ -1730,7 +1730,7 @@ msgstr "Подтвердить"
 
 #: frontend/src/components/UpcomingEvaluations.vue:196
 msgid "Confirm Cancellation?"
-msgstr ""
+msgstr "Отменить запись?"
 
 #: frontend/src/pages/Programs/ProgramEnrollment.vue:95
 msgid "Confirm Enrollment"
@@ -1742,7 +1742,7 @@ msgstr ""
 
 #: frontend/src/components/Sidebar/UserDropdown.vue:236
 msgid "Confirm clearing demo data?"
-msgstr ""
+msgstr "Удалить демо-данные?"
 
 #: frontend/src/pages/Batches/BatchForm.vue:557
 msgid "Confirm your action to delete"
@@ -1851,7 +1851,7 @@ msgstr ""
 #: frontend/src/pages/Batches/BatchDetail.vue:271
 #: frontend/src/pages/Courses/CourseDetail.vue:256
 msgid "Could not update publish status"
-msgstr ""
+msgstr "Не удалось изменить публикацию"
 
 #. Label of the country (Link) field in DocType 'User'
 #. Label of the country (Link) field in DocType 'Job Opportunity'
@@ -1972,7 +1972,7 @@ msgstr "Завершение курса"
 
 #: frontend/src/pages/Courses/CourseOverview.vue:110
 msgid "Course Content coming soon!"
-msgstr ""
+msgstr "Содержание курса скоро появится"
 
 #. Label of the course_count (Int) field in DocType 'LMS Program'
 #: lms/lms/doctype/lms_program/lms_program.json
@@ -2101,7 +2101,7 @@ msgstr "Курс уже добавлен в программу"
 
 #: frontend/src/pages/Courses/CourseOverview.vue:93
 msgid "Course content"
-msgstr ""
+msgstr "Содержание курса"
 
 #: frontend/src/pages/Courses/NewCourseModal.vue:315
 msgid "Course created successfully"
@@ -2125,7 +2125,7 @@ msgstr ""
 
 #: frontend/src/pages/Courses/CourseDetail.vue:317
 msgid "Course editor"
-msgstr ""
+msgstr "Редактор курса"
 
 #: lms/lms/doctype/lms_certificate/lms_certificate.py:69
 msgid "Course or Batch is required to issue a certificate."
@@ -2141,7 +2141,7 @@ msgstr ""
 
 #: frontend/src/pages/Courses/CourseDetail.vue:248
 msgid "Course published"
-msgstr ""
+msgstr "Курс опубликован"
 
 #: frontend/src/pages/Courses/CourseThumbnailField.vue:4
 #: frontend/src/pages/Courses/CourseThumbnailField.vue:26
@@ -2151,7 +2151,7 @@ msgstr ""
 
 #: frontend/src/pages/Courses/CourseDetail.vue:248
 msgid "Course unpublished"
-msgstr ""
+msgstr "Курс снят с публикации"
 
 #: frontend/src/pages/Courses/CourseForm.vue:224
 msgid "Course updated successfully"
@@ -2289,7 +2289,7 @@ msgstr ""
 
 #: frontend/src/components/CourseOutline.vue:34
 msgid "Create chapter"
-msgstr ""
+msgstr "Создать главу"
 
 #: frontend/src/components/Sidebar/AppSidebar.vue:523
 msgid "Create your first batch"
@@ -2567,7 +2567,7 @@ msgstr ""
 
 #: frontend/src/components/Sidebar/UserDropdown.vue:258
 msgid "Demo data cleared successfully"
-msgstr ""
+msgstr "Демо-данные удалены"
 
 #. Label of the description (Text Editor) field in DocType 'Job Opportunity'
 #. Label of a field in the job-opportunity Web Form
@@ -2604,7 +2604,7 @@ msgstr "Детали"
 
 #: frontend/src/components/Modals/DiscussionModal.vue:70
 msgid "Details cannot be empty."
-msgstr ""
+msgstr "Добавьте описание."
 
 #: frontend/src/pages/Courses/CourseImportModal.vue:28
 msgid "Device"
@@ -3027,7 +3027,7 @@ msgstr ""
 #: frontend/src/pages/Courses/CourseDetail.vue:82
 #: frontend/src/pages/Courses/CourseEnrollmentModal.vue:41
 msgid "Enroll"
-msgstr ""
+msgstr "Записаться"
 
 #: frontend/src/pages/Programs/ProgramForm.vue:171
 msgid "Enroll Member to Program"
@@ -3143,7 +3143,7 @@ msgstr "Ошибка"
 
 #: frontend/src/components/Controls/Uploader.vue:103
 msgid "Error Uploading File"
-msgstr ""
+msgstr "Не удалось загрузить файл"
 
 #: frontend/src/components/Settings/GoogleMeetAccountForm.vue:156
 msgid "Error creating Google Meet Account"
@@ -3249,7 +3249,7 @@ msgstr ""
 
 #: frontend/src/components/UpcomingEvaluations.vue:209
 msgid "Evaluation cancelled successfully"
-msgstr ""
+msgstr "Запись на проверку отменена"
 
 #: lms/lms/doctype/lms_batch/lms_batch.py:92
 msgid "Evaluation end date cannot be less than the batch end date."
@@ -3438,7 +3438,7 @@ msgstr "Не удалось получить данные посещаемост
 
 #: frontend/src/pages/Profile.vue:284
 msgid "Failed to refresh session"
-msgstr ""
+msgstr "Не удалось обновить сессию"
 
 #: frontend/src/components/ContactUsEmail.vue:57
 msgid "Failed to send email"
@@ -3910,7 +3910,7 @@ msgstr "Сервер"
 #: frontend/src/components/LessonHelp.vue:2
 #: frontend/src/pages/Courses/CourseDetail.vue:51
 msgid "How to edit a lesson"
-msgstr ""
+msgstr "Как редактировать урок"
 
 #. Option for the 'Work Mode' (Select) field in DocType 'Job Opportunity'
 #: frontend/src/pages/JobForm.vue:294 frontend/src/pages/Jobs.vue:341
@@ -3929,7 +3929,7 @@ msgstr "Я рад сообщить вам, что вы успешно получ
 
 #: frontend/src/pages/ProfileAbout.vue:166
 msgid "I am happy to announce that I earned the {0} badge on {1} at {2}"
-msgstr ""
+msgstr "Мой новый бейдж «{0}»: получен {1} на {2}"
 
 #: frontend/src/pages/ProfileEvaluator.vue:101
 msgid "I am unavailable"
@@ -4019,11 +4019,11 @@ msgstr "Импортная партия"
 
 #: frontend/src/pages/Courses/Courses.vue:338
 msgid "Import via Data Import Tool"
-msgstr ""
+msgstr "Импорт через загрузку данных"
 
 #: frontend/src/pages/Courses/Courses.vue:348
 msgid "Import via ZIP"
-msgstr ""
+msgstr "Импорт из ZIP"
 
 #. Option for the 'Status' (Select) field in DocType 'LMS Certificate
 #. Evaluation'
@@ -5560,7 +5560,7 @@ msgstr "Изменений для сохранения нет"
 
 #: frontend/src/components/CourseOutline.vue:29
 msgid "No chapters yet"
-msgstr ""
+msgstr "Глав пока нет"
 
 #: frontend/src/components/Settings/Coupons/CouponList.vue:117
 msgid "No coupons selected for deletion"
@@ -5622,7 +5622,7 @@ msgstr "Еще не добавлено ни одного теста."
 
 #: frontend/src/components/Notifications/NotificationPanel.vue:127
 msgid "No read notifications"
-msgstr ""
+msgstr "Прочитанных уведомлений нет"
 
 #: frontend/src/components/Controls/MultiSelect.vue:74
 msgid "No results found"
@@ -5661,7 +5661,7 @@ msgstr ""
 
 #: frontend/src/components/Notifications/NotificationPanel.vue:126
 msgid "No unread notifications"
-msgstr ""
+msgstr "Непрочитанных уведомлений нет"
 
 #: lms/templates/course_list.html:13
 msgid "No {0}"
@@ -5746,7 +5746,7 @@ msgstr "Уведомления"
 
 #: frontend/src/components/Notifications/NotificationPanel.vue:133
 msgid "Notifications you have read will appear here."
-msgstr ""
+msgstr "Здесь будут прочитанные уведомления."
 
 #: lms/lms/widgets/NoPreviewModal.html:30
 msgid "Notify me when available"
@@ -5891,7 +5891,7 @@ msgstr "Открыто для"
 #: frontend/src/pages/CertifiedParticipants.vue:48
 #: frontend/src/pages/Profile.vue:69
 msgid "Open to Work"
-msgstr ""
+msgstr "Ищет работу"
 
 #. Label of the option (Data) field in DocType 'LMS Option'
 #: frontend/src/components/Modals/Question.vue:67
@@ -6228,7 +6228,7 @@ msgstr "В ожидании"
 
 #: frontend/src/pages/Profile.vue:296
 msgid "People"
-msgstr ""
+msgstr "Люди"
 
 #. Option for the 'Discount Type' (Select) field in DocType 'LMS Coupon'
 #. Label of the percentage (Int) field in DocType 'LMS Quiz Submission'
@@ -6419,7 +6419,7 @@ msgstr "Пожалуйста, выберите курс"
 
 #: frontend/src/components/Modals/EvaluationModal.vue:57
 msgid "Please select a course to view available slots."
-msgstr ""
+msgstr "Выберите курс, чтобы увидеть свободное время."
 
 #: frontend/src/components/Modals/LiveClassModal.vue:203
 msgid "Please select a date."
@@ -6551,7 +6551,7 @@ msgstr "Почтовый индекс"
 
 #: frontend/src/components/Sidebar/AppSidebar.vue:204
 msgid "Powered by Frappe Learning"
-msgstr ""
+msgstr "Работает на Frappe Learning"
 
 #. Name of a DocType
 #: lms/lms/doctype/preferred_function/preferred_function.json
@@ -7091,7 +7091,7 @@ msgstr "Ответ обязателен"
 #: frontend/src/components/DiscussionReplies.vue:182
 #: frontend/src/components/DiscussionReplies.vue:205
 msgid "Reply cannot be empty."
-msgstr ""
+msgstr "Напишите ответ."
 
 #: lms/lms/widgets/RequestInvite.html:7
 msgid "Request Invite"
@@ -7363,11 +7363,11 @@ msgstr "Смотреть все"
 
 #: frontend/src/components/CourseReviews.vue:81
 msgid "See less"
-msgstr ""
+msgstr "Свернуть"
 
 #: frontend/src/components/CourseReviews.vue:81
 msgid "See more"
-msgstr ""
+msgstr "Читать дальше"
 
 #: frontend/src/components/Settings/Badges/BadgeAssignmentForm.vue:41
 msgid "Select Date"
@@ -7391,7 +7391,7 @@ msgstr "Выберите вопрос"
 
 #: frontend/src/components/Discussions.vue:72
 msgid "Select a question to view the thread"
-msgstr ""
+msgstr "Выберите вопрос, чтобы открыть обсуждение"
 
 #: frontend/src/components/AssessmentPlugin.vue:27
 msgid "Select a quiz"
@@ -7505,7 +7505,7 @@ msgstr "Время начала сеанса"
 
 #: frontend/src/pages/Profile.vue:280
 msgid "Session refreshed successfully"
-msgstr ""
+msgstr "Сессия обновлена"
 
 #: frontend/src/components/Controls/ColorSwatches.vue:11
 msgid "Set Color"
@@ -7682,7 +7682,7 @@ msgstr "Слот успешно удален"
 
 #: frontend/src/pages/Profile.vue:269
 msgid "Slots"
-msgstr ""
+msgstr "Слоты"
 
 #: frontend/src/pages/Batches/components/BatchCard.vue:27
 #: frontend/src/pages/Batches/components/BatchOverlay.vue:30
@@ -7841,7 +7841,7 @@ msgstr "Данные о студенте"
 
 #: frontend/src/pages/Courses/CourseDetail.vue:70
 msgid "Student View"
-msgstr ""
+msgstr "Как видит ученик"
 
 #: frontend/src/pages/Courses/CourseEnrollmentModal.vue:78
 msgid "Student enrolled successfully"
@@ -8111,7 +8111,7 @@ msgstr "Курс {0} теперь доступен на {1}."
 
 #: frontend/src/components/UpcomingEvaluations.vue:26
 msgid "The deadline to schedule evaluations has passed. Please contact the Instructor for assistance."
-msgstr ""
+msgstr "Срок записи на проверку прошёл. Напишите преподавателю, он поможет."
 
 #: lms/lms/doctype/lms_certificate_request/lms_certificate_request.py:70
 msgid "The evaluator of this course is unavailable from {0} to {1}. Please select a date after {1}"
@@ -8440,7 +8440,7 @@ msgstr "Заголовок"
 
 #: frontend/src/components/Modals/DiscussionModal.vue:66
 msgid "Title cannot be empty."
-msgstr ""
+msgstr "Укажите заголовок."
 
 #: frontend/src/components/Modals/ChapterModal.vue:159
 #: frontend/src/components/Modals/LessonModal.vue:131
@@ -8891,7 +8891,7 @@ msgstr "Посмотреть все отзывы"
 
 #: frontend/src/components/CourseReviews.vue:89
 msgid "View all reviews"
-msgstr ""
+msgstr "Все отзывы"
 
 #. Option for the 'Color' (Select) field in DocType 'LMS Course'
 #: lms/lms/doctype/lms_course/lms_course.json
@@ -9364,7 +9364,7 @@ msgstr "Чтобы пройти тест, вам нужно будет дать 
 
 #: frontend/src/components/Notifications/NotificationPanel.vue:132
 msgid "You're all caught up! Check back later for updates."
-msgstr ""
+msgstr "Вы всё прочитали. Новые уведомления появятся здесь."
 
 #: lms/templates/emails/batch_start_reminder_recorded.html:6
 msgid "You're enrolled and all set! The course content is ready, so you can start learning right away and go at your own pace."
@@ -9411,7 +9411,7 @@ msgstr "Ваша партия {0} начинается завтра"
 
 #: frontend/src/components/Controls/Uploader.vue:26
 msgid "Your browser does not support the video tag."
-msgstr ""
+msgstr "Браузер не может показать это видео."
 
 #: frontend/src/pages/ProfileEvaluator.vue:143
 msgid "Your calendar is set."
@@ -9556,7 +9556,7 @@ msgstr ""
 
 #: frontend/src/components/CourseReviews.vue:10
 msgid "course rating"
-msgstr ""
+msgstr "оценка курса"
 
 #: frontend/src/pages/Programs/StudentPrograms.vue:29
 msgid "courses"
@@ -9832,11 +9832,11 @@ msgstr "{0} не найден"
 
 #: frontend/src/components/Discussions.vue:52
 msgid "{0} replies"
-msgstr ""
+msgstr "Ответов: {0}"
 
 #: frontend/src/components/Discussions.vue:51
 msgid "{0} reply"
-msgstr ""
+msgstr "{0} ответ"
 
 #: frontend/src/pages/Jobs.vue:36
 msgid "{0} {1} Jobs"
@@ -11814,3 +11814,269 @@ msgstr "Ваш уровень:"
 #: frontend/src/components/CourseProgram/CourseCompetencies.vue
 msgid "What it is made of"
 msgstr "Из чего складывается"
+
+#: frontend/src/components/Layouts/DesktopLayout.vue
+#: frontend/src/components/Layouts/MobileLayout.vue
+#: frontend/src/components/Layouts/NoSidebarLayout.vue
+msgid "Skip to main content"
+msgstr "Перейти к содержимому"
+
+#: frontend/src/components/Layouts/MobileLayout.vue
+msgid "Primary"
+msgstr "Основное меню"
+
+#: frontend/src/components/Layouts/PageBody.vue
+msgid "Filters"
+msgstr "Фильтры"
+
+#: frontend/src/components/Layouts/ListPage.vue
+msgid "Could not count the list"
+msgstr "Не удалось посчитать записи"
+
+#: frontend/src/components/Layouts/ListPage.vue
+msgid "1 result loaded"
+msgstr "Загружен 1 результат"
+
+#: frontend/src/components/Layouts/ListPage.vue
+msgid "{0} results loaded"
+msgstr "Загружено результатов: {0}"
+
+#: frontend/src/components/Layouts/ListPage.vue
+#: frontend/src/utils/a11y.ts
+msgid "Loading…"
+msgstr "Загрузка…"
+
+#: frontend/src/components/ResponsiveListView.vue
+msgid "Selected rows"
+msgstr "Выбранные строки"
+
+#: frontend/src/components/ResponsiveListView.vue
+msgid "1 row selected"
+msgstr "Выбрана 1 строка"
+
+#: frontend/src/components/ResponsiveListView.vue
+msgid "{0} rows selected"
+msgstr "Выбрано строк: {0}"
+
+#: frontend/src/components/ResponsiveListView.vue
+msgid "Select {0}"
+msgstr "Выбрать: {0}"
+
+#: frontend/src/components/CommandPalette/CommandPalette.vue
+msgid "Command palette"
+msgstr "Поиск"
+
+#: frontend/src/components/CommandPalette/CommandPalette.vue
+msgid "Could not search just now. Try again."
+msgstr "Сейчас поиск не сработал. Попробуйте ещё раз."
+
+#: frontend/src/components/CommandPalette/CommandPalette.vue
+msgid "esc"
+msgstr "esc"
+
+#: frontend/src/components/CommandPalette/CommandPalette.vue
+msgid "View all {0}"
+msgstr "{0}: показать все"
+
+#: frontend/src/pages/NotFound.vue
+msgid "Page not found"
+msgstr "Страница не найдена"
+
+#: frontend/src/pages/NotFound.vue
+msgid "The page you are looking for does not exist or has moved"
+msgstr "Такой страницы нет или она переехала"
+
+#: frontend/src/pages/NotFound.vue
+msgid "Back to Home"
+msgstr "На главную"
+
+#: frontend/src/pages/Courses/CourseDetail.vue
+msgid "Course options"
+msgstr "Действия с курсом"
+
+#: frontend/src/pages/Courses/CourseDetail.vue
+msgid "Unpublish course"
+msgstr "Снять с публикации"
+
+#: frontend/src/pages/Courses/CourseDetail.vue
+msgid "Publish course"
+msgstr "Опубликовать курс"
+
+#: frontend/src/pages/Courses/CourseDetail.vue
+msgid "Editor"
+msgstr "Редактор"
+
+#: frontend/src/pages/Courses/CourseOverview.vue
+#: frontend/src/pages/Programs/ProgramEnrollment.vue
+msgid "Loading..."
+msgstr "Загрузка…"
+
+#: frontend/src/components/ChapterRow.vue
+msgid "Complete the previous lessons to unlock this one"
+msgstr "Пройдите предыдущие уроки, чтобы открыть этот"
+
+#: frontend/src/components/ChapterRow.vue
+#: frontend/src/components/StudentLessonSidebar.vue
+msgid "Locked"
+msgstr "Закрыт"
+
+#: frontend/src/components/ChapterRow.vue
+msgid "Complete the previous lesson to unlock this one"
+msgstr "Пройдите предыдущий урок, чтобы открыть этот"
+
+#: frontend/src/utils/plural.ts
+msgid "{0} user rating"
+msgstr "{0} оценка ученика"
+
+#: frontend/src/utils/plural.ts
+msgid "{0} user ratings [few]"
+msgstr "{0} оценки учеников"
+
+#: frontend/src/utils/plural.ts
+msgid "{0} user ratings [many]"
+msgstr "{0} оценок учеников"
+
+#: frontend/src/utils/plural.ts
+msgid "{0} user ratings"
+msgstr "{0} оценки учеников"
+
+#: frontend/src/components/VideoPreview.vue
+msgid "Video preview"
+msgstr "Видео о курсе"
+
+#: frontend/src/pages/Lesson.vue
+msgid "Editor View"
+msgstr "Редактор"
+
+#: frontend/src/pages/Lesson.vue
+msgid "Toggle discussions"
+msgstr "Показать или скрыть обсуждение"
+
+#: frontend/src/pages/Lesson.vue
+msgid "This lesson could not be displayed"
+msgstr "Не удалось показать урок"
+
+#: frontend/src/pages/Lesson.vue
+msgid "Its content is stored in a form we cannot read. Reload the page, and tell your instructor if it keeps happening."
+msgstr "Урок сохранён в виде, который мы не можем прочитать. Перезагрузите страницу, а если не поможет, скажите наставнику."
+
+#: frontend/src/pages/Lesson.vue
+msgid "Video failed to load. This lesson will still be marked complete after you spend some time on it."
+msgstr "Видео не загрузилось. Урок всё равно засчитается, если вы проведёте на нём какое-то время."
+
+#: frontend/src/components/LessonContent.vue
+msgid "PDF document"
+msgstr "PDF-документ"
+
+#: frontend/src/components/LessonContent.vue
+msgid "Embedded content"
+msgstr "Встроенный материал"
+
+#: frontend/src/components/LockedLessonNotice.vue
+msgid "Lesson not found"
+msgstr "Урок не найден"
+
+#: frontend/src/components/LockedLessonNotice.vue
+msgid "There is no lesson at this address in this course."
+msgstr "В этом курсе нет урока по такому адресу."
+
+#: frontend/src/components/LockedLessonNotice.vue
+msgid "Finish the lessons before it to unlock this one."
+msgstr "Пройдите уроки перед ним, и этот откроется."
+
+#: frontend/src/components/LockedLessonNotice.vue
+msgid "{0}s"
+msgstr "{0} с"
+
+#: frontend/src/components/LockedLessonNotice.vue
+msgid "Go now"
+msgstr "Перейти сейчас"
+
+#: frontend/src/components/LockedLessonNotice.vue
+msgid "Lesson not found. Taking you to your current lesson in {0} seconds."
+msgstr "Урок не найден. Через {0} с откроем ваш текущий урок."
+
+#: frontend/src/components/LockedLessonNotice.vue
+msgid "This lesson is locked. Taking you to your current lesson in {0} seconds."
+msgstr "Этот урок пока закрыт. Через {0} с откроем ваш текущий урок."
+
+#: frontend/src/components/VideoBlock.vue
+msgid "Play video"
+msgstr "Включить видео"
+
+#: frontend/src/components/AudioBlock.vue
+#: frontend/src/components/VideoBlock.vue
+msgid "Pause"
+msgstr "Пауза"
+
+#: frontend/src/components/AudioBlock.vue
+#: frontend/src/components/VideoBlock.vue
+msgid "Play"
+msgstr "Воспроизвести"
+
+#: frontend/src/components/AudioBlock.vue
+#: frontend/src/components/VideoBlock.vue
+msgid "Seek"
+msgstr "Перемотка"
+
+#: frontend/src/components/AudioBlock.vue
+#: frontend/src/components/VideoBlock.vue
+msgid "Unmute"
+msgstr "Включить звук"
+
+#: frontend/src/components/AudioBlock.vue
+#: frontend/src/components/VideoBlock.vue
+msgid "Mute"
+msgstr "Выключить звук"
+
+#: frontend/src/components/VideoBlock.vue
+msgid "Toggle fullscreen"
+msgstr "Во весь экран"
+
+#: frontend/src/components/DiscussionReplies.vue
+msgid "Back to topics"
+msgstr "Ко всем вопросам"
+
+#: frontend/src/components/DiscussionReplies.vue
+msgid "Reply actions"
+msgstr "Действия с ответом"
+
+#: frontend/src/pages/Profile.vue
+msgid "Refresh session"
+msgstr "Обновить сессию"
+
+#: frontend/src/components/Controls/Uploader.vue
+msgid "Uploaded image preview"
+msgstr "Загруженное изображение"
+
+#: frontend/src/pages/MobileYou.vue
+msgid "Applies to this device only."
+msgstr "Только на этом устройстве."
+
+#: frontend/src/pages/MobileYou.vue
+msgid "Log in to see your account."
+msgstr "Войдите, чтобы открыть свой аккаунт."
+
+#: frontend/src/components/Settings/Mobile/SettingsRow.vue
+msgid "(opens in a new tab)"
+msgstr "(откроется в новой вкладке)"
+
+#: frontend/src/pages/Programs/ProgramEnrollment.vue
+msgid "This site is in read-only mode."
+msgstr "Сайт сейчас работает только на чтение."
+
+#: frontend/src/pages/Programs/ProgramEnrollment.vue
+msgid "Please log in to enroll in this program."
+msgstr "Войдите, чтобы записаться на программу."
+
+#: frontend/src/pages/Programs/ProgramEnrollment.vue
+msgid "You are not authorized to enroll in this program."
+msgstr "У вас нет права записаться на эту программу."
+
+#: frontend/src/components/Modals/EvaluationModal.vue
+msgid "All times in {0}"
+msgstr "Время указано по часовому поясу {0}"
+
+#: frontend/src/components/Modals/EvaluationModal.vue
+msgid "{0} until {1} on {2}"
+msgstr "{0} — до {1}, {2}"

@@ -86,3 +86,12 @@ export const CHAPTERS: PluralForms = {
 	many: '{0} chapters [many]',
 	other: '{0} chapters',
 }
+
+// How many learners rated the course, beside its average
+// (learning-services#879).
+export const USER_RATINGS: PluralForms = {
+	one: '{0} user rating',
+	few: '{0} user ratings [few]',
+	many: '{0} user ratings [many]',
+	other: '{0} user ratings',
+}

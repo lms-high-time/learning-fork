@@ -83,8 +83,6 @@ vi.mock('@/components/Modals/ReviewModal.vue', () => ({
 }))
 vi.mock('@/utils', () => ({ formatRating: (r: string) => String(r) }))
 
-vi.stubGlobal('__', (s: string) => s)
-
 const mountReviews = (props: Record<string, unknown> = {}) =>
 	mount(CourseReviews, {
 		props: { courseName: 'C1', ...props },
