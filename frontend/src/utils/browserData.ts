@@ -3,10 +3,12 @@
 // progress, editor state), sessionStorage, IndexedDB (frappe-ui's resource
 // cache: courses, progress, notifications) and Cache Storage (the service
 // worker's page cache). The same happens when the server ends the session on
-// its own and answers SessionExpired (`clearOnSessionExpiry`). The server's
-// `Clear-Site-Data` clears only the HTTP cache: with "storage" Chrome held the
-// response indefinitely and kept the session cookie, and logging out hung
-// (lms-high-time/learning-services#866).
+// its own and answers SessionExpired (`clearOnSessionExpiry`), and at app start
+// when the data belongs to another user (`clearIfOwnerChanged`). The server
+// sends no `Clear-Site-Data`: Chrome on Android held such a response
+// indefinitely, with "storage" and with "cache" alone, and kept the session
+// cookie, so logging out hung (lms-high-time/learning-services#866). Its
+// pages and API answer with `no-store`, so the HTTP cache keeps nothing.
 //
 // IndexedDB stores are emptied rather than the databases deleted: frappe-ui
 // keeps its connection open, and `deleteDatabase` would wait on it until the
