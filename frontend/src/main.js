@@ -11,10 +11,11 @@ import { initSocket } from './socket'
 import { FrappeUI, setConfig, frappeRequest, pageMetaPlugin } from 'frappe-ui'
 import { installTelemetry } from './telemetry'
 import { registerDirectives } from './directives'
+import { clearOnSessionExpiry } from '@/utils/browserData'
 
 let pinia = createPinia()
 let app = createApp(App)
-setConfig('resourceFetcher', frappeRequest)
+setConfig('resourceFetcher', clearOnSessionExpiry(frappeRequest))
 
 app.use(FrappeUI)
 app.use(pinia)
