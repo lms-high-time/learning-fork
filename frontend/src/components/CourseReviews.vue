@@ -12,13 +12,7 @@
 					{{ avg_rating ? formatRating(avg_rating) : '0' }}
 				</span>
 				<span class="text-lg text-ink-gray-7">
-					{{ __('course rating') }} &amp;
-					{{ reviews.data?.length || 0 }}
-					{{
-						(reviews.data?.length || 0) === 1
-							? __('user rating')
-							: __('user ratings')
-					}}
+					{{ __('course rating') }} &amp; {{ ratingCount }}
 				</span>
 			</div>
 			<Button
@@ -116,6 +110,7 @@ import { createResource, Button } from 'frappe-ui'
 import { computed, inject, reactive, ref, watch } from 'vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { formatRating } from '@/utils'
+import { plural, USER_RATINGS } from '@/utils/plural'
 import ReviewModal from '@/components/Modals/ReviewModal.vue'
 import type dayjsType from 'dayjs'
 import type {
@@ -162,6 +157,12 @@ const reviews = createResource({
 watch(
 	() => props.courseName,
 	() => reviews.reload()
+)
+
+// «3 оценки», «5 оценок»: the count picks the noun's form, which a «1 or
+// many» choice cannot do in Russian (learning-services#879).
+const ratingCount = computed(() =>
+	plural(reviews.data?.length || 0, USER_RATINGS)
 )
 
 const showReviewModal = ref(false)
