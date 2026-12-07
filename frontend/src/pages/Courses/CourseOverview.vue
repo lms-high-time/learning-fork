@@ -21,7 +21,9 @@
 								class="flex items-center gap-1.5 font-medium hover:text-ink-gray-9"
 							>
 								<span class="lucide-tag size-4" />
-								<span>{{ course.data.category }}</span>
+								<span>{{
+									course.data.category_label || course.data.category
+								}}</span>
 							</router-link>
 							<span
 								v-if="hasRating || hasEnrollments || showAuthors"

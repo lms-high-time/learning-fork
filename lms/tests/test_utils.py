@@ -15,14 +15,17 @@ from lms.lms.test_helpers import BaseTestUtils
 from lms.lms.utils import (
 	DEFAULT_PAGE_LENGTH,
 	MAX_PAGE_LENGTH,
+	category_translation_fields,
 	convert_from_system_timezone,
 	course_translation_fields,
 	create_user,
+	enroll_in_program,
 	format_timezone,
 	get_average_rating,
 	get_batch_count,
 	get_batch_details,
 	get_batches,
+	get_category_label,
 	get_chapters,
 	get_course_categories,
 	get_course_count,
@@ -37,6 +40,8 @@ from lms.lms.utils import (
 	get_lessons,
 	get_lms_route,
 	get_membership,
+	get_program_details,
+	get_programs,
 	get_reviews,
 	has_course_instructor_role,
 	has_evaluator_role,
@@ -44,6 +49,8 @@ from lms.lms.utils import (
 	has_student_role,
 	is_instructor,
 	localize_course,
+	localize_program,
+	program_translation_fields,
 	resolve_page_length,
 	sanitize_editorjs,
 	slugify,
@@ -956,3 +963,241 @@ class TestCourseLocalization(BaseTestUtils):
 		course = frappe._dict(title=self.TITLE)
 		self.assertEqual(localize_course(course), {"title": self.TITLE})
 		self.assertEqual(localize_course({}), {})
+
+
+class TestProgramAndCategoryLocalization(BaseTestUtils):
+	"""learning-services#881: a program's title and description and a
+	category's title in the reader's language, as a course's are (#738). The
+	names — and so links and the catalog filter — stay Russian."""
+
+	PROGRAM_FIELD = "program_translations"
+	CATEGORY_FIELD = "category_translations"
+	TITLE = "Программа для проверки перевода"
+	DESCRIPTION = "Описание программы для проверки перевода"
+	CATEGORY = "Категория для проверки перевода"
+	EN = {"title": "Translation Test Program", "description": "A program to test translations"}
+	EN_CATEGORY = "Translation Test Category"
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		# Our app adds the fields; a site with Learning alone has none, so the
+		# test brings its own and takes them away again.
+		cls.created = []
+		for doctype, field in (("LMS Program", cls.PROGRAM_FIELD), ("LMS Category", cls.CATEGORY_FIELD)):
+			if frappe.get_meta(doctype).has_field(field):
+				continue
+			created_column = not frappe.db.has_column(doctype, field)
+			create_custom_field(
+				doctype,
+				{
+					"fieldname": field,
+					"label": field.replace("_", " ").title(),
+					"fieldtype": "JSON",
+					"hidden": 1,
+				},
+			)
+			cls.created.append((doctype, field, created_column))
+
+	@classmethod
+	def tearDownClass(cls):
+		for doctype, field, created_column in cls.created:
+			frappe.delete_doc("Custom Field", f"{doctype}-{field}", force=True)
+			if created_column:
+				frappe.db.sql_ddl(f"ALTER TABLE `tab{doctype}` DROP COLUMN `{field}`")
+			frappe.clear_cache(doctype=doctype)
+		super().tearDownClass()
+
+	def setUp(self):
+		super().setUp()
+		# Rolled back rather than deleted: a program with members does not
+		# delete cleanly.
+		self.addCleanup(frappe.db.rollback)
+		self.lang = frappe.local.lang
+		self.user = frappe.session.user
+		# A program is named by its title: a suffix keeps a leftover from an
+		# earlier run from clashing.
+		self.title = f"{self.TITLE} {frappe.generate_hash(length=6)}"
+		if not frappe.db.exists("LMS Category", self.CATEGORY):
+			frappe.get_doc({"doctype": "LMS Category", "category": self.CATEGORY}).insert(
+				ignore_permissions=True
+			)
+		course = frappe.new_doc("LMS Course")
+		course.update(
+			{
+				"title": f"Курс программы {frappe.generate_hash(length=6)}",
+				"short_introduction": "Краткое описание",
+				"description": "Подробное описание",
+				"category": self.CATEGORY,
+				"published": 1,
+				"instructors": [{"instructor": "Administrator"}],
+			}
+		)
+		course.insert()
+		self.course = course.name
+		self.program = (
+			frappe.get_doc(
+				{
+					"doctype": "LMS Program",
+					"title": self.title,
+					"description": self.DESCRIPTION,
+					"published": 1,
+					"program_courses": [{"course": course.name}],
+				}
+			)
+			.insert()
+			.name
+		)
+		# The reader is a guest, whose language is `frappe.local.lang`.
+		frappe.set_user("Guest")
+
+	def tearDown(self):
+		frappe.set_user(self.user)
+		frappe.local.lang = self.lang
+		super().tearDown()
+
+	def _translate_program(self, translations):
+		frappe.db.set_value("LMS Program", self.program, self.PROGRAM_FIELD, json.dumps(translations))
+
+	def _translate_category(self, translations):
+		frappe.db.set_value("LMS Category", self.CATEGORY, self.CATEGORY_FIELD, json.dumps(translations))
+
+	def _published(self):
+		programs = [p for p in get_programs()["published"] if p.name == self.program]
+		self.assertEqual(len(programs), 1)
+		return programs[0]
+
+	def _category_label(self):
+		options = [o for o in get_course_categories() if o["value"] == self.CATEGORY]
+		self.assertEqual(len(options), 1)
+		return options[0]["label"]
+
+	def _assert_russian(self, program):
+		self.assertEqual(program.name, self.program)
+		self.assertEqual(program.title, self.title)
+		self.assertEqual(program.description, self.DESCRIPTION)
+		self.assertNotIn(self.PROGRAM_FIELD, program)
+
+	def test_without_a_translation_the_program_is_unchanged(self):
+		frappe.local.lang = "en"
+		for program in (get_program_details(self.program), self._published()):
+			self._assert_russian(program)
+
+	def test_an_english_reader_gets_the_english_program(self):
+		frappe.local.lang = "en"
+		self._translate_program({"en": self.EN})
+		for program in (get_program_details(self.program), self._published()):
+			self.assertEqual(program.title, self.EN["title"])
+			self.assertEqual(program.description, self.EN["description"])
+			# The link stays the program's own name.
+			self.assertEqual(program.name, self.program)
+			self.assertNotIn(self.PROGRAM_FIELD, program)
+
+	def test_a_regional_variant_falls_back_to_its_language(self):
+		frappe.local.lang = "en-US"
+		self._translate_program({"en": self.EN})
+		self.assertEqual(get_program_details(self.program).title, self.EN["title"])
+
+	def test_a_russian_reader_gets_the_russian_program(self):
+		self._translate_program({"ru": {"title": "Другое название"}, "en": self.EN})
+		frappe.local.lang = "ru"
+		for program in (get_program_details(self.program), self._published()):
+			self._assert_russian(program)
+
+	def test_an_empty_translation_changes_nothing(self):
+		frappe.local.lang = "en"
+		self._translate_program({"en": {"title": "", "description": "  "}})
+		self._assert_russian(get_program_details(self.program))
+
+	def test_a_partial_translation_replaces_only_what_it_has(self):
+		frappe.local.lang = "en"
+		self._translate_program({"en": {"title": self.EN["title"]}})
+		program = get_program_details(self.program)
+		self.assertEqual(program.title, self.EN["title"])
+		self.assertEqual(program.description, self.DESCRIPTION)
+
+	def test_the_enrolled_list_is_localized(self):
+		frappe.set_user("Administrator")
+		student = self._create_user(
+			f"program-tr-{frappe.generate_hash(length=6)}@example.com", "Program", "Reader", ["LMS Student"]
+		).name
+		# A signed-in reader reads in the profile's language.
+		frappe.db.set_value("User", student, "language", "en")
+		frappe.clear_document_cache("User", student)
+		self._translate_program({"en": self.EN})
+		frappe.set_user(student)
+		enroll_in_program(self.program)
+
+		programs = get_programs()
+		enrolled = [p for p in programs["enrolled"] if p.name == self.program]
+		self.assertEqual(len(enrolled), 1)
+		self.assertEqual(enrolled[0].title, self.EN["title"])
+		self.assertEqual(enrolled[0].description, self.EN["description"])
+		self.assertNotIn(self.PROGRAM_FIELD, enrolled[0])
+		self.assertNotIn(self.program, [p.name for p in programs["published"]])
+
+	def test_the_document_keeps_the_russian_text(self):
+		frappe.local.lang = "en"
+		self._translate_program({"en": self.EN})
+		get_program_details(self.program)
+		self.assertEqual(frappe.db.get_value("LMS Program", self.program, "title"), self.title)
+
+	def test_an_english_reader_gets_the_english_category(self):
+		frappe.local.lang = "en"
+		self._translate_category({"en": {"title": self.EN_CATEGORY}})
+		self.assertEqual(self._category_label(), self.EN_CATEGORY)
+		course = get_course_details(self.course)
+		self.assertEqual(course.category_label, self.EN_CATEGORY)
+		# The catalog filters by the category itself.
+		self.assertEqual(course.category, self.CATEGORY)
+		self.assertNotIn(self.CATEGORY_FIELD, course)
+
+	def test_a_program_course_carries_the_category_label(self):
+		frappe.local.lang = "en"
+		self._translate_category({"en": {"title": self.EN_CATEGORY}})
+		[course] = get_program_details(self.program).courses
+		self.assertEqual(course.category_label, self.EN_CATEGORY)
+
+	def test_a_russian_reader_gets_the_russian_category(self):
+		self._translate_category({"ru": {"title": "Другая"}, "en": {"title": self.EN_CATEGORY}})
+		frappe.local.lang = "ru"
+		self.assertEqual(self._category_label(), self.CATEGORY)
+		self.assertEqual(get_course_details(self.course).category_label, self.CATEGORY)
+
+	def test_an_untranslated_category_shows_itself(self):
+		frappe.local.lang = "en"
+		for translations in (
+			None,
+			{},
+			{"en": {"title": ""}},
+			{"en": {"title": "  "}},
+			{"de": {"title": "X"}},
+		):
+			with self.subTest(translations=translations):
+				self._translate_category(translations)
+				self.assertEqual(self._category_label(), self.CATEGORY)
+				self.assertEqual(get_course_details(self.course).category_label, self.CATEGORY)
+
+	def test_learning_alone_reads_no_translations(self):
+		with patch("lms.lms.utils.frappe.get_meta") as get_meta:
+			get_meta.return_value.has_field.return_value = False
+			self.assertEqual(program_translation_fields(), [])
+			self.assertEqual(category_translation_fields(), [])
+
+	def test_without_the_fields_everything_is_russian(self):
+		# What a site without our app gets: no column is read, nothing breaks.
+		self._translate_program({"en": self.EN})
+		self._translate_category({"en": {"title": self.EN_CATEGORY}})
+		frappe.local.lang = "en"
+		with patch("lms.lms.utils.translation_fields", return_value=[]):
+			for program in (get_program_details(self.program), self._published()):
+				self._assert_russian(program)
+			self.assertEqual(self._category_label(), self.CATEGORY)
+			self.assertEqual(get_course_details(self.course).category_label, self.CATEGORY)
+
+	def test_a_program_without_the_key_is_left_alone(self):
+		frappe.local.lang = "en"
+		program = frappe._dict(title=self.TITLE)
+		self.assertEqual(localize_program(program), {"title": self.TITLE})
+		self.assertEqual(localize_program({}), {})
+		self.assertIsNone(get_category_label(None))
