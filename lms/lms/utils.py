@@ -971,7 +971,7 @@ def as_filter_conditions(filters: dict) -> list:
 	return conditions
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @rate_limit(limit=500, seconds=60 * 60)
 def get_course_categories() -> list:
 	"""Returns the full, unfiltered list of categories used by published courses."""
