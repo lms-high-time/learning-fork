@@ -63,6 +63,8 @@ export interface CourseDetails
 	rating?: string
 	rating_count?: number
 	quiz_count?: number
+	/** The category in the reader's language; `category` stays the link (learning-services#881). */
+	category_label?: string | null
 }
 
 export interface BatchDetails extends Omit<LMSBatch, 'instructors'> {

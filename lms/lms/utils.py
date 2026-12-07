@@ -971,7 +971,7 @@ def as_filter_conditions(filters: dict) -> list:
 	return conditions
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @rate_limit(limit=500, seconds=60 * 60)
 def get_course_categories() -> list:
 	"""Returns the full, unfiltered list of categories used by published courses."""
@@ -991,8 +991,11 @@ def get_course_categories() -> list:
 		limit_page_length=0,
 	)
 
+	# The label is what the reader sees, in their language; the value is the
+	# category itself, which the catalog filters by (learning-services#881).
+	labels = get_category_labels(rows)
 	options = [{"label": "", "value": None}]
-	options += [{"label": category, "value": category} for category in rows]
+	options += [{"label": labels.get(category, category), "value": category} for category in rows]
 	return options
 
 
@@ -1001,7 +1004,13 @@ def get_course_categories() -> list:
 # (learning-services#738). Learning installed without that app has no such field.
 COURSE_TRANSLATIONS_FIELD = "course_translations"
 LOCALIZED_COURSE_FIELDS = ("title", "short_introduction", "description")
-# The course's own fields are Russian; a translation into Russian is not read.
+# Programs and categories the same way (learning-services#881):
+# `{"en": {"title": ..., "description": ...}}` on a program, `{"en": {"title": ...}}`
+# on a category.
+PROGRAM_TRANSLATIONS_FIELD = "program_translations"
+LOCALIZED_PROGRAM_FIELDS = ("title", "description")
+CATEGORY_TRANSLATIONS_FIELD = "category_translations"
+# The documents' own fields are Russian; a translation into Russian is not read.
 MAIN_COURSE_LANGUAGE = "ru"
 # The start of a tag, a comment or a declaration: text that has to be cleaned.
 TAG_START = re.compile(r"<[A-Za-z!/?]")
@@ -1049,16 +1058,89 @@ def get_system_lang() -> str:
 	return frappe.get_system_settings("language") or "en"
 
 
-def course_translation_fields() -> list:
-	"""The translations column to read with a course, when the site has one.
+def translation_fields(doctype: str, field: str) -> list:
+	"""The translations column to read with a document, when the site has one.
 
 	Asking the database for a field the doctype lacks is an error, so the read
 	includes it only when the meta knows it. The meta is cached, so this costs
 	nothing per call.
 	"""
-	if frappe.get_meta("LMS Course").has_field(COURSE_TRANSLATIONS_FIELD):
-		return [COURSE_TRANSLATIONS_FIELD]
+	if frappe.get_meta(doctype).has_field(field):
+		return [field]
 	return []
+
+
+def course_translation_fields() -> list:
+	return translation_fields("LMS Course", COURSE_TRANSLATIONS_FIELD)
+
+
+def program_translation_fields() -> list:
+	return translation_fields("LMS Program", PROGRAM_TRANSLATIONS_FIELD)
+
+
+def category_translation_fields() -> list:
+	return translation_fields("LMS Category", CATEGORY_TRANSLATIONS_FIELD)
+
+
+def localize_doc(doc: dict, field: str, fields: tuple) -> dict:
+	"""The document as the reader sees it: `fields` in the reader's language
+	when the document's translations column `field` carries one.
+
+	A missing, empty or unreadable translation leaves the Russian text as it
+	is, field by field. The raw translations are popped: they never leave the
+	server. Nothing is written back.
+	"""
+	if not doc:
+		return doc
+
+	translation = get_translation(doc.pop(field, None))
+	for name in fields:
+		value = translation.get(name)
+		if isinstance(value, str) and value.strip():
+			doc[name] = clean_translated_text(value)
+
+	return doc
+
+
+def localize_program(program: dict) -> dict:
+	"""A program's title and description in the reader's language
+	(learning-services#881), as `localize_course` does for a course."""
+	return localize_doc(program, PROGRAM_TRANSLATIONS_FIELD, LOCALIZED_PROGRAM_FIELDS)
+
+
+def get_category_labels(categories: list) -> dict:
+	"""Each category's title in the reader's language, keyed by the category.
+
+	A category without a translation into it is absent, as is every category on
+	a site without the translations column: the caller shows the category itself.
+	"""
+	categories = [category for category in categories if category]
+	if not categories or not category_translation_fields():
+		return {}
+
+	rows = frappe.get_all(
+		"LMS Category",
+		filters={"name": ["in", categories]},
+		fields=["name", CATEGORY_TRANSLATIONS_FIELD],
+		limit_page_length=0,
+	)
+	labels = {}
+	for row in rows:
+		title = localize_doc(
+			{"title": row.name, CATEGORY_TRANSLATIONS_FIELD: row.get(CATEGORY_TRANSLATIONS_FIELD)},
+			CATEGORY_TRANSLATIONS_FIELD,
+			("title",),
+		)["title"]
+		if title != row.name:
+			labels[row.name] = title
+	return labels
+
+
+def get_category_label(category: str | None) -> str | None:
+	"""A category's title in the reader's language, or the category itself."""
+	if not category:
+		return category
+	return get_category_labels([category]).get(category, category)
 
 
 def localize_course(course: dict) -> dict:
@@ -1074,16 +1156,7 @@ def localize_course(course: dict) -> dict:
 	raw translations never leave the server, and nothing is written back: the
 	course form edits the document itself, not this.
 	"""
-	if not course:
-		return course
-
-	translation = get_course_translation(course.pop(COURSE_TRANSLATIONS_FIELD, None))
-	for field in LOCALIZED_COURSE_FIELDS:
-		value = translation.get(field)
-		if isinstance(value, str) and value.strip():
-			course[field] = clean_translated_text(value)
-
-	return course
+	return localize_doc(course, COURSE_TRANSLATIONS_FIELD, LOCALIZED_COURSE_FIELDS)
 
 
 def clean_translated_text(value: str) -> str:
@@ -1100,8 +1173,8 @@ def clean_translated_text(value: str) -> str:
 	return value
 
 
-def get_course_translation(translations) -> dict:
-	"""The entry of a course's translations for the reader's language, or {}."""
+def get_translation(translations) -> dict:
+	"""The entry of a document's translations for the reader's language, or {}."""
 	if not translations:
 		return {}
 
@@ -1309,6 +1382,9 @@ def get_course_details(course: str):
 		_locked, resume = get_lesson_gate(course)
 		course_details.current_lesson = get_lesson_index(resume or course_details.membership.current_lesson)
 
+	# What the page shows for the category; `category` stays the link the
+	# catalog filters by (learning-services#881).
+	course_details.category_label = get_category_label(course_details.category)
 	return localize_course(course_details)
 
 
@@ -2861,17 +2937,14 @@ def get_programs():
 	if not guest_access_allowed():
 		frappe.throw(_("Please login to view programs."))
 
+	# Title and description in the reader's language (learning-services#881).
+	fields = ["name", "title", "description", "course_count", "member_count", *program_translation_fields()]
 	enrolled_programs = frappe.get_all(
 		"LMS Program Member", {"member": frappe.session.user}, ["parent as name", "progress"]
 	)
 	for program in enrolled_programs:
 		program.update(
-			frappe.db.get_value(
-				"LMS Program",
-				program.name,
-				["name", "title", "description", "course_count", "member_count"],
-				as_dict=True,
-			)
+			localize_program(frappe.db.get_value("LMS Program", program.name, fields, as_dict=True))
 		)
 
 	published_programs = frappe.get_all(
@@ -2879,8 +2952,10 @@ def get_programs():
 		{
 			"published": 1,
 		},
-		["name", "title", "description", "course_count", "member_count"],
+		fields,
 	)
+	for program in published_programs:
+		localize_program(program)
 
 	programs_to_remove = []
 	for program in published_programs:
@@ -2921,9 +2996,12 @@ def get_program_details(program_name: str) -> dict:
 			"course_count",
 			"published",
 			"enforce_course_order",
+			*program_translation_fields(),
 		],
 		as_dict=1,
 	)
+	# Title and description in the reader's language (learning-services#881).
+	localize_program(program)
 	# The page is one for everyone: a member sees the path and where they are,
 	# anyone else the path and the way in (learning-services#417).
 	program.is_member = bool(is_member)

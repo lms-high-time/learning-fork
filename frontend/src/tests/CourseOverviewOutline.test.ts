@@ -153,3 +153,58 @@ describe('CourseOverview outline resource', () => {
 		expect(outlineResource().cache).toBeUndefined()
 	})
 })
+
+// learning-services#881: the server sends the category in the reader's
+// language as `category_label`; the link keeps the raw category, which is what
+// the catalog filters by.
+describe('CourseOverview category', () => {
+	const RouterLinkStub = {
+		name: 'RouterLink',
+		props: ['to'],
+		template: '<a><slot /></a>',
+	}
+
+	const mountWithCategory = (data: Record<string, unknown>) =>
+		shallowMount(CourseOverview, {
+			props: {
+				course: reactive({ data: { name: 'COURSE-1', ...data } }),
+				courseMap: reactive({
+					data: null,
+					fetched: false,
+					error: null,
+					fetch: vi.fn(() => Promise.resolve()),
+				}),
+			},
+			global: {
+				provide: { $user: { data: { name: 'a@b.c' } } },
+				mocks: { __: (s: string) => s },
+				stubs: { 'router-link': RouterLinkStub },
+			},
+		})
+
+	const categoryLink = (wrapper: ReturnType<typeof mountWithCategory>) =>
+		wrapper
+			.findAllComponents(RouterLinkStub)
+			.find((link) => link.props('to')?.name === 'Courses')!
+
+	it('shows the translated category and filters by the raw one', () => {
+		const link = categoryLink(
+			mountWithCategory({ category: 'Продажи', category_label: 'Sales' })
+		)
+
+		expect(link.text()).toBe('Sales')
+		expect(link.props('to')).toEqual({
+			name: 'Courses',
+			query: { category: 'Продажи' },
+		})
+	})
+
+	it('shows the raw category when there is no translation', () => {
+		for (const category_label of [undefined, null, '']) {
+			const link = categoryLink(
+				mountWithCategory({ category: 'Продажи', category_label })
+			)
+			expect(link.text()).toBe('Продажи')
+		}
+	})
+})
