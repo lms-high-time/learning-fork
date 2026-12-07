@@ -72,6 +72,25 @@
 				<p>
 					{{ meta.description | e }}
 				</p>
+				{#- Crawlers that do not run JavaScript read only this block, and a
+				    title with a description neither lists the courses nor says what
+				    they teach. An app fills `seo` from an update_website_context hook:
+				    sections of {heading, text, items}, an item being {text, href, note}.
+				    Frappe's Jinja does not autoescape, so every value goes through `e`
+				    (learning-services#903). #}
+				{% for section in (seo or {}).get('sections') or [] %}
+				<h2>{{ section.heading | e }}</h2>
+				{% if section.text %}
+				<p>{{ section.text | e }}</p>
+				{% endif %}
+				{% if section.get('items') %}
+				<ul>
+					{% for item in section.get('items') %}
+					<li>{% if item.href %}<a href="{{ item.href | e }}">{{ item.text | e }}</a>{% else %}{{ item.text | e }}{% endif %}{% if item.note %} — {{ item.note | e }}{% endif %}</li>
+					{% endfor %}
+				</ul>
+				{% endif %}
+				{% endfor %}
 				<a href="{{ meta.link | e }}">Know More</a>
 			</div>
 		</div>
