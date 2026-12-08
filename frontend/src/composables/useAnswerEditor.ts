@@ -73,8 +73,8 @@ interface Kept {
 	/** The student's refused text. */
 	text: string
 	/**
-	 * Shown in place with «Not saved», until the answer is opened: then the
-	 * text is in the draft instead.
+	 * Shown in place with «Not saved», except while the answer is open: the
+	 * text is in the draft then.
 	 */
 	shown: boolean
 }
@@ -94,6 +94,9 @@ export function useAnswerEditor(api: AnswerApi) {
 	const dropped = ref<DroppedAnswer[]>([])
 	// Answers whose write, and the read back after it, are in flight.
 	const saving = reactive(new Set<string>())
+	// How many writes each answer has had: an undo older than the last one
+	// would bring back a draft from before it.
+	const writes = new Map<string, number>()
 	// Each document the page opens is a new round: answers to writes made
 	// for the last one are not this one's news.
 	let round = 0
@@ -232,6 +235,7 @@ export function useAnswerEditor(api: AnswerApi) {
 			kept.value = {}
 			dropped.value = []
 			saving.clear()
+			writes.clear()
 		},
 		// With the route, before anything renders the opened document under
 		// the last one's kept texts.
@@ -247,6 +251,7 @@ export function useAnswerEditor(api: AnswerApi) {
 		const found = locate(id)
 		const started = round
 		saving.add(id)
+		writes.set(id, (writes.get(id) ?? 0) + 1)
 		let answer: Awaited<ReturnType<AnswerApi['setField']>> = null
 		try {
 			if (found)
@@ -297,11 +302,7 @@ export function useAnswerEditor(api: AnswerApi) {
 		const now = stored(id)
 		if (now === undefined) return false
 		const record = kept.value[id]
-		// A text given up earlier stays only while the screen may show it as
-		// the server's; a read that shows anything else ends that.
-		if (record && !record.shown && !same(now, record.text)) release(id)
-		const current = kept.value[id]
-		openWith(id, current?.text ?? now, current?.before ?? now)
+		openWith(id, record?.text ?? now, record?.before ?? now)
 		return true
 	}
 
@@ -338,8 +339,9 @@ export function useAnswerEditor(api: AnswerApi) {
 	/**
 	 * Closes the answer without writing. When that gives up a text of the
 	 * student's, `undo` opens it again with the same draft, measured against
-	 * the same value, so what the agent wrote in between shows as a conflict. `undo` is false when it could not open the answer; the
-	 * page then keeps offering it.
+	 * the same value, so what the agent wrote in between shows as a
+	 * conflict. `undo` is false when it could not open the answer, or the
+	 * answer was written since; the page then stops or keeps offering it.
 	 */
 	function cancel(): { undo: () => boolean } | null {
 		const id = editing.value
@@ -349,12 +351,15 @@ export function useAnswerEditor(api: AnswerApi) {
 		const record = kept.value[id]
 		const givesUp = changed(id)
 		const started = round
-		// A kept text given up is released. It stays only while the screen
-		// may show it as the server's: closing must not take that for saved.
-		// The undo brings back the draft and the value it was opened on, not
-		// the released text: if the agent writes that text later, it is the
+		const writesBefore = writes.get(id) ?? 0
+		// A kept text given up is released, unless the screen may still show
+		// it as the server's: then it stays, marked «Not saved» with its
+		// «Retry» again, so the page does not show it as saved. The undo
+		// brings back the draft and the value it was opened on, not a
+		// released text: if the agent writes that text later, it is the
 		// agent's.
-		if (record && !unconfirmed(id)) release(id)
+		if (record && unconfirmed(id)) keep(id, { ...record, shown: true })
+		else if (record) release(id)
 		close()
 		if (!givesUp) return null
 		return {
@@ -364,9 +369,8 @@ export function useAnswerEditor(api: AnswerApi) {
 				if (round !== started) return false
 				// Open again already: restored only if it holds the same draft.
 				if (editing.value === id) return same(draft.value, text)
-				// Any kept text but the one given up here is newer than it.
-				const current = kept.value[id]
-				if (current && current !== record) return false
+				// Written since, by the student: the draft is older than that.
+				if ((writes.get(id) ?? 0) !== writesBefore) return false
 				if (!leaveFor(id) || stored(id) === undefined) return false
 				openWith(id, text, opened)
 				return true

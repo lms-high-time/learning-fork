@@ -965,24 +965,55 @@ describe('a refused text given up by cancel, its read back taken', () => {
 	})
 })
 
-it('a refused text shown as the server’s is forgotten once a read shows the server’s', async () => {
-	const answers = optimisticOwner()
-	const e = editor()
-	e.open(OWNER)
-	e.draft.value = 'Олег'
-	const first = e.save()
-	answers[0](false, false)
-	await first
-	e.open(OWNER)
-	e.cancel()
-	api.document.value = read()
-	e.open(OWNER)
-	expect(e.draft.value).toBe('Марина')
-	expect(await e.save()).toBe(true)
-	expect(api.setField).toHaveBeenCalledTimes(1)
+describe('a refused text shown as the server’s, then cancelled', () => {
+	async function cancelled() {
+		const answers = optimisticOwner()
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		const first = e.save()
+		answers[0](false, false)
+		await first
+		e.open(OWNER)
+		expect(e.cancel()).not.toBeNull()
+		return { answers, e }
+	}
+
+	it('stays marked as not saved, with its retry', async () => {
+		const { answers, e } = await cancelled()
+		expect(e.failed.value).toEqual({ [OWNER]: 'Олег' })
+		const retried = e.retry(OWNER)
+		expect(api.setField).toHaveBeenLastCalledWith('deal', 'owner', 'Олег')
+		answers[1](true)
+		expect(await retried).toBe(true)
+		expect(e.failed.value).toEqual({})
+	})
+
+	it('stays marked when a read shows the server’s text again', async () => {
+		const { e } = await cancelled()
+		api.document.value = read()
+		await nextTick()
+		expect(e.failed.value).toEqual({ [OWNER]: 'Олег' })
+		e.open(OWNER)
+		expect(e.draft.value).toBe('Олег')
+	})
 })
 
 describe('an undo older than the answer’s state', () => {
+	it('is blocked once the answer was written since', async () => {
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'A'
+		const undo = e.cancel()!
+		e.open(OWNER)
+		e.draft.value = 'B'
+		await e.save()
+		// As `useDocument` shows the taken write.
+		api.document.value = read(undefined, { owner: 'B', with: '' })
+		expect(undo.undo()).toBe(false)
+		expect(e.editing.value).toBeNull()
+	})
+
 	it('does not bring back a refusal the screen no longer shows', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
