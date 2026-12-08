@@ -13,6 +13,7 @@ const call = vi.fn()
 const server = vi.hoisted(() => ({
 	version: 1,
 	modified: 'earlier' as string | null,
+	blocks: [] as unknown[],
 }))
 // Signed in unless a test says otherwise.
 const session = vi.hoisted(() => ({ isLoggedIn: true }))
@@ -30,7 +31,12 @@ vi.mock('frappe-ui', async () => {
 	const { reactive } = await vi.importActual<typeof import('vue')>('vue')
 	const read = () => ({
 		ok: true,
-		data: { blocks: [], version: server.version, modified: server.modified },
+		data: {
+			// A copy, as over the wire: an edit on screen is not the server's.
+			blocks: structuredClone(server.blocks),
+			version: server.version,
+			modified: server.modified,
+		},
 	})
 	return {
 		call: (...args: unknown[]) => call(...args),
@@ -95,6 +101,7 @@ beforeEach(() => {
 	call.mockReset()
 	server.version = 1
 	server.modified = 'earlier'
+	server.blocks = []
 	session.isLoggedIn = true
 	vi.mocked(toast.error).mockClear()
 	vi.stubGlobal('__', (s: string) => s)
@@ -425,6 +432,40 @@ describe('writing a block', () => {
 		finish({ ok: false, error: { message: 'Нет связи' } })
 		await left
 		expect(api().lastWrite.value).toBeNull()
+	})
+
+	it('reads a refused write back once more when the first read fails', async () => {
+		server.blocks = [
+			{ key: 'how_we_decide', rows: 'one', values: { method: 'Согласие' } },
+		]
+		const { api } = await host(socketStub())
+		const method = () =>
+			(api().document.value?.blocks[0] as { values: Record<string, string> })
+				.values.method
+		call.mockResolvedValueOnce({ ok: false, error: { message: 'Нет связи' } })
+		reload.mockRejectedValueOnce(new Error('offline'))
+		const writing = api().setField('how_we_decide', 'method', 'x')
+		expect(method()).toBe('x')
+		await writing
+		// The second read takes the refused text off the screen.
+		expect(reload).toHaveBeenCalledTimes(2)
+		expect(method()).toBe('Согласие')
+	})
+
+	it('reads an unanswered write back once more when the first read fails', async () => {
+		const { api } = await host(socketStub())
+		call.mockRejectedValueOnce(new Error('offline'))
+		reload.mockRejectedValueOnce(new Error('offline'))
+		await api().setField('how_we_decide', 'method', 'x')
+		expect(reload).toHaveBeenCalledTimes(2)
+	})
+
+	it('reads a saved write back only once, even when the read fails', async () => {
+		const { api } = await host(socketStub())
+		call.mockResolvedValueOnce({ ok: true, data: { created: [] } })
+		reload.mockRejectedValueOnce(new Error('offline'))
+		await api().setField('how_we_decide', 'method', 'x')
+		expect(reload).toHaveBeenCalledTimes(1)
 	})
 
 	it('counts a write saved when only the read after it fails', async () => {

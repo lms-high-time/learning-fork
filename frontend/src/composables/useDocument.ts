@@ -188,6 +188,12 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	// `onError` and does not fail the write, which the server has answered;
 	// the next event or a return to the tab reads again.
 	const readBack = () => read().catch(() => {})
+	// After a refusal the read back is also what takes the refused text,
+	// shown at once, off the screen: it is worth one more try.
+	const rollBack = () =>
+		read()
+			.catch(() => read())
+			.catch(() => {})
 
 	async function write(
 		key: string,
@@ -213,10 +219,13 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 				if (!result?.ok) burstFailed = true
 				lastWrite.value = { ok: !burstFailed, at: new Date() }
 			}
-			if (!result?.ok)
+			if (!result?.ok) {
 				toast.error(result?.error?.message || __('Could not save'))
+				await rollBack()
+				return null
+			}
 			await readBack()
-			return result?.ok ? result.data ?? null : null
+			return result.data ?? null
 		} finally {
 			saving.value--
 			if (saving.value === 0 && missed) {
