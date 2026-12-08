@@ -129,6 +129,7 @@ const LEARNER_FILES: readonly string[] = [
 	'pages/Documents/Document.vue',
 	'components/Documents/BlockFields.vue',
 	'components/Documents/DocAnswer.vue',
+	'components/Documents/DocRecord.vue',
 	'components/Documents/DocTableEditor.vue',
 	'components/Documents/DocumentOutline.vue',
 	'components/Documents/DocumentRow.vue',
@@ -158,6 +159,7 @@ const PLURAL_FILES: readonly string[] = [
 	'utils/team.ts',
 	'utils/documentTable.ts',
 	'utils/documentView.ts',
+	'components/Documents/DocRecord.vue',
 ]
 
 const SRC = resolve(process.cwd(), 'src')

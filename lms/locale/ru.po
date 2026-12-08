@@ -12157,3 +12157,31 @@ msgstr "обязательный"
 #: frontend/src/components/Documents/DocAnswer.vue
 msgid "Not saved. Your text is still here."
 msgstr "Не сохранилось. Ваш текст на месте."
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "unanswered: {0}"
+msgstr "без ответа: {0}"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0}: {1}"
+msgstr "{0}: {1}"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0} question unanswered"
+msgstr "Без ответа {0} вопрос"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0} questions unanswered [few]"
+msgstr "Без ответа {0} вопроса"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0} questions unanswered [many]"
+msgstr "Без ответа {0} вопросов"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0} questions unanswered"
+msgstr "Без ответа {0} вопроса"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "Delete record"
+msgstr "Удалить запись"

@@ -6,8 +6,14 @@ import {
 	type DOMWrapper,
 	type VueWrapper,
 } from '@vue/test-utils'
-import type { DocumentData, OneBlock } from '@/utils/documentTable'
-import { ONE_RECORD } from '@/utils/documentView'
+import type {
+	DocBlock,
+	DocColumn,
+	DocumentData,
+	ManyBlock,
+	OneBlock,
+} from '@/utils/documentTable'
+import { ONE_RECORD, recordsOf } from '@/utils/documentView'
 import {
 	answerId,
 	useAnswerEditor,
@@ -15,6 +21,7 @@ import {
 	type AnswerEditor,
 } from '@/composables/useAnswerEditor'
 import DocAnswer from '@/components/Documents/DocAnswer.vue'
+import DocRecord from '@/components/Documents/DocRecord.vue'
 
 // learning-services#920: the course document read whole, each answer edited
 // in place on click (design §1, §2, §3). The components run on a real
@@ -73,6 +80,7 @@ let api: {
 	showsOpened: ReturnType<typeof ref<boolean>>
 	setField: ReturnType<typeof vi.fn>
 	setCell: ReturnType<typeof vi.fn>
+	deleteRow: ReturnType<typeof vi.fn>
 }
 let editor: AnswerEditor
 const mounted: VueWrapper[] = []
@@ -88,6 +96,7 @@ beforeEach(() => {
 		showsOpened: ref(true),
 		setField: vi.fn(async () => taken),
 		setCell: vi.fn(async () => taken),
+		deleteRow: vi.fn(async () => taken),
 	}
 	editor = scope.run(() => useAnswerEditor(api as unknown as AnswerApi))!
 })
@@ -714,5 +723,405 @@ describe('DocAnswer', () => {
 		expect(ids(empty, 'aria-labelledby')[1]).toBe(
 			labelOf(view, CAUSE).attributes('id')
 		)
+	})
+})
+
+const HANDOFF_COLUMNS: DocColumn[] = [
+	{ key: 'who', title: 'Кто передаёт', required: true },
+	{ key: 'what', title: 'Что передаёт: предмет передачи', required: false },
+	{ key: 'kind', title: 'Вид сбоя', required: false },
+	{ key: 'cause', title: 'Причина', required: { if_column: 'kind' } },
+	{ key: 'note', title: 'Заметка', required: false },
+]
+
+const handoffs = (columns = HANDOFF_COLUMNS): ManyBlock => ({
+	key: 'handoffs',
+	title: 'Передачи и сбои',
+	lesson: 'L5',
+	rows: 'many',
+	columns,
+	items: [
+		{
+			id: 'A1',
+			who: 'Марина',
+			what: 'Замеры',
+			kind: 'Сбой',
+			cause: '',
+			note: 'Звонит',
+		},
+		{ id: 'A2', who: 'Олег', what: 'Смета', kind: '', cause: '', note: '' },
+		{ id: 'A3' },
+	],
+})
+
+function withSections(...blocks: DocBlock[]) {
+	api.document.value = { course: 'c', artifact: 'a', title: 'Документ', blocks }
+}
+
+/** A record as its section renders it, from the document as it stands. */
+function record(
+	id: string,
+	props: Partial<{ block: string; showEmpty: boolean; alone: boolean }> = {}
+) {
+	const removed = vi.fn()
+	const key = props.block ?? 'handoffs'
+	const Host = defineComponent({
+		setup: () => () => {
+			const block = api.document.value!.blocks.find((b) => b.key === key)!
+			const found = recordsOf(block).find((r) => r.id === id)
+			return found
+				? h(DocRecord, {
+						block,
+						record: found,
+						showEmpty: props.showEmpty ?? false,
+						alone: props.alone ?? false,
+						editor,
+						api,
+						onRemoved: removed,
+				  })
+				: null
+		},
+	})
+	const view = mount(Host, {
+		attachTo: document.body,
+		global: { mocks: { __ } },
+	})
+	mounted.push(view)
+	return { view, removed }
+}
+
+describe('DocRecord', () => {
+	beforeEach(() =>
+		withSections(handoffs(), deal({ owner: 'Марина', kind: 'Сбой', cause: '' }))
+	)
+
+	const toggle = (view: VueWrapper) => view.get('h3 > button')
+	const body = (view: VueWrapper) =>
+		view.get(`#${toggle(view).attributes('aria-controls')}`)
+	const paragraph = (view: VueWrapper, text: string) =>
+		view.findAll('p').find((p) => p.text() === text)
+
+	it('names a row by its title column, in an h3 that collapses it', async () => {
+		const { view } = record('A2')
+		const control = toggle(view)
+		expect(control.text()).toBe('Олег')
+		expect(control.attributes('aria-expanded')).toBe('false')
+		expect(body(view).isVisible()).toBe(false)
+		await control.trigger('click')
+		expect(control.attributes('aria-expanded')).toBe('true')
+		expect(body(view).isVisible()).toBe(true)
+		await control.trigger('click')
+		expect(control.attributes('aria-expanded')).toBe('false')
+		expect(body(view).isVisible()).toBe(false)
+	})
+
+	it('reads collapsed as its first two answers besides the title', async () => {
+		const { view } = record('A1')
+		const line = 'Что передаёт: Замеры · Вид сбоя: Сбой'
+		expect(paragraph(view, line)).toBeUndefined()
+		await toggle(view).trigger('click')
+		expect(paragraph(view, line)?.isVisible()).toBe(true)
+	})
+
+	it('counts the gaps of a written row in a chip', () => {
+		expect(record('A1').view.text()).toContain('unanswered: 1')
+		expect(record('A2').view.text()).not.toContain('unanswered')
+		const blank = record('A3').view
+		expect(toggle(blank).text()).toBe('Untitled')
+		expect(blank.text()).not.toContain('unanswered')
+	})
+
+	it('opens a row with gaps, a blank one or the only one; closes the rest', () => {
+		const expanded = (view: VueWrapper) =>
+			toggle(view).attributes('aria-expanded')
+		expect(expanded(record('A1').view)).toBe('true')
+		expect(expanded(record('A2').view)).toBe('false')
+		expect(expanded(record('A3').view)).toBe('true')
+		expect(expanded(record('A2', { alone: true }).view)).toBe('true')
+	})
+
+	it('opens itself for one of its answers opened from elsewhere', async () => {
+		const { view } = record('A2')
+		editor.open(answerId('handoffs', 'A2', 'what'))
+		await flushPromises()
+		expect(toggle(view).attributes('aria-expanded')).toBe('true')
+		expect(document.activeElement).toBe(field(view))
+	})
+
+	it('saves its open answer as it collapses', async () => {
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		await toggle(view).trigger('click')
+		await flushPromises()
+		expect(api.setCell).toHaveBeenCalledWith(
+			'handoffs',
+			expect.objectContaining({ id: 'A1' }),
+			'note',
+			'Пишет'
+		)
+		expect(toggle(view).attributes('aria-expanded')).toBe('false')
+	})
+
+	it('marks an answer required by a condition that fired, and why', () => {
+		expect(record('A1', { showEmpty: true }).view.text()).toContain(
+			'· needed since “Вид сбоя” is filled'
+		)
+		// No failure named in A2: its cause is not required.
+		const quiet = record('A2', { showEmpty: true, alone: true }).view
+		expect(quiet.text()).toContain('Причина')
+		expect(quiet.text()).not.toContain('needed since')
+		expect(quiet.text()).not.toContain('· required')
+	})
+
+	it('shows a «one» section as its answers in a column, with no card', () => {
+		const { view } = record(ONE_RECORD, { block: 'deal', showEmpty: true })
+		expect(view.find('h3').exists()).toBe(false)
+		expect(view.find('[aria-expanded]').exists()).toBe(false)
+		expect(view.text()).not.toContain('Delete record')
+		expect(paragraph(view, 'Кто отвечает')).toBeDefined()
+		expect(view.text()).toContain('· needed since “Вид сбоя” is filled')
+	})
+
+	it('offers its first unanswered question while empty ones are hidden', async () => {
+		const { view } = record('A1')
+		const line = view
+			.findAll('p')
+			.find((p) => p.text().startsWith('1 question unanswered'))
+		expect(line).toBeDefined()
+		const answer = button(line!, 'Add an answer')
+		expect(view.get(`#${answer.attributes('aria-describedby')}`).text()).toBe(
+			'1 question unanswered'
+		)
+		await answer.trigger('click')
+		await flushPromises()
+		expect(editor.editing.value).toBe(answerId('handoffs', 'A1', 'cause'))
+		expect(document.activeElement).toBe(field(view))
+	})
+
+	it('takes the focus back to the line when that gap closes empty', async () => {
+		const { view } = record('A1')
+		await button(view, 'Add an answer').trigger('click')
+		await flushPromises()
+		await key(field(view), { key: 'Escape' })
+		expect(editor.editing.value).toBeNull()
+		expect(document.activeElement).toBe(button(view, 'Add an answer').element)
+	})
+
+	it('has no such line with empty answers shown, or with no gaps', () => {
+		const shown = record('A1', { showEmpty: true }).view
+		expect(shown.text()).not.toContain('question unanswered')
+		const full = record('A2', { alone: true }).view
+		expect(full.text()).not.toContain('question unanswered')
+	})
+
+	it('deletes a row and hands its values over for «Return»', async () => {
+		const { view, removed } = record('A1')
+		await button(view, 'Delete record').trigger('click')
+		await flushPromises()
+		expect(api.deleteRow).toHaveBeenCalledWith('handoffs', 'A1')
+		expect(removed).toHaveBeenCalledTimes(1)
+		const [entry] = removed.mock.calls[0]
+		expect(entry.title).toBe('Марина')
+		expect(entry.values).toEqual({
+			who: 'Марина',
+			what: 'Замеры',
+			kind: 'Сбой',
+			note: 'Звонит',
+		})
+		await expect(entry.deleted).resolves.toBe(true)
+	})
+
+	it('tells the page when the server refused the deletion', async () => {
+		api.deleteRow.mockResolvedValue(null)
+		const { view, removed } = record('A1')
+		await button(view, 'Delete record').trigger('click')
+		await flushPromises()
+		await expect(removed.mock.calls[0][0].deleted).resolves.toBe(false)
+	})
+
+	it('offers deletion on an open card only', () => {
+		const { view } = record('A2')
+		expect(button(view, 'Delete record').isVisible()).toBe(false)
+	})
+
+	it('deletes once the row’s write in flight has landed', async () => {
+		let land = () => {}
+		api.setCell.mockImplementation(
+			(_block: string, row: { id: string }, column: string, text: string) => {
+				const items = (api.document.value!.blocks[0] as ManyBlock).items
+				items.find((r) => r.id === row.id)![column] = text
+				return new Promise<Write>((resolve) => (land = () => resolve(taken)))
+			}
+		)
+		const { view, removed } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		void editor.save()
+		await button(view, 'Delete record').trigger('click')
+		await flushPromises()
+		expect(api.deleteRow).not.toHaveBeenCalled()
+		land()
+		await flushPromises()
+		expect(api.deleteRow).toHaveBeenCalledWith('handoffs', 'A1')
+		expect(removed.mock.calls[0][0].values.note).toBe('Пишет')
+	})
+
+	it('keeps the row when the write it waited for is refused', async () => {
+		let land = (_answer: Write) => {}
+		api.setCell.mockImplementation(
+			() => new Promise<Write>((resolve) => (land = resolve))
+		)
+		const { view, removed } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		void editor.save()
+		await button(view, 'Delete record').trigger('click')
+		land(null)
+		await flushPromises()
+		// The refusal and its «Try again» show in the card: the text is the
+		// student's to save before the row goes.
+		expect(api.deleteRow).not.toHaveBeenCalled()
+		expect(removed).not.toHaveBeenCalled()
+		expect(view.text()).toContain('Not saved. Your text is still here.')
+	})
+
+	it('keeps the row when a retry it waited for is refused again', async () => {
+		let land = (_answer: Write) => {}
+		api.setCell
+			.mockResolvedValueOnce(null)
+			.mockImplementationOnce(
+				() => new Promise<Write>((resolve) => (land = resolve))
+			)
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		await editor.save()
+		await flushPromises()
+		await button(view, 'Try again').trigger('click')
+		await button(view, 'Delete record').trigger('click')
+		land(null)
+		await flushPromises()
+		expect(api.deleteRow).not.toHaveBeenCalled()
+	})
+
+	it('opens again for a write refused after it collapsed', async () => {
+		let land = (_answer: Write) => {}
+		api.setCell.mockImplementation(
+			() => new Promise<Write>((resolve) => (land = resolve))
+		)
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		await toggle(view).trigger('click')
+		expect(toggle(view).attributes('aria-expanded')).toBe('false')
+		land(null)
+		await flushPromises()
+		expect(toggle(view).attributes('aria-expanded')).toBe('true')
+		expect(body(view).text()).toContain('Not saved. Your text is still here.')
+	})
+
+	it('shows the questions of a blank row with empty answers hidden', () => {
+		const { view } = record('A3')
+		const empties = view
+			.findAll('button')
+			.filter((b) => b.text().startsWith('Add an answer'))
+		expect(empties).toHaveLength(HANDOFF_COLUMNS.length)
+	})
+
+	it('opens again for a retry refused after it collapsed', async () => {
+		let land = (_answer: Write) => {}
+		api.setCell
+			.mockResolvedValueOnce(null)
+			.mockImplementationOnce(
+				() => new Promise<Write>((resolve) => (land = resolve))
+			)
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		await editor.save()
+		await flushPromises()
+		await button(view, 'Try again').trigger('click')
+		await toggle(view).trigger('click')
+		expect(toggle(view).attributes('aria-expanded')).toBe('false')
+		land(null)
+		await flushPromises()
+		expect(toggle(view).attributes('aria-expanded')).toBe('true')
+	})
+
+	it('keeps the row when one of its answers opened while it waited', async () => {
+		let land = (_answer: Write) => {}
+		api.setCell.mockImplementation(
+			() => new Promise<Write>((resolve) => (land = resolve))
+		)
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		void editor.save()
+		await button(view, 'Delete record').trigger('click')
+		// The gaps panel opens one of its answers meanwhile.
+		editor.open(answerId('handoffs', 'A1', 'cause'))
+		land(taken)
+		await flushPromises()
+		expect(api.deleteRow).not.toHaveBeenCalled()
+	})
+
+	it('leaves the focus in an open answer as «Delete record» is pressed', () => {
+		const { view } = record('A1')
+		// Pressed, «Delete record» leaves the focus in the field: a save the
+		// blur started could be refused before the click, unseen by it.
+		expect(pressKeepsFocus(button(view, 'Delete record'))).toBe(true)
+	})
+
+	it('mounts open on an answer of its already open in the editor', () => {
+		editor.open(answerId('handoffs', 'A2', 'what'))
+		const { view } = record('A2')
+		expect(toggle(view).attributes('aria-expanded')).toBe('true')
+	})
+
+	it('takes no edits on a deleted row still on the page', async () => {
+		const { view } = record('A1')
+		await button(view, 'Delete record').trigger('click')
+		await flushPromises()
+		// The read back failed: the row is gone from the server, not the page.
+		expect(view.find('[inert]').exists()).toBe(true)
+	})
+
+	it('takes no edits on a row while it is being deleted', async () => {
+		let done = (_answer: Write) => {}
+		api.deleteRow.mockImplementation(
+			() => new Promise<Write>((resolve) => (done = resolve))
+		)
+		const { view } = record('A1')
+		await button(view, 'Delete record').trigger('click')
+		await flushPromises()
+		const answers = view.get(
+			`#${toggle(view).attributes('aria-controls')} > [inert]`
+		)
+		expect(answers.text()).toContain('Марина')
+		done(null)
+		await flushPromises()
+		expect(view.find('[inert]').exists()).toBe(false)
+	})
+
+	it('heads its groups of answers when there is more than one', async () => {
+		const grouped = (group: (i: number) => string) =>
+			handoffs(HANDOFF_COLUMNS.map((c, i) => ({ ...c, group: group(i) })))
+		withSections(grouped((i) => (i < 2 ? 'Передача' : 'Сбой')))
+		const { view } = record('A1', { showEmpty: true })
+		expect(view.findAll('h4').map((h) => h.text())).toEqual([
+			'Передача',
+			'Сбой',
+		])
+		withSections(grouped(() => 'Передача'))
+		await flushPromises()
+		expect(view.findAll('h4')).toHaveLength(0)
 	})
 })

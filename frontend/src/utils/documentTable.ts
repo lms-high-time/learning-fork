@@ -33,6 +33,8 @@ export interface DocColumn {
 	required: ColumnRequired
 	/** The course's own label for the answer, when the author set one. */
 	short?: string | null
+	/** The group the answer is asked under, when the course names one. */
+	group?: string | null
 }
 
 export interface DocRow {
