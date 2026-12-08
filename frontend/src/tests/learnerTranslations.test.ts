@@ -135,6 +135,7 @@ const LEARNER_FILES: readonly string[] = [
 	'components/Documents/RowCard.vue',
 	'components/Documents/StateBadge.vue',
 	'components/Documents/TableCell.vue',
+	'utils/documentView.ts',
 	'pages/Agent/Agent.vue',
 	'pages/Team/Team.vue',
 	'pages/Team/NewTeam.vue',
@@ -154,6 +155,7 @@ const PLURAL_FILES: readonly string[] = [
 	'utils/homework.ts',
 	'utils/team.ts',
 	'utils/documentTable.ts',
+	'utils/documentView.ts',
 ]
 
 const SRC = resolve(process.cwd(), 'src')

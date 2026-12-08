@@ -31,6 +31,8 @@ export interface DocColumn {
 	key: string
 	title: string
 	required: ColumnRequired
+	/** The course's own label for the answer, when the author set one. */
+	short?: string | null
 }
 
 export interface DocRow {

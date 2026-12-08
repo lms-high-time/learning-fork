@@ -12088,3 +12088,27 @@ msgstr "Не сохранено"
 #: frontend/src/composables/useDocument.ts
 msgid "Could not load the document"
 msgstr "Не удалось загрузить документ"
+
+#: frontend/src/utils/documentView.ts
+msgid "“{0}”"
+msgstr "«{0}»"
+
+#: frontend/src/utils/documentView.ts
+msgid "“{0}” and “{1}”"
+msgstr "«{0}» и «{1}»"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} unanswered question"
+msgstr "без ответа {0} вопрос"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} unanswered questions [few]"
+msgstr "без ответа {0} вопроса"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} unanswered questions [many]"
+msgstr "без ответа {0} вопросов"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} unanswered questions"
+msgstr "без ответа {0} вопроса"
