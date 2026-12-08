@@ -19,6 +19,23 @@ html {
 	color-scheme: light;
 }
 
+/* Room under the open cookie banner. The banner (the public site's
+   analytics.js, shared by all of cenda.app) pads <html> by its own height so a
+   page that scrolls as a document can lift its last links above it. Every
+   layout here is instead a frame exactly the viewport tall that scrolls inside:
+   the padding made the document taller than the window, so the page grew a
+   second vertical scrollbar, and a horizontal one once that bar narrowed the
+   w-screen frame (lms-high-time/learning-services#922). <html
+   data-consent-inset> tells the script to publish the height in
+   --cenda-consent-inset and leave <html> alone; the frame takes it as bottom
+   padding, so the whole app sits above the banner while it is open. Capped
+   at 40dvh: on a short viewport (a phone on its side, a desktop at high zoom)
+   the full inset plus the mobile tab bar would leave the scroll area almost
+   no height, and the page would be unusable until the banner is answered. */
+.consent-inset {
+	padding-bottom: min(var(--cenda-consent-inset, 0px), 40dvh);
+}
+
 /* High Time look: the public site's palette and type, applied through
    frappe-ui's semantic tokens only. Components are untouched, so upstream
    merges stay clean; a token frappe-ui adds later simply keeps its default.
