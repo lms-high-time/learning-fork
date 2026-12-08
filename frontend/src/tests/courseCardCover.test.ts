@@ -45,6 +45,13 @@ describe('CourseCard cover without an image', () => {
 			'Стыки'
 		)
 	})
+
+	it('keeps its height to the title, not to a 16:9 window', () => {
+		const cover = mountCard({}).find('[data-testid="course-card-cover"]')
+
+		expect(cover.classes()).not.toContain('aspect-video')
+		expect(cover.classes()).toContain('min-h-[120px]')
+	})
 })
 
 describe('CourseCard cover with an image', () => {
@@ -55,6 +62,15 @@ describe('CourseCard cover with an image', () => {
 		expect(wrapper.find('[data-testid="course-card-title"]').exists()).toBe(
 			false
 		)
+	})
+
+	it('shows the image in a 16:9 window, not a fixed-height strip', () => {
+		const cover = mountCard({ image: '/files/cover.jpg' }).find(
+			'[data-testid="course-card-cover"]'
+		)
+
+		expect(cover.classes()).toContain('aspect-video')
+		expect(cover.classes().some((c) => c.startsWith('h-['))).toBe(false)
 	})
 })
 

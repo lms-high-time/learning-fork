@@ -3,11 +3,16 @@
 		v-if="course.title"
 		class="flex flex-col h-full rounded-md overflow-auto text-ink-gray-9 bg-surface-elevation-1"
 	>
+		<!-- The cover window is 16:9, the format of the course posters and of the
+		thumbnail field in the course editor, so a 16:9 cover is shown whole at
+		any column width (learning-services#919). A cover of another shape still
+		fills the window and is cropped, rather than letterboxed. -->
 		<div
-			class="w-[100%] bg-cover bg-center bg-no-repeat border-x rounded-t-md"
+			data-testid="course-card-cover"
+			class="w-[100%] shrink-0 bg-cover bg-center bg-no-repeat border-x rounded-t-md"
 			:class="
 				course.image
-					? 'h-[168px] border-t'
+					? 'aspect-video border-t'
 					: 'min-h-[120px] p-5 border-t-4 border-b bg-surface-gray-1'
 			"
 			:style="
