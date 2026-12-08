@@ -62,6 +62,9 @@ const emit = defineEmits<{ save: [key: string, value: string] }>()
 // another field's write must not wipe what is half typed.
 const focused = ref<string | null>(null)
 const draft = ref('')
+// What the field held when it was opened: the agent may write meanwhile, and
+// leaving the field untouched must not send the old text over its new one.
+const base = ref('')
 
 const stored = (column: DocColumn): string =>
 	String(props.values[column.key] ?? '')
@@ -72,6 +75,7 @@ const shown = (column: DocColumn): string =>
 function focus(column: DocColumn) {
 	focused.value = column.key
 	draft.value = stored(column)
+	base.value = draft.value
 }
 
 /** Why the field is marked: always, or once the field it depends on is filled. */
@@ -85,7 +89,8 @@ function save(column: DocColumn) {
 	if (focused.value !== column.key) return
 	const value = draft.value.trim()
 	focused.value = null
-	if (stored(column).trim() === value) return
+	// Nothing new: left as opened, or already what the document says.
+	if (base.value.trim() === value || stored(column).trim() === value) return
 	emit('save', column.key, value)
 }
 </script>

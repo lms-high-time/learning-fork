@@ -208,6 +208,54 @@ describe('BlockFields', () => {
 		await method.trigger('blur')
 		expect(wrapper.emitted('save')?.[0]).toEqual(['method', 'Согласие'])
 	})
+
+	it('does not send the old text over what the agent wrote meanwhile', async () => {
+		const wrapper = mount(BlockFields, {
+			props: {
+				columns: [{ key: 'owner', title: 'Кто отвечает', required: true }],
+				values: { owner: 'Марина' },
+			},
+			global,
+		})
+		const field = wrapper.find('textarea')
+		await field.trigger('focus')
+		// The agent writes while the field is open; the page reads the document again.
+		await wrapper.setProps({ values: { owner: 'Олег' } })
+		await field.trigger('blur')
+		expect(wrapper.emitted('save')).toBeUndefined()
+	})
+
+	it('still sends what the student typed over what the agent wrote meanwhile', async () => {
+		const wrapper = mount(BlockFields, {
+			props: {
+				columns: [{ key: 'owner', title: 'Кто отвечает', required: true }],
+				values: { owner: 'Марина' },
+			},
+			global,
+		})
+		const field = wrapper.find('textarea')
+		await field.trigger('focus')
+		await wrapper.setProps({ values: { owner: 'Олег' } })
+		await field.setValue('Марина и Олег')
+		await field.trigger('blur')
+		expect(wrapper.emitted('save')?.[0]).toEqual(['owner', 'Марина и Олег'])
+	})
+
+	it('sends nothing when the student typed what the agent already wrote', async () => {
+		const wrapper = mount(BlockFields, {
+			props: {
+				columns: [{ key: 'owner', title: 'Кто отвечает', required: true }],
+				values: { owner: 'Марина' },
+			},
+			global,
+		})
+		const field = wrapper.find('textarea')
+		await field.trigger('focus')
+		await wrapper.setProps({ values: { owner: 'Олег' } })
+		await field.setValue('Олег ')
+		await field.trigger('blur')
+		expect(wrapper.emitted('save')).toBeUndefined()
+	})
 })
 
 describe('BlockFields as typed into', () => {
