@@ -141,6 +141,49 @@ describe('TableCell', () => {
 		expect(textarea.attributes('aria-required')).toBe('true')
 	})
 
+	it('does not send the old text over what the agent wrote meanwhile', async () => {
+		const cell = mount(TableCell, {
+			props: { row: agreements.items[0], column: topic },
+			global,
+		})
+		await cell.get('button').trigger('click')
+		// The agent writes while the cell is open; the page reads the document again.
+		await cell.setProps({
+			row: { ...agreements.items[0], topic: 'Ретро раз в месяц' },
+		})
+		await cell.get('textarea').trigger('blur')
+		expect(cell.emitted('save')).toBeUndefined()
+		expect(cell.text()).toContain('Ретро раз в месяц')
+	})
+
+	it('still sends what the student typed over what the agent wrote meanwhile', async () => {
+		const cell = mount(TableCell, {
+			props: { row: agreements.items[0], column: topic },
+			global,
+		})
+		await cell.get('button').trigger('click')
+		await cell.setProps({
+			row: { ...agreements.items[0], topic: 'Ретро раз в месяц' },
+		})
+		await cell.get('textarea').setValue('Ретро каждую пятницу')
+		await cell.get('textarea').trigger('blur')
+		expect(cell.emitted('save')?.[0]).toEqual(['Ретро каждую пятницу'])
+	})
+
+	it('sends nothing when the student typed what the agent already wrote', async () => {
+		const cell = mount(TableCell, {
+			props: { row: agreements.items[0], column: topic },
+			global,
+		})
+		await cell.get('button').trigger('click')
+		await cell.setProps({
+			row: { ...agreements.items[0], topic: 'Ретро раз в месяц' },
+		})
+		await cell.get('textarea').setValue(' Ретро раз в месяц')
+		await cell.get('textarea').trigger('blur')
+		expect(cell.emitted('save')).toBeUndefined()
+	})
+
 	it('cancels on Esc without letting it reach the row card', async () => {
 		const outer = vi.fn()
 		const Host = {
