@@ -10191,8 +10191,9 @@ msgid "Row actions"
 msgstr "Действия со строкой"
 
 #: frontend/src/pages/Documents/Document.vue
+#: frontend/src/components/Documents/DocAnswer.vue
 msgid "Saving…"
-msgstr "Сохраняю…"
+msgstr "Сохраняется…"
 
 #: frontend/src/pages/Documents/Document.vue
 msgid "Search the table"
@@ -12140,10 +12141,6 @@ msgstr "Оставить мою"
 #: frontend/src/components/Documents/DocAnswer.vue
 msgid "Saved when you leave the field · Ctrl+Enter to save"
 msgstr "Сохранится и при уходе из поля · Ctrl+Enter — сохранить"
-
-#: frontend/src/components/Documents/DocAnswer.vue
-msgid "Answer the question “{0}”"
-msgstr "Ответить на вопрос «{0}»"
 
 #: frontend/src/components/Documents/DocAnswer.vue
 msgid "Add an answer"

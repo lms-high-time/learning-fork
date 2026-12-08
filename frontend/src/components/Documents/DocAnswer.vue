@@ -3,21 +3,24 @@
 		<p :id="labelId" class="mb-1 text-p-sm text-ink-gray-6">{{ label }}</p>
 		<span
 			v-if="isNew"
+			:id="newId"
 			class="mb-1 inline-block rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-9"
 			>{{ __('new from the agent') }}</span
 		>
 
-		<div v-if="editing" ref="field" @focusout="leave">
+		<!-- The keys work from the field and from each of its buttons. -->
+		<div v-if="editing" ref="field" @focusout="onFocusOut" @keydown="onKeydown">
 			<textarea
 				ref="input"
 				v-model="draft"
-				class="doc-answer-text doc-answer-field"
+				class="doc-answer-serif doc-answer-text doc-answer-field text-ink-gray-9"
 				:rows="rows"
 				:maxlength="MAX_TEXT"
 				:aria-labelledby="labelId"
+				:aria-describedby="required ? noteId : undefined"
 				:aria-required="required || undefined"
-				@keydown="keys"
 			/>
+			<span v-if="required" :id="noteId" class="sr-only">{{ note }}</span>
 
 			<div
 				v-if="conflict !== null"
@@ -28,7 +31,7 @@
 					{{ __('While you were writing, the agent changed this answer') }}
 				</p>
 				<p
-					class="doc-answer-quote mb-2.5 whitespace-pre-line break-words text-ink-gray-8"
+					class="doc-answer-serif doc-answer-quote mb-2.5 whitespace-pre-line break-words text-ink-gray-8"
 				>
 					{{ conflict }}
 				</p>
@@ -80,9 +83,9 @@
 			v-else-if="filled"
 			ref="answer"
 			type="button"
-			class="doc-answer doc-answer-text"
+			class="doc-answer doc-answer-serif doc-answer-text text-ink-gray-9"
 			:class="{ 'is-saving': saving }"
-			:aria-describedby="labelId"
+			:aria-describedby="describedBy"
 			:aria-disabled="saving || undefined"
 			@click="start"
 		>
@@ -101,25 +104,29 @@
 			/>
 		</button>
 
+		<!-- Named by its visible text, then the question: the text starts the
+			name (WCAG 2.5.3), the question tells one empty answer from another. -->
 		<button
 			v-else
+			:id="emptyId"
 			ref="answer"
 			type="button"
 			class="doc-answer-empty"
 			:class="{ 'is-missing': missing, 'is-saving': saving }"
-			:aria-label="__('Answer the question “{0}”').format(label)"
-			:aria-describedby="missing ? noteId : undefined"
+			:aria-labelledby="`${emptyId} ${labelId}`"
+			:aria-describedby="isNew ? newId : undefined"
 			:aria-disabled="saving || undefined"
 			@click="start"
 		>
 			{{ saving ? __('Saving…') : __('Add an answer')
-			}}<span v-if="missing" :id="noteId" class="ms-2 text-p-xs font-medium"
+			}}<span v-if="missing" class="ms-2 text-p-xs font-medium"
 				>· {{ note }}</span
 			>
 		</button>
 
+		<!-- Mounted anew on each refusal, so each one is announced. -->
 		<p
-			v-if="failed"
+			v-if="failed && !saving"
 			role="alert"
 			class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-p-sm text-ink-red-8"
 		>
@@ -164,13 +171,16 @@ const props = defineProps<{
 }>()
 
 /**
- * A changed text given up by «Discard» or Esc: the page offers the undo in
- * one toast, so the answers do not each show their own.
+ * A changed text given up by «Discard» or Esc, with the handle that brings it
+ * back: the page offers the undo in one toast, so the answers do not each
+ * show their own.
  */
-const emit = defineEmits<{ undo: [handle: { undo: () => boolean }] }>()
+const emit = defineEmits<{ discarded: [handle: { undo: () => boolean }] }>()
 
 const labelId = useId()
 const noteId = useId()
+const newId = useId()
+const emptyId = useId()
 const root = ref<HTMLElement | null>(null)
 const field = ref<HTMLElement | null>(null)
 const input = ref<HTMLTextAreaElement | null>(null)
@@ -204,6 +214,10 @@ const note = computed(() =>
 		: __('required')
 )
 
+const describedBy = computed(() =>
+	props.isNew ? `${labelId} ${newId}` : labelId
+)
+
 const draft = computed({
 	get: () => props.editor.draft.value,
 	set: (text: string) => {
@@ -212,12 +226,18 @@ const draft = computed({
 })
 
 // `field-sizing: content` grows the field with its text; where it is not
-// supported (Safari), the rows follow the text's length instead.
+// supported (Safari, Firefox), the rows follow the text's length instead.
 const rows = computed(() => {
 	const text = draft.value
 	const breaks = (text.match(/\n/g) ?? []).length
 	return Math.max(3, Math.ceil(text.length / 48) + breaks + 1)
 })
+
+/** The focused element left the page, and the focus with it. */
+const focusLost = () => {
+	const at = document.activeElement
+	return !at || at === document.body
+}
 
 function start() {
 	props.editor.open(props.id)
@@ -225,30 +245,31 @@ function start() {
 
 function discard() {
 	const handle = props.editor.cancel()
-	if (handle) emit('undo', handle)
+	if (handle) emit('discarded', handle)
 }
 
 /**
- * Writes the refused text again. Taken, the alert and its button go: the
- * focus goes to the answer rather than the top of the page, unless the
- * student has moved on meanwhile. If the agent changed the answer since, the
- * editor opens it in conflict instead, and the field takes the focus.
+ * Writes the refused text again. The alert and its «Try again» go while the
+ * write is in flight, so the focus goes to the answer rather than the top of
+ * the page; a second refusal mounts the alert anew. If the agent changed the
+ * answer since, the editor opens it in conflict instead, and the field takes
+ * the focus.
  */
 async function retry() {
-	const taken = await props.editor.retry(props.id)
+	const written = props.editor.retry(props.id)
 	await nextTick()
-	const at = document.activeElement
-	if (taken && (!at || at === document.body || root.value?.contains(at)))
-		answer.value?.focus()
+	if (!editing.value && focusLost()) answer.value?.focus()
+	await written
 }
 
-function keys(event: KeyboardEvent) {
+function onKeydown(event: KeyboardEvent) {
 	// Mid-word in an input method, Esc closes its candidate list and the word
 	// is not in the draft yet: the keys are the input method's. Safari sends
 	// the key that ends the word with `isComposing` false, code 229 tells it.
 	if (event.isComposing || event.keyCode === 229) return
 	if (event.key === 'Escape') {
-		// Not the dialog or card around the answer: Esc here is for the field.
+		// Esc here gives up the draft; the card or dialog around the answer
+		// must not take it as its own.
 		event.preventDefault()
 		event.stopPropagation()
 		discard()
@@ -258,25 +279,35 @@ function keys(event: KeyboardEvent) {
 	}
 }
 
+// Set while the field swaps its buttons for the agent's choice or back. A
+// browser fires `focusout` as the focused button leaves the page; that is
+// not the student leaving. `heldFocus`: the focus was in the field as the
+// swap began, so it comes back to the text if its button went.
+let swapping = false
+let heldFocus = false
+
 /**
  * Leaving the field saves it, unless the focus only moved to its own buttons.
  * In conflict with the agent the editor does not save until the student
- * chooses, so the field stays open with both versions. The id check keeps a
- * late focusout (a browser fires one as the closed field leaves the page)
- * from saving another answer opened meanwhile.
+ * chooses, so the field stays open with both versions. Nor does it save when
+ * the window loses the focus (another tab, another app): the student comes
+ * back to the field as they left it, and the page saves on leaving. The id
+ * check keeps a late focusout, as the closed field leaves the page, from
+ * saving another answer opened meanwhile.
  */
-function leave(event: FocusEvent) {
+function onFocusOut(event: FocusEvent) {
 	const next = event.relatedTarget as Node | null
 	if (next && field.value?.contains(next)) return
-	if (!editing.value) return
+	if (!editing.value || swapping || !document.hasFocus()) return
 	void props.editor.save()
 }
 
 // The focus goes into the field when it opens, and back to the answer when it
 // closes from inside — a key or one of its buttons. Closed because the
-// student moved elsewhere, it leaves the focus where they went. Whether the
-// focus was inside is read as the editor closes, before the field leaves the
-// page; the focus moves once the page shows the new state.
+// student moved elsewhere, it leaves the focus where they went; nor does it
+// take the focus from another answer opened in its place. Whether the focus
+// was inside is read as the editor closes, before the field leaves the page;
+// the focus moves once the page shows the new state.
 let returnFocus = false
 watch(
 	editing,
@@ -295,19 +326,62 @@ watch(
 			el?.setSelectionRange(el.value.length, el.value.length)
 		} else if (returnFocus) {
 			returnFocus = false
-			answer.value?.focus()
+			if (props.editor.editing.value === null) answer.value?.focus()
 		}
+	},
+	{ flush: 'post' }
+)
+
+// The agent's choice replaces «Save» and «Discard», and goes again if the
+// agent puts the text back. A focused button that went takes the focus out
+// of the field: it comes back to the text, unless the student had left.
+const choosing = computed(() => conflict.value !== null)
+// Before the page changes, and on settled state only: the editor passes
+// through a conflict for an instant as it opens an answer.
+watch(
+	choosing,
+	() => {
+		swapping = true
+		heldFocus = !!field.value?.contains(document.activeElement)
+	},
+	{ flush: 'pre' }
+)
+watch(
+	choosing,
+	() => {
+		swapping = false
+		if (editing.value && heldFocus && focusLost()) input.value?.focus()
+		heldFocus = false
+	},
+	{ flush: 'post' }
+)
+
+// An answer emptied or filled while closed swaps the filled button for the
+// «Add an answer» one or back — an agent's write, a retry's read back. The
+// focus on the one that went moves to the one that came.
+let onAnswer = false
+watch(filled, () => (onAnswer = document.activeElement === answer.value), {
+	flush: 'pre',
+})
+watch(
+	filled,
+	() => {
+		if (onAnswer && !editing.value && focusLost()) answer.value?.focus()
+		onAnswer = false
 	},
 	{ flush: 'post' }
 )
 </script>
 
 <style scoped>
-.doc-answer-text {
+/* The document's font: an answer reads as a paragraph of it (design §1). */
+.doc-answer-serif {
 	font-family: 'Literata', Georgia, serif;
+}
+
+.doc-answer-text {
 	font-size: 1.0625rem;
 	line-height: 1.6;
-	color: var(--ink-gray-9);
 }
 
 /* The answer reads as text, not as a control: no button chrome, just a
@@ -324,7 +398,7 @@ watch(
 	cursor: text;
 }
 
-.doc-answer:hover {
+.doc-answer:not(.is-saving):hover {
 	background-color: var(--surface-gray-1);
 }
 
@@ -333,7 +407,7 @@ watch(
 	opacity: 0.6;
 }
 
-.doc-answer:hover .doc-answer-pen {
+.doc-answer:not(.is-saving):hover .doc-answer-pen {
 	opacity: 1;
 }
 
@@ -341,10 +415,6 @@ watch(
 .doc-answer-empty.is-saving {
 	cursor: progress;
 	color: var(--ink-gray-6);
-}
-
-.doc-answer.is-saving:hover {
-	background-color: transparent;
 }
 
 .doc-answer-empty {
@@ -361,14 +431,19 @@ watch(
 	cursor: text;
 }
 
-.doc-answer-empty:hover {
-	background-color: var(--surface-gray-1);
-}
-
 .doc-answer-empty.is-missing {
 	border-color: var(--outline-amber-5);
 	background-color: var(--surface-amber-1);
 	color: var(--ink-amber-9);
+}
+
+/* A write in flight does not open: no hover that says it would. */
+.doc-answer-empty:not(.is-saving):hover {
+	background-color: var(--surface-gray-1);
+}
+
+.doc-answer-empty.is-missing:not(.is-saving):hover {
+	background-color: var(--surface-amber-2);
 }
 
 .doc-answer-field {
@@ -387,7 +462,6 @@ watch(
 }
 
 .doc-answer-quote {
-	font-family: 'Literata', Georgia, serif;
 	font-size: 0.9375rem;
 	line-height: 1.55;
 }
