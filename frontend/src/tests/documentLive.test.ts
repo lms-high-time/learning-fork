@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { toast } from 'frappe-ui'
 
 // learning-services#348: the document reads itself again when the agent
@@ -14,6 +14,9 @@ const server = vi.hoisted(() => ({
 	version: 1,
 	modified: 'earlier' as string | null,
 }))
+// Signed in unless a test says otherwise.
+const session = vi.hoisted(() => ({ isLoggedIn: true }))
+vi.mock('@/stores/session', () => ({ sessionStore: () => session }))
 // The learner's space (learning-services#347): a personal space, loaded.
 vi.mock('@/stores/space', () => ({
 	PERSONAL: 'personal',
@@ -32,14 +35,21 @@ vi.mock('frappe-ui', async () => {
 	return {
 		call: (...args: unknown[]) => call(...args),
 		toast: { error: vi.fn() },
-		createResource: () => {
+		// Like frappe-ui's: the answer lands when the request ends, a failed
+		// one leaves the data as it was and goes to `onError`, then rejects.
+		createResource: (options: { onError?: (e: unknown) => void }) => {
 			const resource = reactive({
 				data: read(),
-				reload: () => {
+				reload: async () => {
+					try {
+						await reload()
+					} catch (error) {
+						options.onError?.(error)
+						throw error
+					}
 					resource.data = read()
-					return Promise.resolve(reload())
+					return resource.data
 				},
-				fetch: vi.fn(),
 			})
 			return resource
 		},
@@ -77,11 +87,15 @@ async function host(socket: ReturnType<typeof socketStub>) {
 	return { wrapper, artifact, api: () => api }
 }
 
+// A page left mounted would still answer the next test's events.
+enableAutoUnmount(afterEach)
+
 beforeEach(() => {
 	reload.mockReset()
 	call.mockReset()
 	server.version = 1
 	server.modified = 'earlier'
+	session.isLoggedIn = true
 	vi.mocked(toast.error).mockClear()
 	vi.stubGlobal('__', (s: string) => s)
 })
@@ -259,6 +273,65 @@ describe('a live document', () => {
 		expect(api().updatedAt.value).toBeInstanceOf(Date)
 	})
 
+	it('says so when the document could not be read', async () => {
+		const socket = socketStub()
+		await host(socket)
+		reload.mockRejectedValueOnce(new Error('offline'))
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'risk_register' })
+		await flushPromises()
+		expect(toast.error).toHaveBeenCalledWith('Could not load the document')
+	})
+
+	it('does not say «updated» on a document from a read of the last one', async () => {
+		const socket = socketStub()
+		const { api, artifact } = await host(socket)
+		let readDone!: (v: unknown) => void
+		reload.mockReturnValueOnce(new Promise((r) => (readDone = r)))
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'risk_register' })
+		artifact.value = 'other'
+		server.version++
+		readDone(undefined)
+		await flushPromises()
+		expect(api().updatedAt.value).toBeNull()
+	})
+
+	it('does not read for a visitor who is not signed in', async () => {
+		session.isLoggedIn = false
+		// The read is for students only: a guest's ends in a refusal.
+		reload.mockRejectedValue(new Error('403'))
+		const socket = socketStub()
+		await host(socket)
+		window.document.dispatchEvent(new Event('visibilitychange'))
+		await flushPromises()
+		expect(reload).not.toHaveBeenCalled()
+		expect(toast.error).not.toHaveBeenCalled()
+	})
+
+	it('opens another document with no news from the last one', async () => {
+		const socket = socketStub()
+		const { api, artifact } = await host(socket)
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'risk_register' })
+		await flushPromises()
+		expect(api().updatedAt.value).toBeInstanceOf(Date)
+		let finish!: (v: unknown) => void
+		call.mockReturnValueOnce(new Promise((r) => (finish = r)))
+		const writing = api().write('risks', { fields: { owner: 'x' } })
+		// Noted for the read after the write.
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'risk_register' })
+		artifact.value = 'other'
+		// At once, with the route: nothing in between sees the last one's news.
+		expect(api().updatedAt.value).toBeNull()
+		await flushPromises()
+		reload.mockClear()
+		finish({ ok: true, data: { created: [] } })
+		await writing
+		await flushPromises()
+		// Only the write's own read back: the event noted on the last document
+		// is not this one's.
+		expect(reload).toHaveBeenCalledTimes(1)
+	})
+
 	it('stops listening when the page goes', async () => {
 		const socket = socketStub()
 		const { wrapper } = await host(socket)
@@ -337,7 +410,7 @@ describe('writing a block', () => {
 		reload.mockRejectedValueOnce(new Error('offline'))
 		expect(await api().addRow('agreements')).toBe('A3')
 		expect(api().lastWrite.value?.ok).toBe(true)
-		expect(toast.error).not.toHaveBeenCalled()
+		expect(toast.error).not.toHaveBeenCalledWith('Could not save')
 	})
 
 	it('writes a cell as a row by its ID', async () => {

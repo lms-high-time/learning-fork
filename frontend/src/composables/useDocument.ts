@@ -16,6 +16,8 @@ import {
 	type EmptyCell,
 } from '@/utils/documentTable'
 import { useSpace } from '@/stores/space'
+// @ts-expect-error stores/session.js has no type declarations yet
+import { sessionStore } from '@/stores/session'
 import type { ContractAnswer } from '@/utils/postForm'
 
 /**
@@ -55,6 +57,7 @@ export interface BlockWrite {
 
 export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	const spaces = useSpace()
+	const session = sessionStore()
 	const resource = createResource({
 		url: 'lms_frappe_app.api.student.artifact',
 		// The read is whitelisted for GET as well; it only reads.
@@ -65,17 +68,23 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 			space: spaces.paramFor(course.value),
 		}),
 		auto: false,
+		// Without it a failed read is silent: the page keeps what it showed,
+		// which after a write may be text the server refused.
+		onError: () => toast.error(__('Could not load the document')),
 	})
 
 	// Read once the space is known: the document is the chosen space's, and a
 	// read before that would show another space's and then swap
 	// (learning-services#347). Again on every other document the route opens,
 	// after any read in flight, so the last document's answer cannot land on
-	// this one's page.
+	// this one's page. A failed read has had its toast from `onError`.
 	watch(
 		[course, artifact],
 		() => {
-			spaces.load().then(() => read())
+			spaces
+				.load()
+				.then(() => read())
+				.catch(() => {})
 		},
 		{ immediate: true }
 	)
@@ -106,12 +115,17 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	// two reads in flight may land out of order and leave the older one there.
 	// A read asked for meanwhile waits, and all such asks share one read after
 	// it: starting later, that read sees all they wanted to see. It runs even
-	// when the one before failed. The price: a read that hangs holds the later
-	// ones, and «Saving…» with them, until it ends — frappe-ui cannot cancel
-	// a read that has started.
+	// when the one before failed. Waiting rather than aborting the read in
+	// flight: every caller awaits a read that started after its own write was
+	// answered, and an aborted read resolves early with the old data, so a
+	// write's read back would end before its text is on screen. The price: a
+	// read that hangs holds the later ones, and «Saving…» with them.
 	let reading: Promise<unknown> | null = null
 	let queued: Promise<unknown> | null = null
 	function read(): Promise<unknown> {
+		// A guest is shown the sign-in prompt; the read is for students only,
+		// and its refusal would only raise a toast.
+		if (!session.isLoggedIn) return Promise.resolve()
 		if (!reading) {
 			reading = resource.reload().finally(() => (reading = null))
 			return reading
@@ -133,25 +147,39 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	const changeMark = () =>
 		`${document.value?.version}|${document.value?.modified}`
 	async function readAgain() {
+		const round = generation
 		const before = changeMark()
 		await read()
-		if (changeMark() !== before) updatedAt.value = new Date()
+		// A read of the document the page has left compares two documents.
+		if (generation === round && changeMark() !== before)
+			updatedAt.value = new Date()
 	}
 
 	// The last write's own answer: the page says «saved» only for a write the
 	// server took. A write to the document the page has left is not this
-	// document's news; each document the page opens is a new round, even the
-	// same one opened again.
+	// document's news; each document the page opens is a new generation, even
+	// the same one opened again.
 	const lastWrite = ref<{ ok: boolean; at: Date } | null>(null)
-	let opened = 0
-	watch([course, artifact], () => {
-		opened++
-		lastWrite.value = null
-	})
+	let generation = 0
+	// A new document starts with no news from the last one: no save outcome, no
+	// event noted for after a write, no «updated» compared across documents.
+	// Synchronous, so the generation changes exactly with the route. Apart
+	// from the read above: a route that changes the course and the document
+	// at once fires a synchronous watcher twice, and the read would go twice.
+	watch(
+		[course, artifact],
+		() => {
+			generation++
+			lastWrite.value = null
+			updatedAt.value = null
+			missed = false
+		},
+		{ flush: 'sync' }
+	)
 
-	// The read back after a write. Its failure has been reported by the
-	// resource already and does not fail the write, which the server has
-	// answered; the next event or a return to the tab reads again.
+	// The read back after a write. Its failure has had its toast from
+	// `onError` and does not fail the write, which the server has answered;
+	// the next event or a return to the tab reads again.
 	const readBack = () => read().catch(() => {})
 
 	async function write(
@@ -159,13 +187,9 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		change: BlockWrite
 	): Promise<WriteAnswer | null> {
 		saving.value++
-		const round = opened
-		const settle = (ok: boolean) => {
-			if (opened !== round) return
-			lastWrite.value = { ok, at: new Date() }
-		}
+		const round = generation
 		try {
-			let result: ContractAnswer<WriteAnswer> | undefined
+			let result: ContractAnswer<WriteAnswer> | null = null
 			try {
 				result = (await call('lms_frappe_app.api.student.update_artifact', {
 					course: course.value,
@@ -174,20 +198,15 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 					space: space.value,
 					...change,
 				})) as ContractAnswer<WriteAnswer>
-			} catch (error) {
-				settle(false)
-				toast.error(__('Could not save'))
-				await readBack()
-				return null
+			} catch {
+				// No answer: not saved, the same as a refusal.
 			}
-			settle(!!result?.ok)
-			if (!result?.ok) {
+			if (generation === round)
+				lastWrite.value = { ok: !!result?.ok, at: new Date() }
+			if (!result?.ok)
 				toast.error(result?.error?.message || __('Could not save'))
-				await readBack()
-				return null
-			}
 			await readBack()
-			return result.data ?? null
+			return result?.ok ? result.data ?? null : null
 		} finally {
 			saving.value--
 			if (saving.value === 0 && missed) {
@@ -262,7 +281,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 			missed = true
 			return
 		}
-		// A failed read has been reported by the resource already.
+		// A failed read has had its toast from `onError`.
 		await readAgain().catch(() => {})
 	}
 	function onVisible() {

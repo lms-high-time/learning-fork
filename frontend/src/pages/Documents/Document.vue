@@ -316,7 +316,7 @@ watch(
 )
 // Another document opened in the same page: the last one's stamp is not its.
 watch(
-	() => [props.courseName, props.artifact],
+	[() => props.courseName, () => props.artifact],
 	() => (stamp.value = null)
 )
 const about = computed(() => {
