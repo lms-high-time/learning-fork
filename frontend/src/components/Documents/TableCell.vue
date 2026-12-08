@@ -68,6 +68,9 @@ const editing = ref(false)
 // What is being typed: its own copy, so the document read back after another
 // cell's write does not wipe it.
 const draft = ref('')
+// What the cell held when it was opened: the agent may write meanwhile, and
+// leaving the cell untouched must not send the old text over its new one.
+const base = ref('')
 const input = ref<HTMLTextAreaElement | null>(null)
 let cancelled = false
 
@@ -79,6 +82,7 @@ const shown = computed(() => (isBlank(value.value) ? '' : String(value.value)))
 
 async function startEditing() {
 	draft.value = shown.value
+	base.value = shown.value
 	editing.value = true
 	cancelled = false
 	await nextTick()
@@ -97,7 +101,8 @@ function saveText() {
 		return
 	}
 	const next = draft.value.trim()
-	if (next === shown.value.trim()) return
+	// Nothing new: left as opened, or already what the document says.
+	if (next === base.value.trim() || next === shown.value.trim()) return
 	emit('save', next)
 }
 </script>
