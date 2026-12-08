@@ -1,5 +1,5 @@
 <template>
-	<div class="relative flex h-dvh flex-col">
+	<div class="consent-inset relative flex h-dvh flex-col">
 		<a
 			href="#scrollContainer"
 			@click.prevent="skipToContent('scrollContainer')"
