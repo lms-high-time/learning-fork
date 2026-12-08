@@ -85,15 +85,21 @@
 				>
 					<span :id="gapId">{{ plural(missing.length, UNANSWERED_HERE) }}</span>
 					<span aria-hidden="true">·</span>
+					<!-- Named by its visible text, then the question it opens
+						and its record (WCAG 2.5.3): they tell one «Answer» from
+						another in a screen reader's list of buttons. -->
 					<button
+						:id="gapButtonId"
 						ref="gapButton"
 						type="button"
 						class="doc-record-link text-ink-blue-7"
+						:aria-labelledby="`${gapButtonId} ${gapQuestionId}`"
 						:aria-describedby="gapId"
 						@click="answerGap"
 					>
 						{{ __('Add an answer') }}
 					</button>
+					<span :id="gapQuestionId" class="sr-only">{{ gapName }}</span>
 				</p>
 			</div>
 
@@ -170,8 +176,9 @@ import { plural } from '@/utils/plural'
 // Expanded at first: a card with gaps (it needs the student), a blank one
 // (just added, to be filled), the section's only one, one with a refused
 // write (its «Try again» must show); the rest start collapsed to their title
-// and two answers, so a section of many records reads as a list. Collapsing is this card's own state; opening one of its
-// answers from elsewhere expands it.
+// and two answers, so a section of many records reads as a list. Collapsing
+// is this card's own state; opening one of its answers from elsewhere
+// expands it.
 //
 // With empty answers hidden, a record with gaps says so in one line, whose
 // «Answer» opens the first gap through the editor. `DocAnswer` shows its
@@ -210,6 +217,8 @@ interface Answer {
 
 const bodyId = useId()
 const gapId = useId()
+const gapButtonId = useId()
+const gapQuestionId = useId()
 const root = ref<HTMLElement | null>(null)
 const toggleButton = ref<HTMLButtonElement | null>(null)
 const gapButton = ref<HTMLButtonElement | null>(null)
@@ -276,8 +285,21 @@ const written = computed(() =>
 const title = computed(() => recordTitle(props.block, props.record))
 
 // A record with nothing written has nothing to read: hidden, its empty
-// answers would leave a card with no way to start it. It shows its questions.
-const showsEmpty = computed(() => props.showEmpty || !written.value)
+// answers would leave a card with no way to start it. It shows its questions,
+// and goes on showing them while it is filled — the first answer saved writes
+// the row at once, and the questions after it must not vanish under the
+// student. They hide again once the card collapses: the student has left it.
+// Opened again blank, it keeps them through its filling as before.
+// A «one» never collapses, so its questions stay for as long as it is on the
+// page.
+const fresh = ref(!written.value)
+// Emptied while open; emptied out of sight, it waits to be opened.
+watch(written, (now) => {
+	if (!now && open.value) fresh.value = true
+})
+const showsEmpty = computed(
+	() => props.showEmpty || fresh.value || !written.value
+)
 
 // The title is in the heading already, so the line takes the next two.
 const summary = computed(() => {
@@ -320,6 +342,11 @@ watch(holds, (held) => {
 	if (held) open.value = true
 })
 
+// Opened again still blank, it is a new record being started once more.
+watch(open, (shown) => {
+	fresh.value = shown && (fresh.value || !written.value)
+})
+
 // A write refused shows its text and «Try again» in the card: one saved as
 // the card collapsed must not be refused out of sight.
 watch(refusedIds, (now, before) => {
@@ -337,6 +364,12 @@ function toggle() {
 	if (holds.value) void props.editor.save()
 	if (!holds.value) open.value = false
 }
+
+// The first gap's question and the record it is in — a row's title, a «one»
+// section's own: two records may miss the same question first.
+const gapName = computed(() =>
+	__('{0} — {1}').format(missing.value[0]?.title ?? '', title.value)
+)
 
 function answerGap() {
 	const first = missing.value[0]

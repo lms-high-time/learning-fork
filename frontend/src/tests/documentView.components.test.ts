@@ -951,6 +951,12 @@ describe('DocRecord', () => {
 		expect(view.get(`#${answer.attributes('aria-describedby')}`).text()).toBe(
 			'1 question unanswered'
 		)
+		// Named by its visible text, then the question and the record it opens
+		// (WCAG 2.5.3): one «Answer» from another in a list of buttons.
+		const name = ids(answer, 'aria-labelledby')
+			.map((id) => view.get(`#${id}`).text())
+			.join(' ')
+		expect(name).toBe('Add an answer Причина — Марина')
 		await answer.trigger('click')
 		await flushPromises()
 		expect(editor.editing.value).toBe(answerId('handoffs', 'A1', 'cause'))
@@ -964,6 +970,15 @@ describe('DocRecord', () => {
 		await key(field(view), { key: 'Escape' })
 		expect(editor.editing.value).toBeNull()
 		expect(document.activeElement).toBe(button(view, 'Add an answer').element)
+	})
+
+	it('names a «one» section’s line by the section', () => {
+		const { view } = record(ONE_RECORD, { block: 'deal' })
+		const answer = button(view, 'Add an answer')
+		const name = ids(answer, 'aria-labelledby')
+			.map((id) => view.get(`#${id}`).text())
+			.join(' ')
+		expect(name).toBe('Add an answer Причина — Договорённость')
 	})
 
 	it('has no such line with empty answers shown, or with no gaps', () => {
@@ -1089,6 +1104,79 @@ describe('DocRecord', () => {
 			.findAll('button')
 			.filter((b) => b.text().startsWith('Add an answer'))
 		expect(empties).toHaveLength(HANDOFF_COLUMNS.length)
+	})
+
+	it('keeps a new row’s questions while it is filled, till it collapses', async () => {
+		api.setCell.mockImplementation(
+			async (
+				_block: string,
+				row: { id: string },
+				column: string,
+				text: string
+			) => {
+				// As `useDocument`'s: the row shows the text at once.
+				const items = (api.document.value!.blocks[0] as ManyBlock).items
+				items.find((r) => r.id === row.id)![column] = text
+				return taken
+			}
+		)
+		const { view } = record('A3')
+		const empties = () =>
+			view.findAll('button').filter((b) => b.text().startsWith('Add an answer'))
+		editor.open(answerId('handoffs', 'A3', 'who'))
+		await flushPromises()
+		editor.draft.value = 'Нина'
+		await editor.save()
+		await flushPromises()
+		expect(empties()).toHaveLength(HANDOFF_COLUMNS.length - 1)
+		await toggle(view).trigger('click')
+		await toggle(view).trigger('click')
+		expect(empties()).toHaveLength(0)
+	})
+
+	it('keeps no questions for a row emptied out of sight', async () => {
+		const { view } = record('A2')
+		const row = () =>
+			(api.document.value!.blocks[0] as ManyBlock).items.find(
+				(r) => r.id === 'A2'
+			)!
+		// The agent clears the collapsed row, then writes into it again.
+		for (const key of ['who', 'what']) row()[key] = ''
+		await flushPromises()
+		row().who = 'Нина'
+		await flushPromises()
+		await toggle(view).trigger('click')
+		const empties = view
+			.findAll('button')
+			.filter((b) => b.text().startsWith('Add an answer'))
+		expect(empties).toHaveLength(0)
+	})
+
+	it('keeps them for a blank row opened again, as it is filled', async () => {
+		api.setCell.mockImplementation(
+			async (
+				_block: string,
+				row: { id: string },
+				column: string,
+				text: string
+			) => {
+				const items = (api.document.value!.blocks[0] as ManyBlock).items
+				items.find((r) => r.id === row.id)![column] = text
+				return taken
+			}
+		)
+		const { view } = record('A3')
+		await toggle(view).trigger('click')
+		await toggle(view).trigger('click')
+		editor.open(answerId('handoffs', 'A3', 'who'))
+		await flushPromises()
+		editor.draft.value = 'Нина'
+		await editor.save()
+		await flushPromises()
+		const empties = view
+			.findAll('button')
+			.filter((b) => b.text().startsWith('Add an answer'))
+		expect(empties).toHaveLength(HANDOFF_COLUMNS.length - 1)
 	})
 
 	it('opens again for a retry refused after it collapsed', async () => {
