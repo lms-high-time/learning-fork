@@ -1,5 +1,5 @@
 <template>
-	<div class="flex h-dvh w-screen">
+	<div class="consent-inset flex h-dvh w-screen">
 		<a
 			href="#main-content"
 			@click.prevent="skipToContent('main-content')"
