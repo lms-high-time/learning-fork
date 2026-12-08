@@ -12,6 +12,12 @@ import { resolve } from 'node:path'
 // script publishes into padding, and each layout's viewport-tall frame wears
 // that class. A layout added later without it would put the banner back over
 // its bottom edge, so every viewport-tall frame is checked, not a fixed list.
+//
+// The names `data-consent-inset` and `--cenda-consent-inset` are a contract
+// with the banner script, which lives in another repository
+// (lms-high-time/learning-services, site/static/analytics.js, `покаОткрыт`).
+// Nothing here can see that file: renaming either name on one side only
+// keeps both suites green and brings the scrollbars back.
 
 const ROOT = resolve(__dirname, '../..')
 const read = (path: string): string => readFileSync(resolve(ROOT, path), 'utf8')
