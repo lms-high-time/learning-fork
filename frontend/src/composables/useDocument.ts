@@ -89,9 +89,21 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		{ immediate: true }
 	)
 
-	const answer = computed(
-		() =>
-			resource.data as ContractAnswer<DocumentData & { space?: string }> | null
+	// Each document the page opens is a new generation, even the same one
+	// opened again. The page is not remounted when the route opens another
+	// document, so until the opened one is read the resource still holds the
+	// last one: shown under the new route, its blocks would be edited and the
+	// edits written to the opened document. Nothing is shown until the data
+	// is a read made for the document opened.
+	const generation = ref(0)
+	const shownGeneration = ref(0)
+	const showsOpened = computed(() => shownGeneration.value === generation.value)
+	const answer = computed(() =>
+		showsOpened.value
+			? (resource.data as ContractAnswer<
+					DocumentData & { space?: string }
+			  > | null)
+			: null
 	)
 	// The space the read answered for. Writes and the download name it
 	// back, so the page never reads one space's document and writes another's.
@@ -127,7 +139,28 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		// and its refusal would only raise a toast.
 		if (!session.isLoggedIn) return Promise.resolve()
 		if (!reading) {
-			reading = resource.reload().finally(() => (reading = null))
+			const started = generation.value
+			reading = resource
+				.reload()
+				.then(
+					(data) => {
+						if (generation.value === started) shownGeneration.value = started
+						return data
+					},
+					(error) => {
+						// The opened document could not be read: shown as missing,
+						// not as the last one, which the resource has kept.
+						if (
+							generation.value === started &&
+							shownGeneration.value !== started
+						) {
+							resource.setData(null)
+							shownGeneration.value = started
+						}
+						throw error
+					}
+				)
+				.finally(() => (reading = null))
 			return reading
 		}
 		if (!queued)
@@ -147,20 +180,18 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	const changeMark = () =>
 		`${document.value?.version}|${document.value?.modified}`
 	async function readAgain() {
-		const round = generation
+		const round = generation.value
 		const before = changeMark()
 		await read()
 		// A read of the document the page has left compares two documents.
-		if (generation === round && changeMark() !== before)
+		if (generation.value === round && changeMark() !== before)
 			updatedAt.value = new Date()
 	}
 
 	// The last write's own answer: the page says «saved» only for a write the
 	// server took. A write to the document the page has left is not this
-	// document's news; each document the page opens is a new generation, even
-	// the same one opened again.
+	// document's news.
 	const lastWrite = ref<{ ok: boolean; at: Date } | null>(null)
-	let generation = 0
 	// Writes that overlap, from «Saving…» until it goes, are one save to the
 	// student: if any of them was refused, the header says «Not saved» even
 	// when a later one is taken. The refusal's toast is easy to miss, and its
@@ -175,7 +206,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	watch(
 		[course, artifact],
 		() => {
-			generation++
+			generation.value++
 			lastWrite.value = null
 			updatedAt.value = null
 			missed = false
@@ -199,9 +230,13 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		key: string,
 		change: BlockWrite
 	): Promise<WriteAnswer | null> {
+		// Until the opened document is read, any editor still on screen is the
+		// last document's: leaving, it saves what it held (a blur as it goes),
+		// and that would land in the opened document under the same keys.
+		if (!showsOpened.value) return null
 		if (saving.value === 0) burstFailed = false
 		saving.value++
-		const round = generation
+		const round = generation.value
 		try {
 			let result: ContractAnswer<WriteAnswer> | null = null
 			try {
@@ -215,7 +250,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 			} catch {
 				// No answer: not saved, the same as a refusal.
 			}
-			if (generation === round) {
+			if (generation.value === round) {
 				if (!result?.ok) burstFailed = true
 				lastWrite.value = { ok: !burstFailed, at: new Date() }
 			}
@@ -322,6 +357,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		document,
 		updatedAt,
 		lastWrite,
+		showsOpened,
 		refusal,
 		saving: computed(() => saving.value > 0),
 		write,

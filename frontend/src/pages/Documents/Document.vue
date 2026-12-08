@@ -61,7 +61,9 @@
 
 		<div
 			v-else-if="
-				(api.resource.loading && !doc) || (courseMap.loading && !mapData)
+				!api.showsOpened.value ||
+				(api.resource.loading && !doc) ||
+				(courseMap.loading && !mapData)
 			"
 			class="flex items-center justify-center p-10"
 		>

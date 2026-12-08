@@ -29,9 +29,10 @@ vi.mock('@/stores/space', () => ({
 
 vi.mock('frappe-ui', async () => {
 	const { reactive } = await vi.importActual<typeof import('vue')>('vue')
-	const read = () => ({
+	const read = (params?: { artifact?: string }) => ({
 		ok: true,
 		data: {
+			artifact: params?.artifact,
 			// A copy, as over the wire: an edit on screen is not the server's.
 			blocks: structuredClone(server.blocks),
 			version: server.version,
@@ -43,19 +44,25 @@ vi.mock('frappe-ui', async () => {
 		toast: { error: vi.fn() },
 		// Like frappe-ui's: the answer lands when the request ends, a failed
 		// one leaves the data as it was and goes to `onError`, then rejects.
-		createResource: (options: { onError?: (e: unknown) => void }) => {
+		// The answer names the document the request was made for.
+		createResource: (options: {
+			onError?: (e: unknown) => void
+			makeParams: () => { artifact: string }
+		}) => {
 			const resource = reactive({
-				data: read(),
+				data: read(options.makeParams()) as unknown,
 				reload: async () => {
+					const params = options.makeParams()
 					try {
 						await reload()
 					} catch (error) {
 						options.onError?.(error)
 						throw error
 					}
-					resource.data = read()
+					resource.data = read(params)
 					return resource.data
 				},
+				setData: (data: unknown) => (resource.data = data),
 			})
 			return resource
 		},
@@ -337,6 +344,63 @@ describe('a live document', () => {
 		// Only the write's own read back: the event noted on the last document
 		// is not this one's.
 		expect(reload).toHaveBeenCalledTimes(1)
+	})
+
+	it('hides the last document until the opened one is read', async () => {
+		const socket = socketStub()
+		const { api, artifact } = await host(socket)
+		expect(api().showsOpened.value).toBe(true)
+		let lastDone!: (v: unknown) => void
+		let openedDone!: (v: unknown) => void
+		reload
+			.mockReturnValueOnce(new Promise((r) => (lastDone = r)))
+			.mockReturnValueOnce(new Promise((r) => (openedDone = r)))
+		// A read of the last document in flight.
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'risk_register' })
+		artifact.value = 'other'
+		expect(api().showsOpened.value).toBe(false)
+		expect(api().document.value).toBeNull()
+		lastDone(undefined)
+		await flushPromises()
+		// The last document's answer lands: still not the opened one.
+		expect(api().showsOpened.value).toBe(false)
+		expect(api().document.value).toBeNull()
+		openedDone(undefined)
+		await flushPromises()
+		expect(api().showsOpened.value).toBe(true)
+		expect(api().document.value?.artifact).toBe('other')
+	})
+
+	it('does not send an edit from the last document to the opened one', async () => {
+		const { api, artifact } = await host(socketStub())
+		reload.mockReturnValueOnce(new Promise(() => {}))
+		artifact.value = 'other'
+		// The last document's editor, going away, saves the cell it held.
+		expect(await api().setCell('agreements', { id: 'A1' }, 'topic', 'x')).toBe(
+			null
+		)
+		expect(call).not.toHaveBeenCalled()
+		expect(api().lastWrite.value).toBeNull()
+	})
+
+	it('keeps the document on screen while it reads it again', async () => {
+		const socket = socketStub()
+		const { api } = await host(socket)
+		reload.mockReturnValueOnce(new Promise(() => {}))
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'risk_register' })
+		await flushPromises()
+		expect(api().showsOpened.value).toBe(true)
+		expect(api().document.value?.artifact).toBe('risk_register')
+	})
+
+	it('shows the opened document as missing when it could not be read', async () => {
+		const { api, artifact } = await host(socketStub())
+		reload.mockRejectedValueOnce(new Error('offline'))
+		artifact.value = 'other'
+		await flushPromises()
+		// Not the last document in its place.
+		expect(api().showsOpened.value).toBe(true)
+		expect(api().document.value).toBeNull()
 	})
 
 	it('stops listening when the page goes', async () => {
