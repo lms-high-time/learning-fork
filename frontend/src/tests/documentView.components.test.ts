@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, effectScope, h, ref, type EffectScope } from 'vue'
+import {
+	defineComponent,
+	effectScope,
+	h,
+	ref,
+	watch,
+	type EffectScope,
+} from 'vue'
 import {
 	flushPromises,
 	mount,
@@ -284,6 +291,24 @@ describe('DocAnswer', () => {
 		expect(view.text()).toContain(
 			'Saved when you leave the field · Ctrl+Enter to save'
 		)
+	})
+
+	it('takes the focus when it mounts already open', async () => {
+		// A card opened from the gaps panel mounts with its answer open.
+		editor.open(OWNER)
+		const { view } = answer()
+		await flushPromises()
+		expect(document.activeElement).toBe(field(view))
+	})
+
+	it('does not take the focus from another field as it mounts open', async () => {
+		const other = document.createElement('textarea')
+		document.body.appendChild(other)
+		other.focus()
+		editor.open(OWNER)
+		answer()
+		await flushPromises()
+		expect(document.activeElement).toBe(other)
 	})
 
 	it('discards on Esc, handing the page the undo when the text changed', async () => {
@@ -578,6 +603,38 @@ describe('DocAnswer', () => {
 		await flushPromises()
 		expect(editor.editing.value).toBe(CAUSE)
 		expect(document.activeElement).toBe(answerButton(owner).element)
+	})
+
+	it('closes on leave after a choice that came and went in one update', async () => {
+		blurOnRemoval()
+		const { view } = answer()
+		// Mounted after the answer, it puts the agent's text in the draft in
+		// the same update that brought it: the choice is there for an instant.
+		const echo = mount(
+			defineComponent({
+				setup() {
+					watch(
+						() => api.document.value,
+						() => {
+							if (editor.editing.value) editor.draft.value = stored(OWNER)
+						}
+					)
+					return () => h('i')
+				},
+			}),
+			{ attachTo: document.body }
+		)
+		mounted.push(echo)
+		await openAnswer(view)
+		await view.get('textarea').setValue('Олег')
+		agentWrites({ owner: 'Анна' })
+		await flushPromises()
+		expect(editor.conflict.value).toBeNull()
+		// Leaving closes the field: the draft is what the document holds.
+		await view.get('textarea').trigger('focusout', { relatedTarget: null })
+		await flushPromises()
+		expect(editor.editing.value).toBeNull()
+		expect(api.setField).not.toHaveBeenCalled()
 	})
 
 	it('takes the agent version without writing', async () => {

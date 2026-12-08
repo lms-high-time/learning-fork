@@ -143,7 +143,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { MAX_TEXT } from '@/utils/documentTable'
 import type { AnswerEditor } from '@/composables/useAnswerEditor'
 
@@ -239,6 +239,13 @@ const focusLost = () => {
 	return !at || at === document.body
 }
 
+/** Into the field, the caret after the text. */
+function focusField() {
+	const el = input.value
+	el?.focus()
+	el?.setSelectionRange(el.value.length, el.value.length)
+}
+
 function start() {
 	props.editor.open(props.id)
 }
@@ -320,11 +327,8 @@ watch(
 watch(
 	editing,
 	(open) => {
-		if (open) {
-			const el = input.value
-			el?.focus()
-			el?.setSelectionRange(el.value.length, el.value.length)
-		} else if (returnFocus) {
+		if (open) focusField()
+		else if (returnFocus) {
 			returnFocus = false
 			if (props.editor.editing.value === null) answer.value?.focus()
 		}
@@ -336,41 +340,48 @@ watch(
 // agent puts the text back. A focused button that went takes the focus out
 // of the field: it comes back to the text, unless the student had left.
 const choosing = computed(() => conflict.value !== null)
-// Before the page changes, and on settled state only: the editor passes
-// through a conflict for an instant as it opens an answer.
+// Set before the page changes, on settled state only: the editor passes
+// through a conflict for an instant as it opens an answer. Cleared once the
+// page has changed, whatever the choice ended as: it may come and go within
+// one update, and a watcher would see no change to clear it on.
 watch(
 	choosing,
 	() => {
+		if (!swapping) heldFocus = !!field.value?.contains(document.activeElement)
 		swapping = true
-		heldFocus = !!field.value?.contains(document.activeElement)
+		void nextTick(() => {
+			swapping = false
+			if (editing.value && heldFocus && focusLost()) input.value?.focus()
+			heldFocus = false
+		})
 	},
 	{ flush: 'pre' }
-)
-watch(
-	choosing,
-	() => {
-		swapping = false
-		if (editing.value && heldFocus && focusLost()) input.value?.focus()
-		heldFocus = false
-	},
-	{ flush: 'post' }
 )
 
 // An answer emptied or filled while closed swaps the filled button for the
 // «Add an answer» one or back — an agent's write, a retry's read back. The
 // focus on the one that went moves to the one that came.
+// Cleared after the update, as the swap guard above is.
 let onAnswer = false
-watch(filled, () => (onAnswer = document.activeElement === answer.value), {
-	flush: 'pre',
-})
-watch(
-	filled,
-	() => {
+watch(filled, () => {
+	onAnswer ||= document.activeElement === answer.value
+	void nextTick(() => {
 		if (onAnswer && !editing.value && focusLost()) answer.value?.focus()
 		onAnswer = false
-	},
-	{ flush: 'post' }
-)
+	})
+})
+
+// A card opened from the gaps panel mounts with its answer already open: no
+// change of `editing` moves the focus then. The field takes it, unless the
+// student is typing in another one.
+onMounted(() => {
+	const at = document.activeElement
+	const typing =
+		at instanceof HTMLTextAreaElement ||
+		at instanceof HTMLInputElement ||
+		(at instanceof HTMLElement && at.isContentEditable)
+	if (editing.value && !typing) focusField()
+})
 </script>
 
 <style scoped>
