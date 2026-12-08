@@ -2,6 +2,7 @@
 # See license.txt
 
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,6 +17,7 @@ SIGNUP_FORM = "lms/templates/signup-form.html"
 
 
 class TestSignupForm(UnitTestCase):
+	@contextmanager
 	def patched_settings(self, lms_settings):
 		original = frappe.db.get_single_value
 
@@ -27,7 +29,21 @@ class TestSignupForm(UnitTestCase):
 		# A plain function, not a MagicMock: frappe renders templates in a Jinja
 		# sandbox, which refuses to call a MagicMock — its auto-created
 		# `unsafe_callable` attribute is truthy ("… is not safely callable").
-		return patch.object(frappe.db, "get_single_value", new=get_single_value)
+		with patch.object(frappe.db, "get_single_value", new=get_single_value):
+			# The template's `frappe.db.get_single_value` is captured once, when
+			# frappe builds the request's Jinja env, and the env is cached on
+			# frappe.local. Without a fresh env on each side of the patch, every
+			# render sees whichever stub was live when the env was first built.
+			self.drop_cached_jenv()
+			try:
+				yield
+			finally:
+				self.drop_cached_jenv()
+
+	@staticmethod
+	def drop_cached_jenv():
+		for key in ("jenv_restricted", "jenv_unrestricted"):
+			setattr(frappe.local, key, None)
 
 	def render(self, **lms_settings):
 		with self.patched_settings(lms_settings):
