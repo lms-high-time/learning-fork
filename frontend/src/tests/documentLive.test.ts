@@ -363,20 +363,42 @@ describe('writing a block', () => {
 		expect(api().lastWrite.value?.ok).toBe(false)
 	})
 
-	it('reports each write by its own answer when writes overlap', async () => {
+	it('keeps a refused write in sight when an overlapping one is saved', async () => {
 		const { api } = await host(socketStub())
 		let refuse!: (v: unknown) => void
 		let accept!: (v: unknown) => void
 		call
 			.mockReturnValueOnce(new Promise((r) => (refuse = r)))
 			.mockReturnValueOnce(new Promise((r) => (accept = r)))
+		// Tab from one field to the next: two writes in flight.
 		const first = api().setField('how_we_decide', 'method', 'x')
 		const second = api().setField('how_we_decide', 'owner', 'y')
 		refuse({ ok: false, error: { message: 'Нет связи' } })
+		await flushPromises()
 		accept({ ok: true, data: { created: [] } })
 		await Promise.all([first, second])
-		// The refusal had its toast and its read back; the later write's own
-		// answer is what the header shows.
+		expect(api().lastWrite.value?.ok).toBe(false)
+		// The next save starts clean.
+		call.mockResolvedValueOnce({ ok: true, data: { created: [] } })
+		await api().setField('how_we_decide', 'method', 'x')
+		expect(api().lastWrite.value?.ok).toBe(true)
+	})
+
+	it('does not count a refusal on the document left against the open one', async () => {
+		const { api, artifact } = await host(socketStub())
+		let refuse!: (v: unknown) => void
+		let accept!: (v: unknown) => void
+		call
+			.mockReturnValueOnce(new Promise((r) => (refuse = r)))
+			.mockReturnValueOnce(new Promise((r) => (accept = r)))
+		const left = api().write('risks', { fields: { owner: 'x' } })
+		artifact.value = 'other'
+		await flushPromises()
+		const here = api().write('risks', { fields: { owner: 'y' } })
+		refuse({ ok: false, error: { message: 'Нет связи' } })
+		await flushPromises()
+		accept({ ok: true, data: { created: [] } })
+		await Promise.all([left, here])
 		expect(api().lastWrite.value?.ok).toBe(true)
 	})
 

@@ -161,6 +161,12 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	// the same one opened again.
 	const lastWrite = ref<{ ok: boolean; at: Date } | null>(null)
 	let generation = 0
+	// Writes that overlap, from «Saving…» until it goes, are one save to the
+	// student: if any of them was refused, the header says «Not saved» even
+	// when a later one is taken. The refusal's toast is easy to miss, and its
+	// read back may fail too and leave the refused text on screen. The next
+	// save starts clean.
+	let burstFailed = false
 	// A new document starts with no news from the last one: no save outcome, no
 	// event noted for after a write, no «updated» compared across documents.
 	// Synchronous, so the generation changes exactly with the route. Apart
@@ -173,6 +179,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 			lastWrite.value = null
 			updatedAt.value = null
 			missed = false
+			burstFailed = false
 		},
 		{ flush: 'sync' }
 	)
@@ -186,6 +193,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		key: string,
 		change: BlockWrite
 	): Promise<WriteAnswer | null> {
+		if (saving.value === 0) burstFailed = false
 		saving.value++
 		const round = generation
 		try {
@@ -201,8 +209,10 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 			} catch {
 				// No answer: not saved, the same as a refusal.
 			}
-			if (generation === round)
-				lastWrite.value = { ok: !!result?.ok, at: new Date() }
+			if (generation === round) {
+				if (!result?.ok) burstFailed = true
+				lastWrite.value = { ok: !burstFailed, at: new Date() }
+			}
 			if (!result?.ok)
 				toast.error(result?.error?.message || __('Could not save'))
 			await readBack()
