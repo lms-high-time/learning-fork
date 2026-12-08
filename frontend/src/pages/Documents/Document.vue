@@ -306,12 +306,11 @@ watch(
 	}
 )
 // A read that lands during the student's save does not speak for it: the
-// save's outcome is what the header owes them when it ends. Nor does the
-// agent's change cover a refused edit: «Not saved» stays until a save is taken.
+// save's outcome is what the header owes them when it ends.
 watch(
 	() => api.updatedAt.value,
 	(at) => {
-		if (at && !api.saving.value && stamp.value?.kind !== 'failed')
+		if (at && !api.saving.value)
 			stamp.value = { time: clock(at), kind: 'updated' }
 	}
 )

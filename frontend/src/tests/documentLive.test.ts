@@ -290,7 +290,7 @@ describe('writing a block', () => {
 		expect(api().lastWrite.value?.ok).toBe(false)
 	})
 
-	it('keeps a refusal in sight while an overlapping write is saved', async () => {
+	it('reports each write by its own answer when writes overlap', async () => {
 		const { api } = await host(socketStub())
 		let refuse!: (v: unknown) => void
 		let accept!: (v: unknown) => void
@@ -302,9 +302,8 @@ describe('writing a block', () => {
 		refuse({ ok: false, error: { message: 'Нет связи' } })
 		accept({ ok: true, data: { created: [] } })
 		await Promise.all([first, second])
-		expect(api().lastWrite.value?.ok).toBe(false)
-		call.mockResolvedValue({ ok: true, data: { created: [] } })
-		await api().setField('how_we_decide', 'method', 'x')
+		// The refusal had its toast and its read back; the later write's own
+		// answer is what the header shows.
 		expect(api().lastWrite.value?.ok).toBe(true)
 	})
 
@@ -319,20 +318,7 @@ describe('writing a block', () => {
 		expect(api().lastWrite.value).toBeNull()
 	})
 
-	it('does not count a write to the document left as overlapping', async () => {
-		const { api, artifact } = await host(socketStub())
-		call.mockReturnValueOnce(new Promise(() => {}))
-		api().write('risks', { fields: { owner: 'x' } })
-		artifact.value = 'other'
-		await flushPromises()
-		call.mockResolvedValueOnce({ ok: false, error: { message: 'Нет связи' } })
-		await api().write('risks', { fields: { owner: 'y' } })
-		call.mockResolvedValueOnce({ ok: true, data: { created: [] } })
-		await api().write('risks', { fields: { owner: 'y' } })
-		expect(api().lastWrite.value?.ok).toBe(true)
-	})
-
-	it('keeps count of its writes when the page comes back to a document', async () => {
+	it('does not report a write to the document left, even when back on it', async () => {
 		const { api, artifact } = await host(socketStub())
 		let finish!: (v: unknown) => void
 		call.mockReturnValueOnce(new Promise((r) => (finish = r)))
@@ -341,13 +327,9 @@ describe('writing a block', () => {
 		await flushPromises()
 		artifact.value = 'risk_register'
 		await flushPromises()
-		finish({ ok: true, data: { created: [] } })
+		finish({ ok: false, error: { message: 'Нет связи' } })
 		await left
-		call.mockResolvedValueOnce({ ok: false, error: { message: 'Нет связи' } })
-		await api().write('risks', { fields: { owner: 'y' } })
-		call.mockResolvedValueOnce({ ok: true, data: { created: [] } })
-		await api().write('risks', { fields: { owner: 'y' } })
-		expect(api().lastWrite.value?.ok).toBe(true)
+		expect(api().lastWrite.value).toBeNull()
 	})
 
 	it('counts a write saved when only the read after it fails', async () => {
@@ -356,29 +338,6 @@ describe('writing a block', () => {
 		expect(await api().addRow('agreements')).toBe('A3')
 		expect(api().lastWrite.value?.ok).toBe(true)
 		expect(toast.error).not.toHaveBeenCalled()
-	})
-
-	it('reads a refused write back once more when the first read fails', async () => {
-		const { api } = await host(socketStub())
-		call.mockResolvedValueOnce({ ok: false, error: { message: 'Нет связи' } })
-		reload.mockRejectedValueOnce(new Error('offline'))
-		await api().setField('how_we_decide', 'method', 'x')
-		// The second read takes the refused text off the screen.
-		expect(reload).toHaveBeenCalledTimes(2)
-	})
-
-	it('does not carry a refusal into a retry once it is answered', async () => {
-		const { api } = await host(socketStub())
-		let readDone!: (v: unknown) => void
-		call.mockResolvedValueOnce({ ok: false, error: { message: 'Нет связи' } })
-		reload.mockReturnValueOnce(new Promise((r) => (readDone = r)))
-		const refused = api().write('risks', { fields: { owner: 'x' } })
-		await flushPromises()
-		// The refusal is answered; its read back is still going.
-		const retry = api().write('risks', { fields: { owner: 'x' } })
-		readDone(undefined)
-		await Promise.all([refused, retry])
-		expect(api().lastWrite.value?.ok).toBe(true)
 	})
 
 	it('writes a cell as a row by its ID', async () => {

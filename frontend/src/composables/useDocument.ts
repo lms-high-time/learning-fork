@@ -106,7 +106,9 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	// two reads in flight may land out of order and leave the older one there.
 	// A read asked for meanwhile waits, and all such asks share one read after
 	// it: starting later, that read sees all they wanted to see. It runs even
-	// when the one before failed.
+	// when the one before failed. The price: a read that hangs holds the later
+	// ones, and «Saving…» with them, until it ends — frappe-ui cannot cancel
+	// a read that has started.
 	let reading: Promise<unknown> | null = null
 	let queued: Promise<unknown> | null = null
 	function read(): Promise<unknown> {
@@ -136,47 +138,31 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		if (changeMark() !== before) updatedAt.value = new Date()
 	}
 
-	// The last write's outcome, as the server gave it: the page says «saved»
-	// only for a write the server took. Writes whose answers overlap are one
-	// save to the student: a refusal among them stays in sight even when a
-	// later one is taken. A write to the document the page has left is not
-	// this document's news.
+	// The last write's own answer: the page says «saved» only for a write the
+	// server took. A write to the document the page has left is not this
+	// document's news; each document the page opens is a new round, even the
+	// same one opened again.
 	const lastWrite = ref<{ ok: boolean; at: Date } | null>(null)
-	let refusedMeanwhile = false
-	// Writes to the open document still waiting for the server's answer; one
-	// still going to the document left does not make this one's saves overlap.
-	// Each document the page opens is a new round, even the same one again.
-	let unanswered = 0
 	let opened = 0
 	watch([course, artifact], () => {
 		opened++
 		lastWrite.value = null
-		refusedMeanwhile = false
-		unanswered = 0
 	})
 
-	// The read back after a write, tried twice: it is also what takes a
-	// refused edit off the screen. Its failure has been reported by the
+	// The read back after a write. Its failure has been reported by the
 	// resource already and does not fail the write, which the server has
 	// answered; the next event or a return to the tab reads again.
-	const readBack = () =>
-		read()
-			.catch(() => read())
-			.catch(() => {})
+	const readBack = () => read().catch(() => {})
 
 	async function write(
 		key: string,
 		change: BlockWrite
 	): Promise<WriteAnswer | null> {
-		if (unanswered === 0) refusedMeanwhile = false
-		unanswered++
 		saving.value++
 		const round = opened
 		const settle = (ok: boolean) => {
 			if (opened !== round) return
-			unanswered--
-			if (!ok) refusedMeanwhile = true
-			lastWrite.value = { ok: ok && !refusedMeanwhile, at: new Date() }
+			lastWrite.value = { ok, at: new Date() }
 		}
 		try {
 			let result: ContractAnswer<WriteAnswer> | undefined
