@@ -6,6 +6,14 @@ on:
       - develop
       - main-hotfix
   pull_request: {}
+  # frappe-develop.yml runs these same tests on a frappe branch instead of the
+  # pinned version (.github/helper/bench_init.sh).
+  workflow_call:
+    inputs:
+      frappe-branch:
+        description: frappe and payments branch to test on instead of the stand's pinned version
+        type: string
+        required: true
 
 # Read-only by default (OpenSSF Scorecard Token-Permissions); a job that
 # writes asks for it itself.
@@ -49,28 +57,17 @@ jobs:
       with:
         node-version: '24'
         check-latest: true
-    - name: setup cache for bench
-      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-      with:
-        path: ~/bench-cache
-        key: ${{ runner.os }}
     - name: install bench
       run: |
         pip3 install frappe-bench
         which bench
+    # The bench is built fresh each run, not cached: a sound cache key would
+    # have to cover the frappe commit, Python and bench versions, to save the
+    # few minutes of a shallow clone and dependency install.
     - name: bench init
-      run: |
-        if [ -d ~/bench-cache/bench.tgz ]
-        then
-           (cd && tar xzf ~/bench-cache/bench.tgz)
-        else
-          bench init ~/frappe-bench --skip-redis-config-generation --skip-assets --python "$(which python)"
-          mkdir -p ~/bench-cache
-          (cd && tar czf ~/bench-cache/bench.tgz frappe-bench)
-        fi
-    - name: add payments app to bench
-      working-directory: /home/runner/frappe-bench
-      run: bench get-app https://github.com/frappe/payments
+      env:
+        FRAPPE_WATCH_BRANCH: ${{ inputs.frappe-branch }}
+      run: bash .github/helper/bench_init.sh ~/frappe-bench --skip-redis-config-generation --skip-assets --python "$(which python)"
     - name: add lms app to bench
       working-directory: /home/runner/frappe-bench
       run: bench get-app lms $GITHUB_WORKSPACE
@@ -103,6 +100,8 @@ jobs:
   coverage:
     name: Coverage Wrap Up
     needs: tests
+    # Coverage is the pinned version's; a frappe-develop.yml run reports none.
+    if: ${{ !inputs.frappe-branch }}
     runs-on: ubuntu-latest
     steps:
       - name: Clone

@@ -1,0 +1,31 @@
+name: Frappe develop watch
+
+# The fork's Server and UI tests on the tip of frappe develop instead of the
+# stand's pinned version (.github/helper/bench_init.sh). An early warning of
+# what the next frappe major breaks: on 2026-12-08 develop switched new users
+# to random IDs (frappe#47933) and the fork's tests failed by the hundred.
+#
+# Not a PR check, on purpose: a PR is judged on the frappe the stand runs, and
+# a red develop says "plan the migration", not "this change is wrong"
+# (lms-high-time/learning-services#924).
+on:
+  schedule:
+    - cron: "37 5 * * 1"
+  # To check a fix for develop right away instead of waiting for Monday.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server
+    uses: ./.github/workflows/ci.yml
+    with:
+      frappe-branch: develop
+
+  ui:
+    name: UI
+    uses: ./.github/workflows/ui-tests.yml
+    with:
+      frappe-branch: develop

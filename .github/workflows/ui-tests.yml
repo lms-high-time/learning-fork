@@ -3,6 +3,14 @@ name: UI Tests
 on:
   pull_request:
   workflow_dispatch:
+  # frappe-develop.yml runs these same tests on a frappe branch instead of the
+  # pinned version (.github/helper/bench_init.sh).
+  workflow_call:
+    inputs:
+      frappe-branch:
+        description: frappe and payments branch to test on instead of the stand's pinned version
+        type: string
+        required: true
   push:
     branches: 
       - main
@@ -105,6 +113,7 @@ jobs:
           AFTER: ${{ env.GITHUB_EVENT_PATH.after }}
           TYPE: ui
           DB: mariadb
+          FRAPPE_WATCH_BRANCH: ${{ inputs.frappe-branch }}
 
       - name: Site Setup
         run: |
