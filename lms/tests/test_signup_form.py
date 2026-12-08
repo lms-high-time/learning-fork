@@ -24,7 +24,10 @@ class TestSignupForm(UnitTestCase):
 				return lms_settings.get(fieldname)
 			return original(doctype, fieldname, *args, **kwargs)
 
-		return patch.object(frappe.db, "get_single_value", side_effect=get_single_value)
+		# A plain function, not a MagicMock: frappe renders templates in a Jinja
+		# sandbox, which refuses to call a MagicMock — its auto-created
+		# `unsafe_callable` attribute is truthy ("… is not safely callable").
+		return patch.object(frappe.db, "get_single_value", new=get_single_value)
 
 	def render(self, **lms_settings):
 		with self.patched_settings(lms_settings):
