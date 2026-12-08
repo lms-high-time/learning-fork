@@ -1,4 +1,4 @@
-import { computed, reactive, ref, watch, type Ref } from 'vue'
+import { computed, reactive, readonly, ref, watch } from 'vue'
 import {
 	isMany,
 	type CellValue,
@@ -59,38 +59,41 @@ export interface DroppedAnswer {
 }
 
 /**
- * A refused write: its text and the server's text it was to replace.
- * `useDocument` shows a write at once, and after a refusal its read back may
- * fail too: the page may then show the refused text as if it were the
- * server's. Either of the two is not the agent's.
+ * A text the server refused, kept until it is written or given up.
+ *
+ * `useDocument` puts a write on screen before the server answers and reads
+ * the document back after a refusal. If that read fails too, the screen keeps
+ * showing the refused text as if the server held it. So for an answer with a
+ * kept text, the server may hold either `before` or `text`; neither of them
+ * is a change by the agent.
  */
-interface Refused {
+interface Kept {
+	/** The server's text the refused write was to replace. */
 	before: string
+	/** The student's refused text. */
 	text: string
+	/**
+	 * Shown in place with «Not saved», until the answer is opened: then the
+	 * text is in the draft instead.
+	 */
+	shown: boolean
 }
 
 const same = (a: string, b: string) => a.trim() === b.trim()
-const isOurs = (kept: Refused, value: string) =>
-	same(value, kept.before) || same(value, kept.text)
 
 export function useAnswerEditor(api: AnswerApi) {
 	const editing = ref<string | null>(null)
 	const draft = ref('')
-	// What the server held when the answer was opened — after a refused
-	// write, the text that write was to replace. A save compares with it,
-	// not with what the server holds now: an answer left untouched must not
-	// send its old text over what the agent wrote meanwhile.
+	// What the server held when the answer was opened, or for an answer with
+	// a kept text, the text the refused write was to replace. A save is
+	// measured against this, not against what the server holds now: an
+	// answer the student did not touch must not send its old text over what
+	// the agent wrote meanwhile.
 	const base = ref('')
-	// The open answer's refused text, which the page may show as the
-	// server's: not the agent's either.
-	const own = ref<string | null>(null)
-	/** Text of refused writes, by answer: shown in place until written. */
-	const failed = ref<Record<string, string>>({})
-	/** Texts of answers whose row the agent deleted: told, then cleared. */
+	const kept = ref<Record<string, Kept>>({})
 	const dropped = ref<DroppedAnswer[]>([])
-	/** Answers whose write, and the read back after it, are in flight. */
-	const savingIds = reactive(new Set<string>())
-	const refused = new Map<string, Refused>()
+	// Answers whose write, and the read back after it, are in flight.
+	const saving = reactive(new Set<string>())
 	// Each document the page opens is a new round: answers to writes made
 	// for the last one are not this one's news.
 	let round = 0
@@ -128,40 +131,56 @@ export function useAnswerEditor(api: AnswerApi) {
 	const gone = (id: string) =>
 		api.document.value !== null && stored(id) === undefined
 
-	// The agent's text, while it differs from the value the answer was opened
-	// on and from the student's refused text. Computed rather than set by a
-	// watcher, so a save in the same tick as the read that brought the
-	// agent's text still sees it.
-	const conflict = computed<string | null>(() => {
-		if (editing.value === null) return null
-		const now = stored(editing.value)
-		if (now === undefined) return null
-		const ours =
-			same(now, base.value) || (own.value !== null && same(now, own.value))
-		return ours ? null : now
-	})
-
-	function forget(id: string) {
-		if (!(id in failed.value)) return
-		const rest = { ...failed.value }
-		delete rest[id]
-		failed.value = rest
+	function keep(id: string, record: Kept) {
+		kept.value = { ...kept.value, [id]: record }
 	}
+
+	function release(id: string) {
+		if (!(id in kept.value)) return
+		const rest = { ...kept.value }
+		delete rest[id]
+		kept.value = rest
+	}
+
+	/**
+	 * The screen may show the answer's refused text as the server's: what is
+	 * stored is the kept text, and nothing confirms the server has it.
+	 */
+	function unconfirmed(id: string): boolean {
+		const record = kept.value[id]
+		const now = stored(id)
+		return !!record && now !== undefined && same(now, record.text)
+	}
+
+	// The agent's text, while the open answer's stored value is none of: the
+	// value it was opened on, the student's kept text, the draft itself.
+	// Computed rather than set by a watcher, so a save in the same tick as the
+	// read that brought the agent's text still sees it.
+	// The trade-off: if the agent writes exactly the student's kept text,
+	// that is taken for the student's own and not flagged — the two are the
+	// same text, and only the agent's later edits would be lost.
+	const conflict = computed<string | null>(() => {
+		const id = editing.value
+		if (id === null) return null
+		const now = stored(id)
+		if (now === undefined) return null
+		const own = kept.value[id]?.text
+		const known =
+			same(now, base.value) ||
+			same(now, draft.value) ||
+			(own !== undefined && same(now, own))
+		return known ? null : now
+	})
 
 	function close() {
 		editing.value = null
 		draft.value = ''
 		base.value = ''
-		own.value = null
 	}
 
-	/**
-	 * Whether the open answer's draft is nothing new to write: it is what the
-	 * answer was opened on. After a refusal never — nothing is known to be
-	 * saved, and the page may show the refused text as if it were.
-	 */
-	const unchanged = (id: string) =>
-		!refused.has(id) && same(draft.value, base.value)
+	/** Whether closing the open answer gives up a text of the student's. */
+	const changed = (id: string) =>
+		id in kept.value || !same(draft.value, base.value)
 
 	/**
 	 * The open answer's record is gone: the agent deleted the row. Nothing is
@@ -171,8 +190,9 @@ export function useAnswerEditor(api: AnswerApi) {
 	function drop() {
 		const id = editing.value
 		if (id === null) return
-		if (!unchanged(id))
+		if (changed(id))
 			dropped.value = [...dropped.value, { id, text: draft.value }]
+		release(id)
 		close()
 	}
 
@@ -180,33 +200,38 @@ export function useAnswerEditor(api: AnswerApi) {
 		() => editing.value !== null && gone(editing.value),
 		(isGone) => isGone && drop()
 	)
-	// A refused text kept for a row the agent deleted since: the row and its
-	// retry are gone from the page, so the text is handed over the same way.
+	// A kept text whose row the agent deleted: the row and its «Retry» are no
+	// longer on the page, so the text is handed over like the open answer's.
+	// An answer whose write is in flight is left to `write`, which hands its
+	// text over itself if it is refused. The list goes to the watcher as one
+	// string, so it runs only when the list changes, not on every new array.
 	watch(
-		() => Object.keys(failed.value).filter(gone),
-		(ids) => {
-			if (!ids.length) return
-			dropped.value = [
-				...dropped.value,
-				...ids.map((id) => ({ id, text: failed.value[id] })),
-			]
-			ids.forEach(forget)
+		() =>
+			JSON.stringify(
+				Object.keys(kept.value).filter(
+					(id) => kept.value[id].shown && !saving.has(id) && gone(id)
+				)
+			),
+		(list) => {
+			for (const id of JSON.parse(list) as string[]) {
+				dropped.value = [...dropped.value, { id, text: kept.value[id].text }]
+				release(id)
+			}
 		}
 	)
 	// Another document opened: everything here was the last one's, and the
-	// same answer ids would carry it onto this one. The open draft goes too —
-	// `useDocument` refuses a write to the document left — so the page must
-	// save the open answer, or ask, before it navigates.
+	// same answer ids would carry it onto this one. That includes the open
+	// draft (`useDocument` would refuse to write it to the new document), so
+	// the page must save the open answer, or ask, before it navigates.
 	watch(
 		() => api.showsOpened.value,
 		(shown) => {
 			if (shown) return
 			round++
 			close()
-			failed.value = {}
+			kept.value = {}
 			dropped.value = []
-			refused.clear()
-			savingIds.clear()
+			saving.clear()
 		},
 		// With the route, before anything renders the opened document under
 		// the last one's kept texts.
@@ -221,7 +246,7 @@ export function useAnswerEditor(api: AnswerApi) {
 	): Promise<boolean> {
 		const found = locate(id)
 		const started = round
-		savingIds.add(id)
+		saving.add(id)
 		let answer: Awaited<ReturnType<AnswerApi['setField']>> = null
 		try {
 			if (found)
@@ -232,63 +257,63 @@ export function useAnswerEditor(api: AnswerApi) {
 			// No answer: not saved, the same as a refusal.
 		}
 		if (round !== started) return false
-		savingIds.delete(id)
+		saving.delete(id)
 		const ok = answer !== null
-		if (ok) {
-			refused.delete(id)
-			forget(id)
-		} else if (gone(id)) {
+		if (ok) release(id)
+		else if (gone(id)) {
 			// The agent deleted the row meanwhile: the text has nowhere to show.
 			dropped.value = [...dropped.value, { id, text }]
-		} else {
-			refused.set(id, { before, text })
-			failed.value = { ...failed.value, [id]: text }
-		}
+			release(id)
+		} else keep(id, { before, text, shown: true })
 		return ok
 	}
 
 	function openWith(id: string, text: string, opened: string) {
-		forget(id)
+		const record = kept.value[id]
+		if (record) keep(id, { ...record, shown: false })
 		editing.value = id
 		draft.value = text
 		base.value = opened
-		own.value = refused.get(id)?.text ?? null
 	}
 
 	/** Closes the open answer, saving it, to open another; false if it stays. */
 	function leaveFor(id: string): boolean {
 		if (editing.value === id) return true
-		if (savingIds.has(id)) return false
+		if (saving.has(id)) return false
 		if (editing.value !== null) void save()
 		return editing.value === null
 	}
 
 	/**
-	 * Opens an answer. Its draft starts from the student's refused text if
-	 * there is one, else from `value` — what the page shows for it. The one
-	 * open before is saved first; when that one stays open — in conflict with
-	 * the agent, the student has not chosen — this one is not opened. Nor is
-	 * an answer whose own write is in flight. False when not opened.
+	 * Opens an answer, its draft the student's kept text if there is one, else
+	 * what the server holds. The answer open before is saved first; if it
+	 * stays open (in conflict with the agent, the student has not chosen),
+	 * this one does not open. Nor does an answer whose own write is in flight,
+	 * or one the document does not have. False when not opened.
 	 */
-	function open(id: string, value: string): boolean {
+	function open(id: string): boolean {
 		if (editing.value === id) return true
 		if (!leaveFor(id)) return false
 		const now = stored(id)
 		if (now === undefined) return false
-		const kept = refused.get(id)
-		// A refused text the student gave up, which the agent's text has
-		// replaced since: nothing of theirs is left to measure against.
-		if (kept && !(id in failed.value) && !isOurs(kept, now)) refused.delete(id)
-		openWith(id, failed.value[id] ?? value, refused.get(id)?.before ?? now)
+		const record = kept.value[id]
+		// A text given up earlier stays only while the screen may show it as
+		// the server's; a read that shows anything else ends that.
+		if (record && !record.shown && !same(now, record.text)) release(id)
+		const current = kept.value[id]
+		openWith(id, current?.text ?? now, current?.before ?? now)
 		return true
 	}
 
 	/**
-	 * Closes the answer and writes it if the text differs from what it was
-	 * opened on. In conflict with the agent nothing is written and the answer
-	 * stays open; so too while the document is not read (a refused read) —
-	 * the draft waits for it. True when nothing needed writing or the write
-	 * was taken.
+	 * Saves the open answer: writes the draft unless it is what the server
+	 * holds — then it only closes.
+	 *
+	 * True: closed, and nothing needed writing or the write was taken.
+	 * False, still open: in conflict with the agent, or the document is not
+	 * read (a refused read; the draft waits for it).
+	 * False, closed: the write was refused (the text is kept, see `failed`),
+	 * or the agent deleted the row (the text is in `dropped`).
 	 */
 	function save(): Promise<boolean> {
 		const id = editing.value
@@ -300,44 +325,58 @@ export function useAnswerEditor(api: AnswerApi) {
 		}
 		if (conflict.value !== null) return Promise.resolve(false)
 		const text = draft.value.trim()
-		const nothingNew = unchanged(id)
-		const opened = base.value
+		const before = base.value
+		if (!unconfirmed(id) && same(text, stored(id)!)) {
+			release(id)
+			close()
+			return Promise.resolve(true)
+		}
 		close()
-		return nothingNew ? Promise.resolve(true) : write(id, text, opened)
+		return write(id, text, before)
 	}
 
 	/**
-	 * Closes the answer without writing. When the text was changed, `undo`
-	 * opens it again with the same draft and the same value it was opened
-	 * on, so what the agent wrote in between still shows as a conflict.
+	 * Closes the answer without writing. When that gives up a text of the
+	 * student's, `undo` opens it again with the same draft, measured against
+	 * the same value, so what the agent wrote in between shows as a conflict. `undo` is false when it could not open the answer; the
+	 * page then keeps offering it.
 	 */
-	function cancel(): { undo: () => void } | null {
+	function cancel(): { undo: () => boolean } | null {
 		const id = editing.value
 		if (id === null) return null
 		const text = draft.value
 		const opened = base.value
-		const changed = !unchanged(id)
+		const record = kept.value[id]
+		const givesUp = changed(id)
 		const started = round
+		// A kept text given up is released. It stays only while the screen
+		// may show it as the server's: closing must not take that for saved.
+		// The undo brings back the draft and the value it was opened on, not
+		// the released text: if the agent writes that text later, it is the
+		// agent's.
+		if (record && !unconfirmed(id)) release(id)
 		close()
-		if (!changed) return null
+		if (!givesUp) return null
 		return {
 			// Answer ids do not name the document: an undo from the last one
-			// would open its draft on the same answer of this one. A text of
-			// the answer refused since is newer than the draft cancelled.
+			// would open its draft on the same answer of this one.
 			undo: () => {
-				if (round !== started || editing.value === id) return
-				if (id in failed.value) return
-				if (leaveFor(id) && stored(id) !== undefined) openWith(id, text, opened)
+				if (round !== started) return false
+				// Open again already: restored only if it holds the same draft.
+				if (editing.value === id) return same(draft.value, text)
+				// Any kept text but the one given up here is newer than it.
+				const current = kept.value[id]
+				if (current && current !== record) return false
+				if (!leaveFor(id) || stored(id) === undefined) return false
+				openWith(id, text, opened)
+				return true
 			},
 		}
 	}
 
-	/**
-	 * The agent's version stays: it is on the page already, and the student's
-	 * refused text, if any, is given up.
-	 */
+	/** The agent's version stays: it is on the page already. */
 	function takeAgent() {
-		if (editing.value !== null) refused.delete(editing.value)
+		if (editing.value !== null) release(editing.value)
 		close()
 	}
 
@@ -361,50 +400,55 @@ export function useAnswerEditor(api: AnswerApi) {
 	}
 
 	/**
-	 * Writes again the text a refused write left. When the agent has changed
-	 * the answer since, nothing is written: the answer opens with the kept
-	 * text and the agent's, for the student to choose, as `open` would.
+	 * Writes the kept text again. If the agent has changed the answer since,
+	 * nothing is written: the answer opens with the kept text in conflict
+	 * with the agent's, for the student to choose.
 	 */
 	function retry(id: string): Promise<boolean> {
-		const text = failed.value[id]
-		if (text === undefined) return Promise.resolve(true)
-		if (savingIds.has(id) || api.document.value === null)
+		const record = kept.value[id]
+		if (!record?.shown) return Promise.resolve(true)
+		if (saving.has(id) || api.document.value === null)
 			return Promise.resolve(false)
 		const now = stored(id)
-		const kept = refused.get(id)
-		if (now !== undefined && kept && !isOurs(kept, now)) {
-			open(id, text)
+		if (
+			now !== undefined &&
+			!same(now, record.before) &&
+			!same(now, record.text)
+		) {
+			open(id)
 			return Promise.resolve(false)
 		}
-		return write(id, text, kept?.before ?? now ?? '')
+		return write(id, record.text, record.before)
 	}
 
-	/** What the page shows for an answer: the student's unsaved text first. */
-	const valueOf = (id: string, value: string): string =>
-		failed.value[id] ?? value
-
-	/** Whether the answer's write is in flight: the page shows «Saving…». */
-	const isSaving = (id: string) => savingIds.has(id)
-
-	function clearDropped() {
-		dropped.value = []
-	}
+	/** Texts the server refused, by answer, shown in place until written. */
+	const failed = computed(() =>
+		Object.fromEntries(
+			Object.entries(kept.value)
+				.filter(([, record]) => record.shown)
+				.map(([id, record]) => [id, record.text])
+		)
+	)
 
 	return {
-		editing: editing as Readonly<Ref<string | null>>,
+		editing: readonly(editing),
 		draft,
 		conflict,
-		failed: failed as Readonly<Ref<Record<string, string>>>,
-		dropped: dropped as Readonly<Ref<DroppedAnswer[]>>,
-		savingIds: savingIds as ReadonlySet<string>,
-		isSaving,
+		failed,
+		/** Texts of answers whose row the agent deleted: told, then cleared. */
+		dropped: readonly(dropped),
+		/** Whether the answer's write is in flight: the page shows «Saving…». */
+		isSaving: (id: string) => saving.has(id),
 		open,
 		save,
 		cancel,
 		takeAgent,
 		keepMine,
 		retry,
-		valueOf,
-		clearDropped,
+		/** What the page shows for an answer: a refused text first. */
+		valueOf: (id: string, value: string) => failed.value[id] ?? value,
+		clearDropped: () => {
+			dropped.value = []
+		},
 	}
 }

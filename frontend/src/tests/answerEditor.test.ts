@@ -146,7 +146,7 @@ describe('answer id', () => {
 describe('save', () => {
 	it('writes nothing when the text is what the answer was opened on', async () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = '  Замер → менеджер \n'
 		expect(await e.save()).toBe(true)
 		expect(e.editing.value).toBeNull()
@@ -156,7 +156,7 @@ describe('save', () => {
 
 	it('writes a cell of a «many», trimmed, and closes at once', async () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = ' Замер → технолог '
 		const saved = e.save()
 		expect(e.editing.value).toBeNull()
@@ -172,7 +172,7 @@ describe('save', () => {
 
 	it('writes a field of a «one»', async () => {
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
 		expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
@@ -181,7 +181,7 @@ describe('save', () => {
 
 	it('clears an answer emptied', async () => {
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = '   '
 		await e.save()
 		expect(api.setField).toHaveBeenCalledWith('deal', 'owner', '')
@@ -192,39 +192,38 @@ describe('one write per answer at a time', () => {
 	it('does not open an answer while its write is in flight', async () => {
 		const answers = optimisticOwner()
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const saving = e.save()
 		expect(e.isSaving(OWNER)).toBe(true)
-		expect(e.savingIds.has(OWNER)).toBe(true)
-		expect(e.open(OWNER, 'Олег')).toBe(false)
+		expect(e.open(OWNER)).toBe(false)
 		expect(e.editing.value).toBeNull()
 		// Another answer opens meanwhile.
-		expect(e.open(STEP, 'Замер → менеджер')).toBe(true)
+		expect(e.open(STEP)).toBe(true)
 		answers[0](true)
 		await saving
 		expect(e.isSaving(OWNER)).toBe(false)
 		e.cancel()
-		expect(e.open(OWNER, 'Олег')).toBe(true)
+		expect(e.open(OWNER)).toBe(true)
 	})
 
 	it('opens it again once the write is refused', async () => {
 		const answers = optimisticOwner()
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const saving = e.save()
 		answers[0](false)
 		await saving
 		expect(e.isSaving(OWNER)).toBe(false)
-		expect(e.open(OWNER, 'Марина')).toBe(true)
+		expect(e.open(OWNER)).toBe(true)
 		expect(e.draft.value).toBe('Олег')
 	})
 
 	it('does not retry while the retry before is in flight', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
 		const answers = optimisticOwner()
@@ -240,7 +239,7 @@ describe('a refused write', () => {
 	it('keeps the student’s text in place until a retry is taken', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		expect(await e.save()).toBe(false)
 		expect(e.failed.value).toEqual({ [OWNER]: 'Олег' })
@@ -256,7 +255,7 @@ describe('a refused write', () => {
 	it('keeps the text when the retry is refused too', async () => {
 		api.setField.mockResolvedValue(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
 		expect(await e.retry(OWNER)).toBe(false)
@@ -266,7 +265,7 @@ describe('a refused write', () => {
 	it('counts a write that throws as refused', async () => {
 		api.setField.mockRejectedValueOnce(new Error('offline'))
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		expect(await e.save()).toBe(false)
 		expect(e.failed.value[OWNER]).toBe('Олег')
@@ -275,10 +274,10 @@ describe('a refused write', () => {
 	it('moves the kept text into the draft when the answer is opened again', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
-		e.open(OWNER, e.valueOf(OWNER, 'Марина'))
+		e.open(OWNER)
 		expect(e.failed.value).toEqual({})
 		expect(e.draft.value).toBe('Олег')
 		// Left as reopened, the kept text still differs from the server's: it
@@ -287,13 +286,13 @@ describe('a refused write', () => {
 		expect(api.setField).toHaveBeenLastCalledWith('deal', 'owner', 'Олег')
 	})
 
-	it('opens on the kept text even when given the stored value', async () => {
+	it('opens on the kept text, not the server’s', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		expect(e.draft.value).toBe('Олег')
 		await e.save()
 		expect(api.setField).toHaveBeenLastCalledWith('deal', 'owner', 'Олег')
@@ -302,7 +301,7 @@ describe('a refused write', () => {
 	it('does not retry over the agent’s text written since: the student chooses', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
 		api.document.value = read(undefined, { owner: 'Агент', with: '' })
@@ -317,7 +316,7 @@ describe('a refused write', () => {
 		api.document.value = read(undefined, { owner: ' Марина ', with: '' })
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, ' Марина ')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
 		expect(await e.retry(OWNER)).toBe(true)
@@ -327,12 +326,12 @@ describe('a refused write', () => {
 	it('takes a refusal read back as no agent’s change', async () => {
 		const answers = optimisticOwner()
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const first = e.save()
 		answers[0](false)
 		await first
-		e.open(OWNER, e.valueOf(OWNER, 'Марина'))
+		e.open(OWNER)
 		expect(e.conflict.value).toBeNull()
 	})
 })
@@ -343,7 +342,7 @@ describe('a refused write whose read back failed too', () => {
 	async function refusedShown() {
 		const answers = optimisticOwner()
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const first = e.save()
 		answers[0](false, false)
@@ -353,7 +352,7 @@ describe('a refused write whose read back failed too', () => {
 
 	it('is written again when the answer is reopened and left as is', async () => {
 		const { answers, e } = await refusedShown()
-		e.open(OWNER, e.valueOf(OWNER, 'Олег'))
+		e.open(OWNER)
 		expect(e.conflict.value).toBeNull()
 		const second = e.save()
 		expect(api.setField).toHaveBeenCalledTimes(2)
@@ -363,17 +362,17 @@ describe('a refused write whose read back failed too', () => {
 
 	it('writes the text it replaced when the student puts that back', async () => {
 		const { e } = await refusedShown()
-		e.open(OWNER, e.valueOf(OWNER, 'Олег'))
+		e.open(OWNER)
 		e.draft.value = 'Марина'
 		e.save()
 		expect(api.setField).toHaveBeenLastCalledWith('deal', 'owner', 'Марина')
 	})
 
-	it('is written, even after a cancel', async () => {
+	it('is written even after a cancel, while the page still shows it', async () => {
 		const { e } = await refusedShown()
-		e.open(OWNER, e.valueOf(OWNER, 'Олег'))
+		e.open(OWNER)
 		e.cancel()
-		e.open(OWNER, e.valueOf(OWNER, 'Олег'))
+		e.open(OWNER)
 		e.save()
 		expect(api.setField).toHaveBeenCalledTimes(2)
 	})
@@ -381,10 +380,10 @@ describe('a refused write whose read back failed too', () => {
 	it('shows the agent’s later text as a conflict, until taken', async () => {
 		const { e } = await refusedShown()
 		api.document.value = read(undefined, { owner: 'Агент', with: '' })
-		e.open(OWNER, e.valueOf(OWNER, 'Агент'))
+		e.open(OWNER)
 		expect(e.conflict.value).toBe('Агент')
 		e.takeAgent()
-		e.open(OWNER, 'Агент')
+		e.open(OWNER)
 		expect(e.conflict.value).toBeNull()
 	})
 })
@@ -393,14 +392,14 @@ describe('a refused text given up', () => {
 	it('by cancel, does not set the next open against the agent', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
-		e.open(OWNER, e.valueOf(OWNER, 'Марина'))
+		e.open(OWNER)
 		const undo = e.cancel()!
 		expect(undo).not.toBeNull()
 		api.document.value = read(undefined, { owner: 'Агент', with: '' })
-		e.open(OWNER, e.valueOf(OWNER, 'Агент'))
+		e.open(OWNER)
 		expect(e.conflict.value).toBeNull()
 		expect(await e.save()).toBe(true)
 		expect(api.setField).toHaveBeenCalledTimes(1)
@@ -413,14 +412,14 @@ describe('a refused text given up', () => {
 	it('by keeping a text that is the agent’s, settles', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
 		api.document.value = read(undefined, { owner: 'Агент', with: '' })
-		e.open(OWNER, e.valueOf(OWNER, 'Агент'))
+		e.open(OWNER)
 		e.draft.value = 'Агент'
 		expect(await e.keepMine()).toBe(true)
-		e.open(OWNER, 'Агент')
+		e.open(OWNER)
 		expect(e.conflict.value).toBeNull()
 	})
 })
@@ -428,7 +427,7 @@ describe('a refused text given up', () => {
 describe('the agent writes while the answer is open', () => {
 	it('flags the agent’s text; leaving writes nothing', async () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
 		api.document.value = read([
 			{ id: 'A1', step: 'Замер → менеджер и цех', fix: 'Чек-лист' },
@@ -446,7 +445,7 @@ describe('the agent writes while the answer is open', () => {
 
 	it('sees the agent’s text even before a watcher has run', async () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
 		api.document.value = read([{ id: 'A1', step: 'Агент', fix: '' }])
 		expect(await e.save()).toBe(false)
@@ -455,7 +454,7 @@ describe('the agent writes while the answer is open', () => {
 
 	it('takes the agent’s version without writing', async () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
 		api.document.value = read([{ id: 'A1', step: 'Агент', fix: '' }])
 		await nextTick()
@@ -468,7 +467,7 @@ describe('the agent writes while the answer is open', () => {
 
 	it('keeps the student’s version by writing the draft', async () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
 		api.document.value = read([{ id: 'A1', step: 'Агент', fix: '' }])
 		await nextTick()
@@ -484,7 +483,7 @@ describe('the agent writes while the answer is open', () => {
 
 	it('merges another answer’s change silently', async () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
 		api.document.value = read(
 			[
@@ -501,7 +500,7 @@ describe('the agent writes while the answer is open', () => {
 
 	it('is no conflict when only spaces around the text changed', async () => {
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		api.document.value = read(undefined, { owner: ' Марина ', with: '' })
 		await nextTick()
 		expect(e.conflict.value).toBeNull()
@@ -511,9 +510,9 @@ describe('the agent writes while the answer is open', () => {
 describe('opening another answer', () => {
 	it('saves the open one first', async () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
-		expect(e.open(OWNER, 'Марина')).toBe(true)
+		expect(e.open(OWNER)).toBe(true)
 		expect(api.setCell).toHaveBeenCalledWith(
 			'handoffs',
 			expect.objectContaining({ id: 'A1' }),
@@ -526,11 +525,11 @@ describe('opening another answer', () => {
 
 	it('leaves a conflicted answer open rather than write over the agent', async () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
 		api.document.value = read([{ id: 'A1', step: 'Агент', fix: '' }])
 		await nextTick()
-		expect(e.open(OWNER, 'Марина')).toBe(false)
+		expect(e.open(OWNER)).toBe(false)
 		expect(e.editing.value).toBe(STEP)
 		expect(e.draft.value).toBe('Замер → технолог')
 		expect(e.conflict.value).toBe('Агент')
@@ -540,19 +539,19 @@ describe('opening another answer', () => {
 
 	it('opening the open one again keeps its draft', () => {
 		const e = editor()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
-		expect(e.open(STEP, 'Замер → менеджер')).toBe(true)
+		expect(e.open(STEP)).toBe(true)
 		expect(e.draft.value).toBe('Замер → технолог')
 	})
 
 	it('refuses an answer the document does not have', () => {
 		const e = editor()
-		expect(e.open(answerId('handoffs', 'Z9', 'step'), '')).toBe(false)
-		expect(e.open(answerId('nope', ONE_RECORD, 'x'), '')).toBe(false)
-		expect(e.open(answerId('deal', ONE_RECORD, 'nope'), '')).toBe(false)
-		expect(e.open(answerId('handoffs', 'A1', 'nope'), '')).toBe(false)
-		expect(e.open('garbage', '')).toBe(false)
+		expect(e.open(answerId('handoffs', 'Z9', 'step'))).toBe(false)
+		expect(e.open(answerId('nope', ONE_RECORD, 'x'))).toBe(false)
+		expect(e.open(answerId('deal', ONE_RECORD, 'nope'))).toBe(false)
+		expect(e.open(answerId('handoffs', 'A1', 'nope'))).toBe(false)
+		expect(e.open('garbage')).toBe(false)
 		expect(e.editing.value).toBeNull()
 	})
 })
@@ -560,7 +559,7 @@ describe('opening another answer', () => {
 describe('cancel', () => {
 	it('is null when the text was not changed', () => {
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Марина '
 		expect(e.cancel()).toBeNull()
 		expect(e.editing.value).toBeNull()
@@ -569,21 +568,21 @@ describe('cancel', () => {
 
 	it('offers an undo that reopens the answer with the same draft', async () => {
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const undo = e.cancel()
 		expect(e.editing.value).toBeNull()
 		expect(undo).not.toBeNull()
 		await flushPromises()
 		expect(api.setField).not.toHaveBeenCalled()
-		undo!.undo()
+		expect(undo!.undo()).toBe(true)
 		expect(e.editing.value).toBe(OWNER)
 		expect(e.draft.value).toBe('Олег')
 	})
 
 	it('undone after the agent wrote, still shows the conflict', async () => {
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const undo = e.cancel()!
 		api.document.value = read(undefined, { owner: 'Агент', with: '' })
@@ -597,24 +596,38 @@ describe('cancel', () => {
 	it('undone while the answer’s write is in flight, does nothing', () => {
 		optimisticOwner()
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const undo = e.cancel()!
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Цех'
 		e.save()
-		undo.undo()
+		expect(undo.undo()).toBe(false)
 		expect(e.editing.value).toBeNull()
+	})
+
+	it('undone while another answer stays open in conflict, says so', async () => {
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		const undo = e.cancel()!
+		e.open(STEP)
+		e.draft.value = 'Моё'
+		api.document.value = read([{ id: 'A1', step: 'Агент', fix: '' }])
+		await nextTick()
+		// The page keeps offering the undo.
+		expect(undo.undo()).toBe(false)
+		expect(e.editing.value).toBe(STEP)
 	})
 })
 
 it('an undo does not replace a newer refused text of the answer', async () => {
 	const e = editor()
-	e.open(OWNER, 'Марина')
+	e.open(OWNER)
 	e.draft.value = 'Олег'
 	const undo = e.cancel()!
 	api.setField.mockResolvedValueOnce(null)
-	e.open(OWNER, 'Марина')
+	e.open(OWNER)
 	e.draft.value = 'Цех'
 	await e.save()
 	undo.undo()
@@ -625,7 +638,7 @@ it('an undo does not replace a newer refused text of the answer', async () => {
 describe('the agent deletes the row', () => {
 	it('closes the open answer without writing and hands its draft over', async () => {
 		const e = editor()
-		e.open(FIX2, '')
+		e.open(FIX2)
 		e.draft.value = 'Звонок'
 		api.document.value = read([STEP_ROWS[0]])
 		await nextTick()
@@ -638,7 +651,7 @@ describe('the agent deletes the row', () => {
 
 	it('drops nothing to tell when the draft was not changed', async () => {
 		const e = editor()
-		e.open(FIX2, '')
+		e.open(FIX2)
 		api.document.value = read([{ id: 'A1', step: '', fix: '' }])
 		await nextTick()
 		expect(e.editing.value).toBeNull()
@@ -647,7 +660,7 @@ describe('the agent deletes the row', () => {
 
 	it('saving before the watcher ran writes nothing to the gone row', async () => {
 		const e = editor()
-		e.open(FIX2, '')
+		e.open(FIX2)
 		e.draft.value = 'Звонок'
 		api.document.value = read([{ id: 'A1', step: '', fix: '' }])
 		expect(await e.save()).toBe(false)
@@ -658,7 +671,7 @@ describe('the agent deletes the row', () => {
 
 	it('«keep mine» on a row just deleted hands the draft over', async () => {
 		const e = editor()
-		e.open(FIX2, '')
+		e.open(FIX2)
 		e.draft.value = 'Звонок'
 		api.document.value = read([{ id: 'A1', step: '', fix: '' }])
 		expect(await e.keepMine()).toBe(false)
@@ -671,7 +684,7 @@ describe('the agent deletes the row', () => {
 			() => new Promise((resolve) => (refuse = resolve))
 		)
 		const e = editor()
-		e.open(FIX2, '')
+		e.open(FIX2)
 		e.draft.value = 'Звонок'
 		const first = e.save()
 		api.document.value = read([{ id: 'A1', step: '', fix: '' }])
@@ -684,7 +697,7 @@ describe('the agent deletes the row', () => {
 	it('after a write was refused, hands the kept text over', async () => {
 		api.setCell.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(FIX2, '')
+		e.open(FIX2)
 		e.draft.value = 'Звонок'
 		await e.save()
 		expect(e.failed.value[FIX2]).toBe('Звонок')
@@ -698,10 +711,10 @@ describe('the agent deletes the row', () => {
 		api.setCell.mockResolvedValue(null)
 		const FIX1 = answerId('handoffs', 'A1', 'fix')
 		const e = editor()
-		e.open(FIX1, 'Чек-лист')
+		e.open(FIX1)
 		e.draft.value = 'Чек-лист и звонок'
 		await e.save()
-		e.open(FIX2, '')
+		e.open(FIX2)
 		e.draft.value = 'Звонок'
 		await e.save()
 		api.document.value = read([])
@@ -719,7 +732,7 @@ describe('a read that brings no document', () => {
 	// A refused read (`ok: false`) of the document still opened.
 	it('keeps the open answer and its draft until the document is back', async () => {
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		api.document.value = null
 		await nextTick()
@@ -739,7 +752,7 @@ describe('a read that brings no document', () => {
 	it('does not retry until the document is back', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
 		api.document.value = null
@@ -751,7 +764,7 @@ describe('a read that brings no document', () => {
 	it('keeps a refused text too', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
 		api.document.value = null
@@ -765,10 +778,10 @@ describe('another document opened', () => {
 	it('closes the answer and forgets what was kept for the last one', async () => {
 		api.setField.mockResolvedValueOnce(null)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		await e.save()
-		e.open(STEP, 'Замер → менеджер')
+		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
 		api.showsOpened.value = false
 		api.document.value = null
@@ -785,7 +798,7 @@ describe('another document opened', () => {
 			() => new Promise((resolve) => (refuse = resolve))
 		)
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const first = e.save()
 		api.showsOpened.value = false
@@ -798,12 +811,12 @@ describe('another document opened', () => {
 		expect(await first).toBe(false)
 		expect(e.failed.value).toEqual({})
 		expect(e.isSaving(OWNER)).toBe(false)
-		expect(e.open(OWNER, 'Марина')).toBe(true)
+		expect(e.open(OWNER)).toBe(true)
 	})
 
 	it('an undo from the last one does nothing', async () => {
 		const e = editor()
-		e.open(OWNER, 'Марина')
+		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const undo = e.cancel()!
 		api.showsOpened.value = false
@@ -811,18 +824,222 @@ describe('another document opened', () => {
 		await nextTick()
 		api.showsOpened.value = true
 		api.document.value = read()
-		undo.undo()
+		expect(undo.undo()).toBe(false)
 		expect(e.editing.value).toBeNull()
 	})
 
 	it('the texts dropped with deleted rows are not the new one’s news', async () => {
 		const e = editor()
-		e.open(FIX2, '')
+		e.open(FIX2)
 		e.draft.value = 'Звонок'
 		api.document.value = read([{ id: 'A1', step: '', fix: '' }])
 		await nextTick()
 		expect(e.dropped.value).not.toEqual([])
 		api.showsOpened.value = false
 		expect(e.dropped.value).toEqual([])
+	})
+})
+
+describe('the API', () => {
+	it('opens an answer on what the server holds', () => {
+		const e = editor()
+		expect(e.open(OWNER)).toBe(true)
+		expect(e.draft.value).toBe('Марина')
+		e.cancel()
+		e.open(FIX2)
+		expect(e.draft.value).toBe('')
+	})
+
+	it('tells an answer saving only by isSaving', () => {
+		const e = editor()
+		expect(e).not.toHaveProperty('savingIds')
+		expect(e.isSaving(OWNER)).toBe(false)
+	})
+
+	it('does not let the page set the state it only reads', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+		const e = editor()
+		;(e.editing as unknown as { value: string }).value = OWNER
+		;(e.dropped as unknown as { value: unknown[] }).value = [1]
+		expect(e.editing.value).toBeNull()
+		expect(e.dropped.value).toEqual([])
+		warn.mockRestore()
+	})
+})
+
+it('a draft the agent wrote too is no conflict: it closes without a write', async () => {
+	const e = editor()
+	e.open(OWNER)
+	e.draft.value = 'Олег'
+	api.document.value = read(undefined, { owner: ' Олег ', with: '' })
+	await nextTick()
+	expect(e.conflict.value).toBeNull()
+	expect(await e.save()).toBe(true)
+	expect(e.editing.value).toBeNull()
+	expect(api.setField).not.toHaveBeenCalled()
+})
+
+describe('a retry and the row deleted at once', () => {
+	async function refusedRow() {
+		api.setCell.mockResolvedValueOnce(null)
+		const e = editor()
+		e.open(FIX2)
+		e.draft.value = 'Звонок'
+		await e.save()
+		expect(e.failed.value[FIX2]).toBe('Звонок')
+		return e
+	}
+
+	it('hands the text over once when the retry in flight is refused', async () => {
+		const e = await refusedRow()
+		let refuse!: (v: null) => void
+		api.setCell.mockImplementationOnce(
+			() => new Promise((resolve) => (refuse = resolve))
+		)
+		const retried = e.retry(FIX2)
+		api.document.value = read([STEP_ROWS[0]])
+		await nextTick()
+		refuse(null)
+		expect(await retried).toBe(false)
+		await nextTick()
+		expect(e.dropped.value).toEqual([{ id: FIX2, text: 'Звонок' }])
+		expect(e.failed.value).toEqual({})
+	})
+
+	it('hands the text over once when the retry follows the read in the same tick', async () => {
+		const e = await refusedRow()
+		api.document.value = read([STEP_ROWS[0]])
+		expect(await e.retry(FIX2)).toBe(false)
+		await nextTick()
+		expect(e.dropped.value).toEqual([{ id: FIX2, text: 'Звонок' }])
+		expect(e.failed.value).toEqual({})
+	})
+
+	it('does not call a retry taken lost', async () => {
+		const e = await refusedRow()
+		let take!: (v: typeof taken) => void
+		api.setCell.mockImplementationOnce(
+			() => new Promise((resolve) => (take = resolve))
+		)
+		const retried = e.retry(FIX2)
+		api.document.value = read([STEP_ROWS[0]])
+		await nextTick()
+		take(taken)
+		expect(await retried).toBe(true)
+		await nextTick()
+		expect(e.dropped.value).toEqual([])
+		expect(e.failed.value).toEqual({})
+	})
+})
+
+describe('a refused text given up by cancel, its read back taken', () => {
+	async function givenUp() {
+		api.setField.mockResolvedValueOnce(null)
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		await e.save()
+		e.open(OWNER)
+		expect(e.cancel()).not.toBeNull()
+		api.setField.mockClear()
+		return e
+	}
+
+	it('leaves nothing to write or undo on an untouched open', async () => {
+		const e = await givenUp()
+		e.open(OWNER)
+		expect(e.cancel()).toBeNull()
+		e.open(OWNER)
+		expect(await e.save()).toBe(true)
+		expect(api.setField).not.toHaveBeenCalled()
+	})
+
+	it('sees the agent writing that very text as the agent’s', async () => {
+		const e = await givenUp()
+		e.open(OWNER)
+		api.document.value = read(undefined, { owner: 'Олег', with: '' })
+		await nextTick()
+		expect(e.conflict.value).toBe('Олег')
+		expect(await e.save()).toBe(false)
+		expect(api.setField).not.toHaveBeenCalled()
+	})
+})
+
+it('a refused text shown as the server’s is forgotten once a read shows the server’s', async () => {
+	const answers = optimisticOwner()
+	const e = editor()
+	e.open(OWNER)
+	e.draft.value = 'Олег'
+	const first = e.save()
+	answers[0](false, false)
+	await first
+	e.open(OWNER)
+	e.cancel()
+	api.document.value = read()
+	e.open(OWNER)
+	expect(e.draft.value).toBe('Марина')
+	expect(await e.save()).toBe(true)
+	expect(api.setField).toHaveBeenCalledTimes(1)
+})
+
+describe('an undo older than the answer’s state', () => {
+	it('does not bring back a refusal the screen no longer shows', async () => {
+		api.setField.mockResolvedValueOnce(null)
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		await e.save()
+		e.open(OWNER)
+		e.draft.value = 'Цех'
+		const undo = e.cancel()!
+		// The agent writes the refused text itself.
+		api.document.value = read(undefined, { owner: 'Олег', with: '' })
+		expect(undo.undo()).toBe(true)
+		expect(e.draft.value).toBe('Цех')
+		expect(e.conflict.value).toBe('Олег')
+		expect(await e.save()).toBe(false)
+		expect(api.setField).toHaveBeenCalledTimes(1)
+	})
+
+	it('is blocked when the answer is open with another draft', () => {
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		const undo = e.cancel()!
+		e.open(OWNER)
+		e.draft.value = 'Цех'
+		expect(undo.undo()).toBe(false)
+		expect(e.draft.value).toBe('Цех')
+		e.draft.value = 'Олег'
+		expect(undo.undo()).toBe(true)
+	})
+
+	it('does not replace a newer refused text the screen shows as the server’s', async () => {
+		const answers = optimisticOwner()
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		const first = e.save()
+		answers[0](false)
+		await first
+		e.open(OWNER)
+		const undo = e.cancel()!
+		e.open(OWNER)
+		e.draft.value = 'Цех'
+		const second = e.save()
+		answers[1](false, false)
+		await second
+		e.open(OWNER)
+		e.cancel()
+		// «Цех» is still on screen, unconfirmed: the older undo must not
+		// bring back «Олег» measured as if «Цех» were the agent's.
+		expect(undo.undo()).toBe(false)
+		expect(e.editing.value).toBeNull()
+		e.open(OWNER)
+		expect(e.conflict.value).toBeNull()
+		const third = e.save()
+		expect(api.setField).toHaveBeenLastCalledWith('deal', 'owner', 'Цех')
+		answers[2](true)
+		expect(await third).toBe(true)
 	})
 })
