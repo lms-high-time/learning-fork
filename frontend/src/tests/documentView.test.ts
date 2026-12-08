@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readRuPo } from './helpers/po'
 import type { DocBlock, ManyBlock, OneBlock } from '@/utils/documentTable'
 import {
 	documentGaps,
 	gapCount,
 	gapText,
+	type Gap,
 	missingOf,
 	nextEmptySection,
 	recordsOf,
@@ -101,6 +101,16 @@ describe('short labels', () => {
 		).toBe('Мера')
 	})
 
+	it('cuts at a colon only when a space follows it', () => {
+		const label = (title: string) =>
+			shortLabel({ key: 'x', title, required: true })
+		expect(label('Созвон в 10:00: кто ведёт')).toBe('Созвон в 10:00')
+		expect(label('Ссылка на https://example.com/brief')).toBe(
+			'Ссылка на https://example.com/brief'
+		)
+		expect(label('Что случилось:')).toBe('Что случилось')
+	})
+
 	it('falls back to the whole title when nothing precedes the colon', () => {
 		expect(shortLabel({ key: 'x', title: ': странно', required: true })).toBe(
 			': странно'
@@ -137,7 +147,9 @@ describe('what is missing', () => {
 		expect(
 			missingOf(block, { id: 'h3', values: { id: 'h3', handoff_step: ' ' } })
 		).toEqual([])
-		expect(gapCount([handoffs([doneHandoff, { id: 'h3' }])])).toBe(0)
+		expect(
+			gapCount(documentGaps([handoffs([doneHandoff, { id: 'h3' }])]))
+		).toBe(0)
 	})
 
 	it('still misses the required fields of an empty «one» section', () => {
@@ -153,6 +165,13 @@ describe('what is missing', () => {
 		expect(
 			recordsOf(handoffs([brokenHandoff, doneHandoff])).map((r) => r.id)
 		).toEqual(['h1', 'h2'])
+	})
+
+	it('reads a «many» section the server sent without items as empty', () => {
+		const block = { ...handoffs([]), items: undefined } as unknown as DocBlock
+		expect(recordsOf(block)).toEqual([])
+		expect(sectionState(block)).toBe('empty')
+		expect(documentGaps([block])).toEqual([])
 	})
 
 	it('reads a «one» section the server sent without values as empty', () => {
@@ -190,19 +209,12 @@ describe('gaps', () => {
 	it('lists each record with an empty required answer', () => {
 		const gaps = documentGaps(blocks())
 		expect(
-			gaps.map((g) => ({
-				block: g.block,
-				section: g.section,
-				record: g.record,
-				title: g.title,
-				many: g.many,
-				missing: g.missing.map((c) => c.key),
-			}))
+			gaps.map((g) => ({ ...g, missing: g.missing.map((c) => c.key) }))
 		).toEqual([
 			{
-				block: 'handoffs',
-				section: 'Передачи и сбои',
-				record: 'h1',
+				blockKey: 'handoffs',
+				sectionTitle: 'Передачи и сбои',
+				recordId: 'h1',
 				title: 'Замеры менеджеру',
 				many: true,
 				missing: [
@@ -213,9 +225,9 @@ describe('gaps', () => {
 				],
 			},
 			{
-				block: 'deal',
-				section: 'Договорённость',
-				record: 'one',
+				blockKey: 'deal',
+				sectionTitle: 'Договорённость',
+				recordId: 'one',
 				title: 'Договорённость',
 				many: false,
 				missing: ['deal_owner', 'deal_with'],
@@ -223,16 +235,42 @@ describe('gaps', () => {
 		])
 	})
 
-	it('names a row with nothing in its first column as untitled', () => {
+	it('lists nothing for a fresh document', () => {
+		// A section not started reads as «filled in lesson N», not as debts:
+		// an empty «one» would otherwise list every required field.
+		expect(documentGaps([handoffs([]), agreement({})])).toEqual([])
+		expect(documentGaps([handoffs([{ id: 'h3' }]), agreement({})])).toEqual([])
+	})
+
+	it('lists a started «one» section by its empty required fields', () => {
+		const [gap] = documentGaps([agreement({ deal_when: 'По пятницам' })])
+		expect(gap.missing.map((c) => c.key)).toEqual(['deal_owner', 'deal_with'])
+	})
+
+	it('names a row with nothing in its title column as untitled', () => {
 		const [gap] = documentGaps([
 			handoffs([{ id: 'h4', handoff_fix: 'Чек-лист' }]),
 		])
 		expect(gap.title).toBe('Untitled')
 	})
 
+	it('names a row by its first always-required column, as the table does', () => {
+		const block = handoffs([
+			{ id: 'h6', handoff_seen: 'Ждал два дня', handoff_step: 'Замеры' },
+		])
+		// An optional first column does not name the row.
+		block.columns = [
+			block.columns[1],
+			block.columns[0],
+			...block.columns.slice(2),
+		]
+		expect(documentGaps([block])[0].title).toBe('Замеры')
+	})
+
 	it('counts all empty required answers for the switch', () => {
-		expect(gapCount(blocks())).toBe(6)
-		expect(gapCount([handoffs([doneHandoff])])).toBe(0)
+		expect(gapCount(documentGaps(blocks()))).toBe(6)
+		expect(gapCount(documentGaps([handoffs([doneHandoff])]))).toBe(0)
+		expect(gapCount([])).toBe(0)
 	})
 
 	it('finds the next empty section after the last written one', () => {
@@ -256,28 +294,77 @@ describe('gaps', () => {
 			])
 		).toBe('s2')
 	})
+
+	it('counts a done section as written when looking for the next empty one', () => {
+		expect(
+			nextEmptySection([
+				section('s1', false),
+				agreement({}, true),
+				section('s3', false),
+			])
+		).toBe('s3')
+		expect(nextEmptySection([section('s1', false), agreement({}, true)])).toBe(
+			's1'
+		)
+	})
+
+	it('counts a «many» holding only a blank row as empty', () => {
+		expect(
+			nextEmptySection([section('s1', true), handoffs([{ id: 'h3' }])])
+		).toBe('handoffs')
+	})
+})
+
+const lines = (blocks: DocBlock[]) => documentGaps(blocks).map(gapText)
+
+const gap = (missing: Gap['missing']): Gap => ({
+	blockKey: 'deal',
+	sectionTitle: 'Договорённость',
+	recordId: 'one',
+	title: 'Договорённость',
+	many: false,
+	missing,
+})
+
+// setup.ts's `__`: the message itself, as on an English page.
+describe('gap text on an English page', () => {
+	it('names up to two empty answers and counts more', () => {
+		expect(
+			lines([
+				agreement({ deal_when: 'По пятницам' }),
+				handoffs([brokenHandoff]),
+			])
+		).toEqual([
+			'Договорённость — “Кто отвечает” and “С кем договорились”',
+			'Передачи и сбои → Замеры менеджеру — 4 unanswered questions',
+		])
+	})
+
+	it('names the place alone when nothing is missing', () => {
+		expect(gapText(gap([]))).toBe('Договорённость')
+	})
 })
 
 // The panel's lines as a Russian page shows them, read through ru.po itself:
 // the word forms and quotes are the catalogue's, not this file's.
 describe('gap text on a Russian page', () => {
-	const po = readFileSync(resolve(process.cwd(), '../lms/locale/ru.po'), 'utf8')
-	const catalogue: Record<string, string> = {}
-	for (const m of po.matchAll(
-		/^msgid "((?:[^"\\]|\\.)*)"\nmsgstr "((?:[^"\\]|\\.)*)"/gm
-	))
-		catalogue[JSON.parse(`"${m[1]}"`)] = JSON.parse(`"${m[2]}"`)
-
+	const catalogue = Object.fromEntries(readRuPo())
 	const english = globalThis.__
+
 	beforeEach(() => {
 		document.documentElement.lang = 'ru'
 		vi.stubGlobal('translatedMessages', catalogue)
+		// As setup.ts's stub, translated: a string without placeholders, an
+		// object with `format` with them.
 		vi.stubGlobal('__', (message: string) => {
 			const text = catalogue[message] || message
-			return Object.assign(new String(text), {
+			if (!/{\d+}/.test(text)) return text
+			return {
 				format: (...args: unknown[]) =>
-					text.replace(/{(\d+)}/g, (_, i) => String(args[Number(i)])),
-			})
+					text.replace(/{(\d+)}/g, (match, i) =>
+						args[Number(i)] === undefined ? match : String(args[Number(i)])
+					),
+			}
 		})
 	})
 	afterEach(() => {
@@ -285,9 +372,6 @@ describe('gap text on a Russian page', () => {
 		vi.stubGlobal('translatedMessages', undefined)
 		vi.stubGlobal('__', english)
 	})
-
-	const lines = (blocks: DocBlock[]) =>
-		documentGaps(blocks).map((g) => String(gapText(g)))
 
 	it('names up to two empty answers', () => {
 		expect(lines([agreement({ deal_when: 'По пятницам' })])).toEqual([
@@ -314,5 +398,11 @@ describe('gap text on a Russian page', () => {
 		expect(lines([handoffs([{ id: 'h5', handoff_seen: 'Сбой' }])])).toEqual([
 			'Передачи и сбои → Без названия — без ответа 5 вопросов',
 		])
+	})
+
+	it('counts from exactly three', () => {
+		expect(
+			lines([handoffs([{ id: 'h7', handoff_step: 'Замеры менеджеру' }])])
+		).toEqual(['Передачи и сбои → Замеры менеджеру — без ответа 3 вопроса'])
 	})
 })

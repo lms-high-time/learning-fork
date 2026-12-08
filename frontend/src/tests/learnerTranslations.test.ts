@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { parsePo, readRuPo } from './helpers/po'
 
 // Every message a learner can see has a Russian translation in ru.po
 // (learning-services#879). The audit found 458 frontend messages without one;
@@ -159,7 +160,6 @@ const PLURAL_FILES: readonly string[] = [
 ]
 
 const SRC = resolve(process.cwd(), 'src')
-const RU_PO = resolve(process.cwd(), '../lms/locale/ru.po')
 
 const read = (file: string): string => readFileSync(resolve(SRC, file), 'utf8')
 
@@ -185,38 +185,11 @@ const PLURAL_FORM = /\b(?:one|few|many|other):\s*'((?:[^'\\]|\\.)*)'/g
 const pluralFormsIn = (source: string): string[] =>
 	[...source.matchAll(PLURAL_FORM)].map((m) => unescape(m[1]))
 
-// msgid → msgstr. The file is single-line entries, but a wrapped one
-// (`msgid ""` then continuation lines) is read too. An entry with a context or
-// marked fuzzy never reaches `__()`, so it does not count.
-const parsePo = (text: string): Map<string, string> => {
-	const entries = new Map<string, string>()
-	for (const block of text.split(/\n\s*\n/)) {
-		if (/^#,.*\bfuzzy\b/m.test(block) || /^msgctxt /m.test(block)) continue
-		const field = (name: string): string | undefined => {
-			const m = block.match(
-				new RegExp(
-					`^${name} ("(?:[^"\\\\]|\\\\.)*")((?:\\n"(?:[^"\\\\]|\\\\.)*")*)`,
-					'm'
-				)
-			)
-			if (!m) return undefined
-			return (m[1] + m[2])
-				.split('\n')
-				.map((part) => JSON.parse(part) as string)
-				.join('')
-		}
-		const id = field('msgid')
-		const str = field('msgstr')
-		if (id && str !== undefined) entries.set(id, str)
-	}
-	return entries
-}
-
 const placeholders = (message: string): string =>
 	(message.match(/{\d+}/g) || []).sort().join(',')
 
 describe('learner-visible messages have a Russian translation', () => {
-	const ru = parsePo(readFileSync(RU_PO, 'utf8'))
+	const ru = readRuPo()
 
 	it('reads the catalogue', () => {
 		// A broken parser would read nothing, and every check below would then

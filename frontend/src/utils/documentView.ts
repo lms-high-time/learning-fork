@@ -11,6 +11,7 @@ import {
 	isBlank,
 	isMany,
 	isMissing,
+	titleColumn,
 	type CellValue,
 	type DocBlock,
 	type DocColumn,
@@ -35,10 +36,13 @@ export const recordsOf = (block: DocBlock): DocRecord[] =>
 /**
  * The label a reader sees for an answer: the course's own, else the question
  * up to its first colon — the courses write «Тема: пояснение», and the
- * explanation is for the one answering, not for the one reading.
+ * explanation is for the one answering, not for the one reading. Only a colon
+ * that ends a phrase cuts: «10:00» and «https://…» stay whole.
  */
 export const shortLabel = (column: DocColumn): string =>
-	column.short?.trim() || column.title.split(':')[0].trim() || column.title
+	column.short?.trim() ||
+	column.title.split(/:(?:\s|$)/)[0].trim() ||
+	column.title
 
 /** Whether anything is written in the record. */
 const isWritten = (block: DocBlock, record: DocRecord): boolean =>
@@ -56,11 +60,15 @@ export function missingOf(block: DocBlock, record: DocRecord): DocColumn[] {
 	return block.columns.filter((column) => isMissing(column, record.values))
 }
 
-/** A «many» record's name: its first column, as the record card heads it. */
+/**
+ * A record's name: for a row, its title column — the one the table and the
+ * row card name it by, so the old and the new view agree; for a «one», the
+ * section's title.
+ */
 export function recordTitle(block: DocBlock, record: DocRecord): string {
 	if (!isMany(block)) return block.title
-	const first = block.columns[0]
-	const value = first ? record.values[first.key] : null
+	const column = titleColumn(block.columns)
+	const value = column ? record.values[column.key] : null
 	return isBlank(value) ? __('Untitled') : String(value).trim()
 }
 
@@ -79,42 +87,49 @@ export function sectionState(block: DocBlock): SectionState {
 
 /** A record with required answers still empty: one line of the gaps panel. */
 export interface Gap {
-	/** The section's key. */
-	block: string
-	/** The section's title. */
-	section: string
-	/** The record's id: a row's id, `ONE_RECORD` for a «one». */
-	record: string
-	/** The record's name: its first column for a row, the section's title for a «one». */
+	blockKey: string
+	sectionTitle: string
+	/** A row's id, `ONE_RECORD` for a «one». */
+	recordId: string
+	/** The record's name, as `recordTitle` gives it. */
 	title: string
 	/** Whether the record is a row of a «many», named after its section. */
 	many: boolean
 	missing: DocColumn[]
 }
 
-/** Every record with a gap, in document order. */
+/**
+ * Every record with a gap, in document order. A section not started has
+ * none: it reads as «filled in lesson N» in its own quiet block. Counted, an
+ * empty «one» would list every required field while an empty «many» lists
+ * nothing, and a new document would open as a list of debts.
+ */
 export function documentGaps(blocks: DocBlock[]): Gap[] {
-	return blocks.flatMap((block) =>
-		recordsOf(block).flatMap((record): Gap[] => {
+	return blocks.flatMap((block) => {
+		if (sectionState(block) === 'empty') return []
+		return recordsOf(block).flatMap((record): Gap[] => {
 			const missing = missingOf(block, record)
 			if (!missing.length) return []
 			return [
 				{
-					block: block.key,
-					section: block.title,
-					record: record.id,
+					blockKey: block.key,
+					sectionTitle: block.title,
+					recordId: record.id,
 					title: recordTitle(block, record),
 					many: isMany(block),
 					missing,
 				},
 			]
 		})
-	)
+	})
 }
 
-/** The number on the «Show unfilled» switch: empty required answers in all. */
-export const gapCount = (blocks: DocBlock[]): number =>
-	documentGaps(blocks).reduce((n, gap) => n + gap.missing.length, 0)
+/**
+ * The number on the «Show unfilled» switch: empty required answers in all.
+ * Takes the gaps, so the page lists them once for both the panel and this.
+ */
+export const gapCount = (gaps: Gap[]): number =>
+	gaps.reduce((n, gap) => n + gap.missing.length, 0)
 
 /**
  * The section that gets the «fill» buttons: the first empty one after the
@@ -124,11 +139,7 @@ export const gapCount = (blocks: DocBlock[]): number =>
  */
 export function nextEmptySection(blocks: DocBlock[]): string | null {
 	const states = blocks.map(sectionState)
-	// Not `findLastIndex`: nothing else here needs ES2023 of the browser.
-	let last = -1
-	states.forEach((state, i) => {
-		if (state !== 'empty') last = i
-	})
+	const last = Math.max(states.lastIndexOf('draft'), states.lastIndexOf('done'))
 	const after = states.findIndex((state, i) => i > last && state === 'empty')
 	const next = after >= 0 ? after : states.indexOf('empty')
 	return next >= 0 ? blocks[next].key : null
@@ -142,21 +153,23 @@ export const UNANSWERED: PluralForms = {
 	other: '{0} unanswered questions',
 }
 
-/** Answers named in a gap's line; more are counted instead. */
-const NAMED = 2
-
 /**
  * A gap as the panel's line: «Договорённость — «Кто отвечает» и «С кем
  * договорились»», «Передачи и сбои → Замеры менеджеру — без ответа 4 вопроса».
+ * Up to two answers are named; more would not fit a line, so they are
+ * counted. The shapes are messages too: a language may order them its way.
  */
 export function gapText(gap: Gap): string {
-	const place = gap.many ? `${gap.section} → ${gap.title}` : gap.section
+	const place = gap.many
+		? __('{0} → {1}').format(gap.sectionTitle, gap.title)
+		: gap.sectionTitle
 	const names = gap.missing.map(shortLabel)
+	if (!names.length) return place
 	const detail =
-		names.length > NAMED
+		names.length > 2
 			? plural(names.length, UNANSWERED)
 			: names.length === 2
 			? __('“{0}” and “{1}”').format(names[0], names[1])
 			: __('“{0}”').format(names[0])
-	return `${place} — ${detail}`
+	return __('{0} — {1}').format(place, detail)
 }
