@@ -128,6 +128,7 @@ const LEARNER_FILES: readonly string[] = [
 	'pages/Documents/Documents.vue',
 	'pages/Documents/Document.vue',
 	'components/Documents/BlockFields.vue',
+	'components/Documents/DocAnswer.vue',
 	'components/Documents/DocTableEditor.vue',
 	'components/Documents/DocumentOutline.vue',
 	'components/Documents/DocumentRow.vue',

@@ -456,3 +456,6 @@ export function useAnswerEditor(api: AnswerApi) {
 		},
 	}
 }
+
+/** The editor the page shares with each of its answers. */
+export type AnswerEditor = ReturnType<typeof useAnswerEditor>

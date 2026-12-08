@@ -12120,3 +12120,43 @@ msgstr "{0} → {1}"
 #: frontend/src/utils/documentView.ts
 msgid "{0} — {1}"
 msgstr "{0} — {1}"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "new from the agent"
+msgstr "новое от агента"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "While you were writing, the agent changed this answer"
+msgstr "Пока вы писали, агент изменил этот ответ"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Take the agent's version"
+msgstr "Взять версию агента"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Keep mine"
+msgstr "Оставить мою"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Saved when you leave the field · Ctrl+Enter to save"
+msgstr "Сохранится и при уходе из поля · Ctrl+Enter — сохранить"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Answer the question “{0}”"
+msgstr "Ответить на вопрос «{0}»"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Add an answer"
+msgstr "Ответить"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "needed since “{0}” is filled"
+msgstr "нужен, раз указан «{0}»"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "required"
+msgstr "обязательный"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Not saved. Your text is still here."
+msgstr "Не сохранилось. Ваш текст на месте."
