@@ -12080,3 +12080,7 @@ msgstr "Время указано по часовому поясу {0}"
 #: frontend/src/components/Modals/EvaluationModal.vue
 msgid "{0} until {1} on {2}"
 msgstr "{0} — до {1}, {2}"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Not saved"
+msgstr "Не сохранено"

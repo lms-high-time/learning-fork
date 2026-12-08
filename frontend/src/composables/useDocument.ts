@@ -136,34 +136,74 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		if (changeMark() !== before) updatedAt.value = new Date()
 	}
 
+	// The last write's outcome, as the server gave it: the page says «saved»
+	// only for a write the server took. Writes whose answers overlap are one
+	// save to the student: a refusal among them stays in sight even when a
+	// later one is taken. A write to the document the page has left is not
+	// this document's news.
+	const lastWrite = ref<{ ok: boolean; at: Date } | null>(null)
+	let refusedMeanwhile = false
+	// Writes to the open document still waiting for the server's answer; one
+	// still going to the document left does not make this one's saves overlap.
+	// Each document the page opens is a new round, even the same one again.
+	let unanswered = 0
+	let opened = 0
+	watch([course, artifact], () => {
+		opened++
+		lastWrite.value = null
+		refusedMeanwhile = false
+		unanswered = 0
+	})
+
+	// The read back after a write, tried twice: it is also what takes a
+	// refused edit off the screen. Its failure has been reported by the
+	// resource already and does not fail the write, which the server has
+	// answered; the next event or a return to the tab reads again.
+	const readBack = () =>
+		read()
+			.catch(() => read())
+			.catch(() => {})
+
 	async function write(
 		key: string,
 		change: BlockWrite
 	): Promise<WriteAnswer | null> {
+		if (unanswered === 0) refusedMeanwhile = false
+		unanswered++
 		saving.value++
+		const round = opened
+		const settle = (ok: boolean) => {
+			if (opened !== round) return
+			unanswered--
+			if (!ok) refusedMeanwhile = true
+			lastWrite.value = { ok: ok && !refusedMeanwhile, at: new Date() }
+		}
 		try {
-			const result = (await call('lms_frappe_app.api.student.update_artifact', {
-				course: course.value,
-				artifact: artifact.value,
-				key,
-				space: space.value,
-				...change,
-			})) as ContractAnswer<WriteAnswer>
-			if (!result?.ok) {
-				toast.error(result?.error?.message || __('Could not save'))
-				await read()
+			let result: ContractAnswer<WriteAnswer> | undefined
+			try {
+				result = (await call('lms_frappe_app.api.student.update_artifact', {
+					course: course.value,
+					artifact: artifact.value,
+					key,
+					space: space.value,
+					...change,
+				})) as ContractAnswer<WriteAnswer>
+			} catch (error) {
+				settle(false)
+				toast.error(__('Could not save'))
+				await readBack()
 				return null
 			}
-			await read()
+			settle(!!result?.ok)
+			if (!result?.ok) {
+				toast.error(result?.error?.message || __('Could not save'))
+				await readBack()
+				return null
+			}
+			await readBack()
 			return result.data ?? null
-		} catch (error) {
-			toast.error(__('Could not save'))
-			await read()
-			return null
 		} finally {
 			saving.value--
-			// The extra read's failure does not fail the write, which the server
-			// has taken; the next event or a return to the tab reads again.
 			if (saving.value === 0 && missed) {
 				missed = false
 				await readAgain().catch(() => {})
@@ -257,6 +297,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		space,
 		document,
 		updatedAt,
+		lastWrite,
 		refusal,
 		saving: computed(() => saving.value > 0),
 		write,

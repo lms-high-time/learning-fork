@@ -16,11 +16,17 @@
 					>{{ __('Saving…') }}</span
 				>
 				<span
+					v-else-if="stamp?.kind === 'failed'"
+					class="text-p-sm text-ink-red-4"
+					data-testid="not-saved"
+					>{{ __('Not saved') }}</span
+				>
+				<span
 					v-else-if="stamp"
 					class="text-p-sm text-ink-gray-5"
 					data-testid="saved"
 					>{{
-						stamp.updated
+						stamp.kind === 'updated'
 							? __('Updated at {0}').format(stamp.time)
 							: __('Saved at {0}').format(stamp.time)
 					}}</span
@@ -281,21 +287,38 @@ watch(
 // «Сохранено в 14:32» once a write lands; the time and the version number live
 // in the menu, for support rather than for the student.
 // «Сохранено» after the student's own write, «Обновлено» after the agent's.
-const stamp = ref<{ time: string; updated: boolean } | null>(null)
+// «Не сохранено» when the server refused the write or could not be reached:
+// the write ending is not the write being saved.
+const stamp = ref<{
+	time: string
+	kind: 'saved' | 'updated' | 'failed'
+} | null>(null)
 const clock = (d: Date) =>
 	d.toLocaleTimeString(pageLang(), { timeStyle: 'short' })
 watch(
-	() => api.saving.value,
-	(now, before) => {
-		if (before && !now)
-			stamp.value = { time: clock(new Date()), updated: false }
+	() => api.lastWrite.value,
+	(write) => {
+		if (write)
+			stamp.value = {
+				time: clock(write.at),
+				kind: write.ok ? 'saved' : 'failed',
+			}
 	}
 )
+// A read that lands during the student's save does not speak for it: the
+// save's outcome is what the header owes them when it ends. Nor does the
+// agent's change cover a refused edit: «Not saved» stays until a save is taken.
 watch(
 	() => api.updatedAt.value,
 	(at) => {
-		if (at) stamp.value = { time: clock(at), updated: true }
+		if (at && !api.saving.value && stamp.value?.kind !== 'failed')
+			stamp.value = { time: clock(at), kind: 'updated' }
 	}
+)
+// Another document opened in the same page: the last one's stamp is not its.
+watch(
+	() => [props.courseName, props.artifact],
+	() => (stamp.value = null)
 )
 const about = computed(() => {
 	const modified = doc.value?.modified ? new Date(doc.value.modified) : null
