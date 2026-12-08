@@ -190,6 +190,16 @@ defineExpose({ instanceFor: (key: string): unknown => instances[key] ?? null })
 	min-height: 0;
 }
 
+/* The panel is what scrolls, so absolutely positioned content inside it —
+   screen-reader-only labels first of all — has to be laid out against it.
+   Left unpositioned, the panel handed those elements the wrapper above it as
+   their containing block: the panel neither clipped nor scrolled them, they
+   stayed at their static position below the window, and <main> grew a second
+   scrollbar beside the panel's own (lms-high-time/learning-services#926). */
+:deep([role='tabpanel']) {
+	position: relative;
+}
+
 .detail-tabs.page-flow {
 	overflow: visible;
 }
