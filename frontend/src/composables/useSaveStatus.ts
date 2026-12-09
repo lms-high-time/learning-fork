@@ -25,7 +25,10 @@ export function useSaveStatus(
 		saving: Readonly<Ref<boolean>>
 		showsOpened: Readonly<Ref<boolean>>
 	},
-	editor: { failed: Readonly<Ref<Record<string, string>>> }
+	editor: {
+		failed: Readonly<Ref<Record<string, string>>>
+		editing: Readonly<Ref<string | null>>
+	}
 ) {
 	const stamp = ref<{
 		time: string
@@ -34,14 +37,19 @@ export function useSaveStatus(
 	const clock = (d: Date) =>
 		d.toLocaleTimeString(pageLang(), { timeStyle: 'short' })
 
+	// Whether the last write's refusal left a text kept for «Try again»: a
+	// write resets it, a text kept after it sets it (the editor keeps the
+	// text once the write has come back refused).
+	let holding = false
 	watch(
 		() => api.lastWrite.value,
 		(write) => {
-			if (write)
-				stamp.value = {
-					time: clock(write.at),
-					kind: write.ok ? 'saved' : 'failed',
-				}
+			if (!write) return
+			holding = false
+			stamp.value = {
+				time: clock(write.at),
+				kind: write.ok ? 'saved' : 'failed',
+			}
 		}
 	)
 	// A read that lands during the student's save does not speak for it: the
@@ -63,10 +71,32 @@ export function useSaveStatus(
 		{ flush: 'sync' }
 	)
 
+	// The student gave up the refused text behind the last «Not saved»: the
+	// word goes with it. Not back to the «Saved at» before
+	// the refusal — that save is older than what was refused, and the header
+	// would read as if the refused text had been taken. A refused text opened
+	// again leaves the kept list for the field, still not saved: the word
+	// stays until the field closes. A refusal that left no text (a row the
+	// server would not add) keeps the word until the next write.
+	const refused = computed(() => Object.keys(editor.failed.value).length > 0)
+	watch(
+		() => Object.keys(editor.failed.value).length,
+		(now, before) => {
+			if (now > before) holding = true
+		}
+	)
+	watch(
+		() => !refused.value && editor.editing.value === null,
+		(released) => {
+			if (!released || !holding) return
+			holding = false
+			if (stamp.value?.kind === 'failed') stamp.value = null
+		}
+	)
+
 	const status = computed<SaveStatus | null>(() => {
 		if (api.saving.value) return { text: __('Saving…'), tone: 'busy' }
-		const refused = Object.keys(editor.failed.value).length > 0
-		if (stamp.value?.kind === 'failed' || refused)
+		if (stamp.value?.kind === 'failed' || refused.value)
 			return { text: __('Not saved'), tone: 'failed' }
 		if (!stamp.value) return null
 		return stamp.value.kind === 'agent'

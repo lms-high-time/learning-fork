@@ -23,6 +23,8 @@ const { server, call, toast, screen, session } = vi.hoisted(() => ({
 		readFails: false,
 		reads: 0,
 		created: 0,
+		/** The course map answers once this settles. */
+		mapGate: Promise.resolve() as Promise<unknown>,
 	},
 	call: vi.fn(),
 	toast: { success: vi.fn(), error: vi.fn() },
@@ -74,6 +76,8 @@ const MAP = {
 	],
 }
 
+const OTHER_MAP = { title: 'Второй курс', next_lesson: null, chapters: [] }
+
 vi.mock('frappe-ui', async () => {
 	const { defineComponent, h, reactive } = await vi.importActual<
 		typeof import('vue')
@@ -111,12 +115,26 @@ vi.mock('frappe-ui', async () => {
 			url: string
 			onError?: (e: unknown) => void
 		}) => {
-			if (options.url.endsWith('course_map'))
-				return reactive({
-					data: { data: MAP },
+			if (options.url.endsWith('course_map')) {
+				const params = (
+					options as unknown as {
+						makeParams: () => { course: string }
+					}
+				).makeParams
+				const map = reactive({
+					data: null as unknown,
 					loading: false,
-					fetch: async () => {},
+					fetch: async () => {
+						const { course } = params()
+						map.loading = true
+						await server.mapGate
+						map.data = { data: course === 'c2' ? OTHER_MAP : MAP }
+						map.loading = false
+						return map.data
+					},
 				})
+				return map
+			}
 			const resource = reactive({
 				data: null as unknown,
 				loading: false,
@@ -317,6 +335,7 @@ beforeEach(() => {
 	server.readFails = false
 	server.reads = 0
 	server.created = 0
+	server.mapGate = Promise.resolve()
 	session.isLoggedIn = true
 	screen.width = 1280
 	socket = socketStub()
@@ -416,9 +435,35 @@ describe('the course document page', () => {
 		expect(document.activeElement).toBe(field)
 	})
 
-	it('scrolls to the section the address names', async () => {
+	it('scrolls to the section the address names, the focus with it', async () => {
 		await openPage('/documents/c1/handoff_doc/summary')
 		expect(scrolled.map((el) => el.id)).toEqual(['section-summary'])
+		expect(document.activeElement?.id).toBe('section-summary')
+	})
+
+	it('lands only once the lesson lines are on the page', async () => {
+		let answer!: () => void
+		server.mapGate = new Promise<void>((resolve) => (answer = resolve))
+		const landedWith: boolean[] = []
+		Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+			scrolled.push(this)
+			landedWith.push(document.body.textContent!.includes('Lesson 4'))
+		})
+		await openPage('/documents/c1/handoff_doc/summary')
+		answer()
+		await flushPromises()
+		expect(scrolled.map((el) => el.id)).toEqual(['section-summary'])
+		expect(landedWith).toEqual([true])
+	})
+
+	it('leaves the focus alone when the address names no place', async () => {
+		await openPage()
+		expect(document.activeElement).toBe(document.body)
+	})
+
+	it('takes the focus to a record the address names', async () => {
+		await openPage('/documents/c1/handoff_doc#record-handoffs-A2')
+		expect(document.activeElement?.id).toBe('record-handoffs-A2')
 	})
 
 	it('opens at the top for a section it does not know', async () => {
@@ -461,6 +506,58 @@ describe('the course document page', () => {
 		await router.push('/documents/c1/handoff_doc/later')
 		await flushPromises()
 		expect(scrolled.map((el) => el.id)).toEqual(['section-later'])
+	})
+})
+
+describe('another document opened on the same page', () => {
+	it('waits for its own course map rather than show the last course’s', async () => {
+		await openPage()
+		expect(document.body.textContent).toContain('Передача работы')
+		let answer!: () => void
+		server.mapGate = new Promise<void>((resolve) => (answer = resolve))
+		await router.push('/documents/c2/other_doc')
+		await flushPromises()
+		expect(document.body.textContent).not.toContain('Передача работы')
+		expect(document.querySelector('article')).toBeNull()
+		answer()
+		await flushPromises()
+		expect(document.body.textContent).toContain('Второй курс')
+	})
+
+	it('waits again for the map of a course it comes back to', async () => {
+		const down = Promise.reject(new Error('down'))
+		down.catch(() => {})
+		server.mapGate = down
+		await openPage()
+		expect(document.querySelector('article')).not.toBeNull()
+		server.mapGate = new Promise(() => {})
+		await router.push('/documents/c2/other_doc')
+		await flushPromises()
+		let answer!: () => void
+		server.mapGate = new Promise<void>((resolve) => (answer = resolve))
+		await router.push('/documents/c1/handoff_doc')
+		await flushPromises()
+		expect(document.querySelector('article')).toBeNull()
+		answer()
+		await flushPromises()
+		expect(document.querySelector('article')).not.toBeNull()
+		expect(document.body.textContent).toContain('Lesson 4')
+	})
+
+	it('opens with the contents shut', async () => {
+		screen.width = 800
+		await openPage()
+		const button = () =>
+			document.querySelector<HTMLElement>(
+				'[aria-controls="document-contents-panel"]'
+			)!
+		button().click()
+		await flushPromises()
+		expect(button().getAttribute('aria-expanded')).toBe('true')
+		await router.push('/documents/c2/other_doc')
+		await flushPromises()
+		expect(button().getAttribute('aria-expanded')).toBe('false')
+		expect(document.getElementById('document-contents-panel')).toBeNull()
 	})
 })
 
@@ -803,6 +900,36 @@ describe('leaving with an open edit', () => {
 		await flushPromises()
 		expect(call).not.toHaveBeenCalled()
 		expect(document.querySelector('textarea')!.value).toBe('Олег')
+	})
+
+	it('saves the open draft when the page goes without a route change', async () => {
+		// The app swaps its layout at 640px and mounts the page anew.
+		const view = await openPage()
+		await typeOwner('Олег')
+		mounted.splice(mounted.indexOf(view), 1)
+		view.unmount()
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({ key: 'deal', fields: { owner: 'Олег' } })
+		)
+	})
+
+	it('writes nothing over the agent when the page goes in a conflict', async () => {
+		const view = await openPage()
+		await typeOwner('Олег')
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values.owner = 'Агент'
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(document.body.textContent).toContain(
+			'While you were writing, the agent changed this answer'
+		)
+		mounted.splice(mounted.indexOf(view), 1)
+		view.unmount()
+		await flushPromises()
+		expect(call).not.toHaveBeenCalled()
 	})
 
 	it('holds the tab from closing only while something is unsaved', async () => {

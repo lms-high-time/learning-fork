@@ -196,6 +196,7 @@
 <script setup lang="ts">
 import { computed, h, nextTick, ref, toRef, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { reachAnchor } from '@/utils/reachAnchor'
 import {
 	createResource,
 	Dropdown,
@@ -283,31 +284,40 @@ const courseMap = createResource({
 		),
 	auto: false,
 })
+type MapLesson = { id: string; number: number; title: string }
+type CourseMapData = {
+	title?: string
+	next_lesson?: string | null
+	chapters?: { lessons: MapLesson[] }[]
+}
 // Once the spaces are known, as the document itself waits for them: asked
 // earlier, the map went out without the chosen space (learning-services#382).
+// The page is kept from one course's document to another's: the map shown is
+// the one the latest request answered, kept here rather than read off the
+// resource, which a slower earlier request may still overwrite. Null until
+// that request settles: the page waits for it. A map that failed still lets
+// the document open, without its lessons.
+const courseMapAnswer = ref<{ data: CourseMapData | null } | null>(null)
+let mapAsks = 0
 watch(
 	() => props.courseName,
 	() => {
+		const ask = ++mapAsks
+		courseMapAnswer.value = null
 		spaces
 			.load()
 			.then(() => courseMap.fetch())
-			.catch(() => {})
+			.then(
+				(answer) => (answer as { data?: CourseMapData } | null)?.data ?? null,
+				() => null
+			)
+			.then((data) => {
+				if (ask === mapAsks) courseMapAnswer.value = { data }
+			})
 	},
 	{ immediate: true }
 )
-type MapLesson = { id: string; number: number; title: string }
-const mapData = computed(
-	() =>
-		(
-			courseMap.data as {
-				data?: {
-					title?: string
-					next_lesson?: string | null
-					chapters?: { lessons: MapLesson[] }[]
-				}
-			} | null
-		)?.data
-)
+const mapData = computed(() => courseMapAnswer.value?.data ?? undefined)
 const courseTitle = computed(() => mapData.value?.title ?? props.courseName)
 const lessons = computed(() =>
 	(mapData.value?.chapters ?? []).flatMap((chapter, c) =>
@@ -325,9 +335,7 @@ const currentLesson = computed(() => mapData.value?.next_lesson ?? null)
 // The lesson lines come with the map: shown before it, the sections would
 // move under the reader as it lands.
 const loading = computed(
-	() =>
-		(api.resource.loading && !doc.value) ||
-		(courseMap.loading && !mapData.value)
+	() => (api.resource.loading && !doc.value) || courseMapAnswer.value === null
 )
 const shown = computed(
 	() =>
@@ -407,6 +415,8 @@ watch(
 		if (opened) return
 		round++
 		offer.value = null
+		// Nor does the contents panel stay out over the next document.
+		contentsOpen.value = false
 	},
 	{ flush: 'sync' }
 )
@@ -521,9 +531,15 @@ async function land() {
 	// The page is kept from one address to the next: with no place named,
 	// the top, not where the last address left the reader.
 	if (!target) return page.value?.scrollIntoView({ block: 'start' })
-	// A card opened for it shows with the next render.
+	// A card opened for it shows with the next render. The focus goes with
+	// the reader, as from the contents — not out of an answer the student is
+	// writing in, which leaving would save under their hands. At once rather
+	// than smoothly: the page has just opened there.
 	await nextTick()
-	if (target.isConnected) target.scrollIntoView({ block: 'start' })
+	if (!target.isConnected) return
+	if (editor.editing.value !== null)
+		target.scrollIntoView({ behavior: 'auto', block: 'start' })
+	else reachAnchor(target, { behavior: 'auto' })
 }
 
 watch(

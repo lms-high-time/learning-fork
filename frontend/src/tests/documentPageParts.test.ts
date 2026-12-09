@@ -28,7 +28,10 @@ describe('the save status', () => {
 			saving: ref(false),
 			showsOpened: ref(true),
 		}
-		const editor = { failed: ref<Record<string, string>>({}) }
+		const editor = {
+			failed: ref<Record<string, string>>({}),
+			editing: ref<string | null>(null),
+		}
 		const { status } = scope.run(() => useSaveStatus(api, editor))!
 		const text = () => status.value?.text ?? ''
 		return { api, editor, status, text }
@@ -79,6 +82,56 @@ describe('the save status', () => {
 		const { api, editor, text } = status()
 		editor.failed.value = { a: 'Олег' }
 		api.updatedAt.value = new Date()
+		await flushPromises()
+		expect(text()).toBe('Not saved')
+	})
+
+	it('lets «Not saved» go with the refused text the student gave up', async () => {
+		const { api, editor, text } = status()
+		api.lastWrite.value = { ok: true, at: new Date() }
+		await flushPromises()
+		// As the page has it: the write's outcome first, the kept text after.
+		api.lastWrite.value = { ok: false, at: new Date() }
+		await flushPromises()
+		editor.failed.value = { a: 'Олег' }
+		await flushPromises()
+		expect(text()).toBe('Not saved')
+		// Opened again, the text is in the field, not saved yet.
+		editor.failed.value = {}
+		editor.editing.value = 'a'
+		await flushPromises()
+		expect(text()).toBe('Not saved')
+		// Given up.
+		editor.editing.value = null
+		await flushPromises()
+		expect(text()).toBe('')
+	})
+
+	it('keeps «Not saved» of a later refusal when the refused text goes', async () => {
+		const { api, editor, text } = status()
+		api.lastWrite.value = { ok: false, at: new Date() }
+		await flushPromises()
+		editor.failed.value = { a: 'Олег' }
+		await flushPromises()
+		// A row the server would not add, after the answer it refused.
+		api.lastWrite.value = { ok: false, at: new Date() }
+		await flushPromises()
+		editor.failed.value = {}
+		await flushPromises()
+		expect(text()).toBe('Not saved')
+	})
+
+	it('keeps «Not saved» for a refusal that left no text behind', async () => {
+		// A row the server would not add, a deletion it refused: no text to
+		// give up, so nothing takes the word back but the next write.
+		const { api, editor, text } = status()
+		api.lastWrite.value = { ok: false, at: new Date() }
+		await flushPromises()
+		expect(text()).toBe('Not saved')
+		// An answer opened and closed with nothing written is no write.
+		editor.editing.value = 'a'
+		await flushPromises()
+		editor.editing.value = null
 		await flushPromises()
 		expect(text()).toBe('Not saved')
 	})
@@ -169,6 +222,25 @@ describe('the prompt before leaving', () => {
 		await vi.advanceTimersByTimeAsync(1)
 		expect(confirm).toHaveBeenCalledTimes(1)
 		expect(decided).toBe(false)
+	})
+
+	// Let through, not refused: a refused superseded Back would have the
+	// router undo its history step.
+	it('asks nothing for a leave the router has since given up', async () => {
+		const { mayLeave, editor, confirm } = prompt({
+			editing: 'a',
+			unsaved: true,
+		})
+		let saved!: (ok: boolean) => void
+		const saving = new Promise<boolean>((resolve) => (saved = resolve))
+		editor.save.mockImplementation(() => saving)
+		const first = mayLeave()
+		const second = mayLeave()
+		saved(false)
+		await flushPromises()
+		expect(await first).toBe(true)
+		await second
+		expect(confirm).toHaveBeenCalledTimes(1)
 	})
 
 	it('holds the tab from closing only while something is unsaved', () => {

@@ -1,4 +1,4 @@
-import { watch, type Ref } from 'vue'
+import { onBeforeUnmount, watch, type Ref } from 'vue'
 import {
 	onBeforeRouteLeave,
 	onBeforeRouteUpdate,
@@ -54,9 +54,17 @@ export function leavePrompt(editor: LeaveEditor, api: LeaveApi) {
 		})
 	}
 
+	// A navigation started while an earlier one waits supersedes it: the
+	// earlier one must not ask. It lets go rather than refuses: refused, the
+	// router would undo the history step of a superseded Back, while let go,
+	// its own check finds the navigation cancelled and leaves history alone.
+	let runs = 0
+
 	/** Whether the student may go: nothing would be lost, or they said so. */
 	async function mayLeave(): Promise<boolean> {
+		const run = ++runs
 		await settled()
+		if (run !== runs) return true
 		if (!editor.unsaved.value && !busy()) return true
 		return window.confirm(
 			__('Some of your text is not saved. Leave the page anyway?')
@@ -85,6 +93,15 @@ export function useLeavePrompt(editor: LeaveEditor, api: LeaveApi) {
 	const prompt = leavePrompt(editor, api)
 	onBeforeRouteLeave(() => prompt.mayLeave())
 	onBeforeRouteUpdate((to, from) => sameDocument(to, from) || prompt.mayLeave())
+	// The page can go without the route changing: the app swaps its layout as
+	// the window crosses 640px and mounts the page anew. The open answer is
+	// written as it goes — the request leaves at once and needs nothing of the
+	// page after — unless it is in conflict with the agent: unchosen, nothing
+	// is written over the agent's text (design §3.4). A refused text waiting
+	// for «Try again» does not survive the swap.
+	onBeforeUnmount(() => {
+		if (editor.editing.value !== null) void editor.save()
+	})
 	useEventListener(window, 'beforeunload', (event: BeforeUnloadEvent) => {
 		if (!prompt.holdsUnload()) return
 		event.preventDefault()
