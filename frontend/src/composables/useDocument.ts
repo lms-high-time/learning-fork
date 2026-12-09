@@ -152,6 +152,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 					(data) => {
 						if (generation.value === started) {
 							shownGeneration.value = started
+							// frappe-ui resolves an aborted read with old data (resources.js:127): an abort() would count.
 							reads.value++
 						}
 						return data

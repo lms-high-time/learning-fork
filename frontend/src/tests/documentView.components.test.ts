@@ -4,6 +4,7 @@ import {
 	effectScope,
 	h,
 	ref,
+	shallowRef,
 	watch,
 	type EffectScope,
 } from 'vue'
@@ -1674,26 +1675,36 @@ function section(
 		next: boolean
 		currentLesson: string | null
 		lesson: typeof LESSON | null
+		/** The page renders a change a moment after the store has it. */
+		lags: boolean
 	}> = {}
 ) {
 	const removed = vi.fn<(entry: SectionRemoved) => void>()
 	const showEmpty = ref(props.showEmpty ?? false)
 	const Host = defineComponent({
-		setup: () => () => {
-			const doc = api.document.value!
-			const i = doc.blocks.findIndex((b) => b.key === key)
-			return h(DocSection, {
-				block: doc.blocks[i],
-				number: i + 1,
-				documentTitle: doc.title,
-				lesson: props.lesson === undefined ? LESSON : props.lesson,
-				currentLesson: props.currentLesson ?? null,
-				next: props.next ?? false,
-				showEmpty: showEmpty.value,
-				editor,
-				api,
-				onRemoved: removed,
-			})
+		setup: () => {
+			const shown = shallowRef(api.document.value)
+			watch(
+				() => api.document.value,
+				(doc) => queueMicrotask(() => (shown.value = doc)),
+				{ flush: 'post' }
+			)
+			return () => {
+				const doc = (props.lags ? shown.value : api.document.value)!
+				const i = doc.blocks.findIndex((b) => b.key === key)
+				return h(DocSection, {
+					block: doc.blocks[i],
+					number: i + 1,
+					documentTitle: doc.title,
+					lesson: props.lesson === undefined ? LESSON : props.lesson,
+					currentLesson: props.currentLesson ?? null,
+					next: props.next ?? false,
+					showEmpty: showEmpty.value,
+					editor,
+					api,
+					onRemoved: removed,
+				})
+			}
 		},
 	})
 	const view = mount(Host, {
@@ -1764,6 +1775,13 @@ describe('DocSection', () => {
 		expect(cards(view)).toHaveLength(4)
 		expect(editor.editing.value).toBe(answerId('handoffs', 'N1', 'who'))
 		expect(document.activeElement).toBe(view.get('textarea').element)
+	})
+
+	it('opens the new record when the page renders it after the read', async () => {
+		const { view } = section('handoffs', { lags: true })
+		await button(view, 'Add record').trigger('click')
+		await flushPromises()
+		expect(editor.editing.value).toBe(answerId('handoffs', 'N1', 'who'))
 	})
 
 	it('adds one record for a double click', async () => {
@@ -2888,10 +2906,15 @@ describe('DocOutline', () => {
 		expect(document.querySelector('[role="dialog"]')).toBe(null)
 		expect(outline(view).get(`#${DOC_OUTLINE_PANEL_ID}`).exists()).toBe(true)
 		expect(sectionLinks(view)).toHaveLength(3)
-		// Not a modal: an `open` set by mistake leaves the app awake.
+		// Not a modal: an `open` set by mistake leaves the app awake, and
+		// is taken back, so the panel does not slide out as the window narrows.
 		view.open.value = true
 		await flushPromises()
 		expect(document.getElementById('app')!.hasAttribute('inert')).toBe(false)
+		expect(view.onUpdate).toHaveBeenLastCalledWith(false)
+		screen.width = 899
+		await flushPromises()
+		expect(document.querySelector('[role="dialog"]')).toBe(null)
 	})
 
 	describe('below 900px', () => {

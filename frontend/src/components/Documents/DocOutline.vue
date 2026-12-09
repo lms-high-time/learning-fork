@@ -41,7 +41,7 @@
 						<ul class="flex flex-col gap-0.5">
 							<li v-for="item in items" :key="item.key">
 								<a
-									:href="`#${item.anchor}`"
+									:href="safeUrl(`#${item.anchor}`)"
 									class="doc-outline-link text-ink-gray-9"
 									:class="{ 'is-current': current === item.key }"
 									:aria-current="current === item.key ? 'location' : undefined"
@@ -75,7 +75,7 @@
 								<ul v-if="item.records.length" class="flex flex-col">
 									<li v-for="record in item.records" :key="record.anchor">
 										<a
-											:href="`#${record.href}`"
+											:href="safeUrl(`#${record.href}`)"
 											class="doc-outline-link doc-outline-record text-ink-gray-7"
 											@click="
 												(event) =>
@@ -118,6 +118,7 @@ import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { trapTab } from '@/composables/useFocusTrap'
 import { useInertBackground } from '@/composables/useInertBackground'
 import { isMany, type DocBlock } from '@/utils/documentTable'
+import { safeUrl } from '@/utils/safeUrl'
 import {
 	recordAnchor,
 	recordsOf,
@@ -443,12 +444,13 @@ watch(
 	{ flush: 'pre' }
 )
 
-// The window widened past the drawer, or wide as the outline mounts with
-// `open` kept: nothing modal is left to slide out when it narrows again.
+// Wide, the panel is not a drawer, and `open` stays false — kept from
+// before the outline mounted, set while wide, or left as the window widened:
+// nothing modal is left to slide out when it narrows again.
 watch(
-	drawer,
-	(slides) => {
-		if (!slides) open.value = false
+	[drawer, open],
+	([slides, now]) => {
+		if (!slides && now) open.value = false
 	},
 	{ immediate: true }
 )

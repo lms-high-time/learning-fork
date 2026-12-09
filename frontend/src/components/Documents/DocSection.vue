@@ -394,6 +394,13 @@ async function add() {
  * found it deleted (by the agent), and there is nothing to wait for.
  */
 async function arrived(row: Unread, seen: number) {
+	if (!present(row.id) && props.api.reads.value !== seen) {
+		// A read on screen without the row — or one whose block has yet to
+		// reach this section: the counter moves in the store, the props with
+		// the parent's render. Given that render, the row is either here or
+		// deleted.
+		await nextTick()
+	}
 	if (present(row.id)) {
 		await nextTick()
 		if (alive && stayed(row.from, row.editing)) row.then(row.id)
