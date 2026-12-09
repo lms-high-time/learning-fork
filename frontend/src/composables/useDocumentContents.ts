@@ -11,7 +11,9 @@ export const CONTENTS_BREAKPOINT = 900
 
 /**
  * Whether the contents slide out. One answer for the outline and the page
- * header that holds its button, so the two never disagree at some width.
+ * header that holds its button, so the two never disagree at some width: the
+ * header shows the button (its `aria-controls` DocOutline's
+ * `DOC_OUTLINE_PANEL_ID`) and sets the outline's `open` model.
  */
 export function useContentsDrawer(): ComputedRef<boolean> {
 	const { size } = useScreenSize()

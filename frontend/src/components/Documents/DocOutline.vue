@@ -1,30 +1,17 @@
 <template>
 	<div>
-		<button
-			v-if="drawer"
-			ref="opener"
-			type="button"
-			class="doc-outline-opener text-ink-gray-9 hover:bg-surface-gray-2"
-			:aria-label="__('Document contents')"
-			:aria-expanded="opened"
-			:aria-controls="panelId"
-			@click="show"
-		>
-			<span class="lucide-list size-5" aria-hidden="true" />
-		</button>
-
 		<!-- Below 900px, a modal over the app: out of `#app`, which goes inert
 			behind it, as BottomSheet's does. -->
 		<Teleport to="body" :disabled="!drawer">
-			<div v-if="!drawer || opened" :class="{ 'fixed inset-0 z-40': drawer }">
+			<div v-if="!drawer || open" :class="{ 'fixed inset-0 z-40': drawer }">
 				<div
 					v-if="drawer"
 					class="absolute inset-0 bg-surface-gray-9 opacity-30"
 					aria-hidden="true"
-					@click="close(true)"
+					@click="close"
 				/>
 				<div
-					:id="panelId"
+					:id="DOC_OUTLINE_PANEL_ID"
 					ref="panel"
 					:role="drawer ? 'dialog' : undefined"
 					:aria-modal="drawer || undefined"
@@ -32,7 +19,7 @@
 					:tabindex="drawer ? -1 : undefined"
 					:class="
 						drawer
-							? 'doc-outline-panel absolute inset-y-0 start-0 overflow-y-auto bg-surface-base px-3.5 py-5 shadow-2xl'
+							? 'doc-outline-panel absolute inset-y-0 start-0 overflow-y-auto overscroll-contain bg-surface-base px-3.5 py-5 shadow-2xl'
 							: ''
 					"
 				>
@@ -43,9 +30,9 @@
 						<button
 							v-if="drawer"
 							type="button"
-							class="doc-outline-opener text-ink-gray-9 hover:bg-surface-gray-2"
+							class="doc-outline-close text-ink-gray-9 hover:bg-surface-gray-2"
 							:aria-label="__('Close contents')"
-							@click="close(true)"
+							@click="close"
 						>
 							<span class="lucide-x size-[18px]" aria-hidden="true" />
 						</button>
@@ -54,7 +41,7 @@
 						<ul class="flex flex-col gap-0.5">
 							<li v-for="item in items" :key="item.key">
 								<a
-									:href="safeUrl(`#${item.anchor}`)"
+									:href="`#${item.anchor}`"
 									class="doc-outline-link text-ink-gray-9"
 									:class="{ 'is-current': current === item.key }"
 									:aria-current="current === item.key ? 'location' : undefined"
@@ -88,7 +75,7 @@
 								<ul v-if="item.records.length" class="flex flex-col">
 									<li v-for="record in item.records" :key="record.anchor">
 										<a
-											:href="safeUrl(`#${record.href}`)"
+											:href="`#${record.href}`"
 											class="doc-outline-link doc-outline-record text-ink-gray-7"
 											@click="
 												(event) =>
@@ -108,6 +95,14 @@
 	</div>
 </template>
 
+<script lang="ts">
+/**
+ * The element id of the contents panel: the page's button that opens it
+ * names it in `aria-controls`. One outline per page.
+ */
+export const DOC_OUTLINE_PANEL_ID = 'document-contents-panel'
+</script>
+
 <script setup lang="ts">
 import {
 	computed,
@@ -123,7 +118,6 @@ import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { trapTab } from '@/composables/useFocusTrap'
 import { useInertBackground } from '@/composables/useInertBackground'
 import { isMany, type DocBlock } from '@/utils/documentTable'
-import { safeUrl } from '@/utils/safeUrl'
 import {
 	recordAnchor,
 	recordsOf,
@@ -141,22 +135,28 @@ import {
 // sections' `section-<key>` elements; without one, none is marked.
 //
 // Below 900px (`useContentsDrawer`: a phone, a tablet held upright) the
-// contents are a panel a button opens: a modal dialog, the app inert behind it, that keeps the focus inside while open, closes on Esc,
-// on its close button and on the backdrop — the focus back on the button —
-// and on a choice, the focus on the section chosen.
+// contents are a panel that slides out: a modal dialog, the app inert behind
+// it, open while the page's `open` model says so. The page's header holds the
+// button that opens it (`opener`, its `aria-controls` the panel's id). The
+// panel keeps the focus inside while open; it closes on Esc, on its close
+// button and on the backdrop — the focus back on the opener — on a choice,
+// the focus on the section chosen, and when the window widens past it.
 
 const props = defineProps<{
 	blocks: DocBlock[]
 	/** The lesson the student is on, by id. */
 	currentLesson?: string | null
+	/** The page's button that opens the panel: the focus goes back to it. */
+	opener?: HTMLElement | null
 }>()
 
+/** The panel slid out; the page's to set, below 900px only. */
+const open = defineModel<boolean>('open', { default: false })
+
 const drawer = useContentsDrawer()
-const panelId = useId()
 const headingId = useId()
-const opener = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
-const opened = ref(false)
+const opened = computed(() => drawer.value && open.value)
 
 const WORDS: Record<SectionState, () => string> = {
 	done: () => __('done'),
@@ -218,6 +218,12 @@ const current = ref<string | null>(null)
  */
 const BAND_TOP = 128
 
+/**
+ * The least height of the band: a section heading's line and a little, so a
+ * low window still marks the section the reader is in.
+ */
+const MIN_BAND = 48
+
 let band: IntersectionObserver | null = null
 let tail: IntersectionObserver | null = null
 const inView = new Set<string>()
@@ -257,7 +263,16 @@ useEventListener(
 	{ capture: true, passive: true }
 )
 
+/**
+ * The band's bottom margin: the screen's lower 55%, short of leaving the band
+ * under `MIN_BAND` on a low window (a phone on its side, a split screen),
+ * where a band of nothing would mark no section at all.
+ */
+const bandBottom = (h: number) =>
+	Math.max(0, Math.min(Math.round(h * 0.55), h - BAND_TOP - MIN_BAND))
+
 function observe() {
+	height = window.innerHeight
 	band?.disconnect()
 	tail?.disconnect()
 	inView.clear()
@@ -280,9 +295,7 @@ function observe() {
 		// of the screen: the section jumped to is the first in it, not the one
 		// ending above it. See `BAND_TOP`.
 		{
-			rootMargin: `-${BAND_TOP}px 0px -${Math.round(
-				window.innerHeight * 0.55
-			)}px 0px`,
+			rootMargin: `-${BAND_TOP}px 0px -${bandBottom(height)}px 0px`,
 		}
 	)
 	tail = new IntersectionObserver(
@@ -313,11 +326,12 @@ watch(
 	() => observe(),
 	{ flush: 'post' }
 )
-// The band follows the screen's height.
+// The band follows the screen's height, but not every step of it: a phone
+// resizes the window each time its address bar hides or shows, a few
+// percent at a time, and the observers are made anew only past a tenth.
 let height = window.innerHeight
 useEventListener(window, 'resize', () => {
-	if (window.innerHeight === height) return
-	height = window.innerHeight
+	if (Math.abs(window.innerHeight - height) <= height * 0.1) return
 	observe()
 })
 onBeforeUnmount(() => {
@@ -367,37 +381,79 @@ function follow(
 	void go(anchor, fallback, section)
 }
 
+// Closed by a choice: the focus goes to the section chosen, not the opener.
+let toTarget = false
+
 async function go(anchor: string, fallback?: string, section?: string) {
 	// The section asked for, at once: the observer agrees once the page has
 	// scrolled, and the reader is told without waiting for it.
 	if (section) current.value = section
 	if (opened.value) {
-		close(false)
+		toTarget = true
+		open.value = false
 		await nextTick()
 	}
 	reach(anchor, fallback)
 }
 
-async function show() {
-	opened.value = true
-	await nextTick()
+function close() {
+	open.value = false
+}
+
+/** The focused element left the page, and the focus with it. */
+const focusLost = () => {
+	const at = document.activeElement
+	return !at || at === document.body || !at.isConnected
+}
+
+/** Into the open panel: onto the current section, else the close button. */
+function focusIn() {
 	const at =
 		panel.value?.querySelector<HTMLElement>('[aria-current="location"]') ??
 		panel.value?.querySelector<HTMLElement>('button')
 	at?.focus()
 }
 
-function close(back: boolean) {
-	opened.value = false
-	if (back) void nextTick(() => opener.value?.focus())
-}
-
-// The window widened past the drawer: nothing modal is left open.
-watch(drawer, (slides) => {
-	if (!slides) opened.value = false
+// Mounted open (the page kept `open` through a remount): the focus goes in
+// as on opening, and the app behind is already inert.
+onMounted(() => {
+	if (opened.value) focusIn()
 })
 
-useInertBackground(computed(() => drawer.value && opened.value))
+// Opened: the focus goes in. Closed: back to the opener, if it was in the
+// panel — or lost with a click on the backdrop — and not taken to a section
+// chosen.
+watch(
+	opened,
+	async (now) => {
+		if (now) {
+			await nextTick()
+			focusIn()
+			return
+		}
+		const chosen = toTarget
+		toTarget = false
+		// Widened past the drawer, the panel stays on the page, at the side.
+		if (!drawer.value) return
+		const inside = !!panel.value?.contains(document.activeElement)
+		if (chosen || !(inside || focusLost())) return
+		await nextTick()
+		props.opener?.focus()
+	},
+	{ flush: 'pre' }
+)
+
+// The window widened past the drawer, or wide as the outline mounts with
+// `open` kept: nothing modal is left to slide out when it narrows again.
+watch(
+	drawer,
+	(slides) => {
+		if (!slides) open.value = false
+	},
+	{ immediate: true }
+)
+
+useInertBackground(opened)
 
 // On the document rather than the panel: a live read can take away the link
 // the focus was on, and the keys must still work with the focus on <body>.
@@ -405,7 +461,7 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 	if (!opened.value) return
 	if (event.key === 'Escape') {
 		event.preventDefault()
-		close(true)
+		close()
 		return
 	}
 	if (event.key !== 'Tab') return
@@ -431,7 +487,7 @@ watch(
 </script>
 
 <style scoped>
-.doc-outline-opener {
+.doc-outline-close {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -475,7 +531,7 @@ watch(
 	}
 }
 
-.doc-outline-opener:focus-visible,
+.doc-outline-close:focus-visible,
 .doc-outline-link:focus-visible {
 	outline: 2px solid var(--outline-blue-6);
 	outline-offset: 2px;

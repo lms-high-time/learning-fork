@@ -4,6 +4,7 @@ import { flushPromises } from '@vue/test-utils'
 import type { DocumentData, ManyBlock, OneBlock } from '@/utils/documentTable'
 import { ONE_RECORD } from '@/utils/documentView'
 import {
+	answerFieldId,
 	answerId,
 	parseAnswerId,
 	useAnswerEditor,
@@ -140,6 +141,15 @@ describe('answer id', () => {
 
 	it('is null for what is not an answer id', () => {
 		expect(parseAnswerId('handoffs|A1')).toBeNull()
+	})
+
+	it('names its field by an element id safe in a selector too', () => {
+		const field = answerFieldId(answerId('a|b', 'A%1', 'c d'))
+		expect(field).toMatch(/^answer-[A-Za-z0-9_-]+$/)
+		expect(answerFieldId(STEP)).toBe('answer-handoffs_7c_A1_7c_step')
+		// One id per answer: no two answers' fields share it.
+		expect(answerFieldId('a_b|c|d')).not.toBe(answerFieldId('a|b|c'))
+		expect(answerFieldId('a_7c_|b|c')).not.toBe(answerFieldId('a||b|c'))
 	})
 })
 

@@ -29,7 +29,11 @@
 
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import { answerId, type AnswerEditor } from '@/composables/useAnswerEditor'
+import {
+	answerFieldId,
+	answerId,
+	type AnswerEditor,
+} from '@/composables/useAnswerEditor'
 import type { DocBlock } from '@/utils/documentTable'
 import { gapText, sectionState, type Gap } from '@/utils/documentView'
 
@@ -62,17 +66,14 @@ const allStarted = computed(() =>
  * Opens the gap. The editor keeps an answer open in conflict with the agent
  * until the student chooses; then the line does not open its gap, and the
  * focus goes to that answer's field instead — the choice to make first —
- * rather than the click doing nothing. One answer is open at a time, so the
- * page holds one field (`DocAnswer`'s).
+ * rather than the click doing nothing.
  */
 function answer(gap: Gap) {
 	const first = gap.missing[0]
 	if (!first) return
 	if (props.editor.open(answerId(gap.blockKey, gap.recordId, first.key))) return
-	if (props.editor.editing.value === null) return
-	document
-		.querySelector<HTMLTextAreaElement>('textarea.doc-answer-field')
-		?.focus()
+	const open = props.editor.editing.value
+	if (open !== null) document.getElementById(answerFieldId(open))?.focus()
 }
 </script>
 

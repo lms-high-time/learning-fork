@@ -144,6 +144,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import { toast } from 'frappe-ui'
 import DocRecord from '@/components/Documents/DocRecord.vue'
 import {
+	answerFieldId,
 	answerId,
 	parseAnswerId,
 	type AnswerEditor,
@@ -194,7 +195,7 @@ const props = defineProps<{
 	next: boolean
 	showEmpty: boolean
 	editor: AnswerEditor
-	api: Pick<DocumentApi, 'addRow' | 'deleteRow' | 'showsOpened'>
+	api: Pick<DocumentApi, 'addRow' | 'deleteRow' | 'showsOpened' | 'reads'>
 }>()
 
 const emit = defineEmits<{
@@ -256,6 +257,9 @@ watch(
 		if (shown) return
 		round++
 		unread.value = []
+		// A row on its way to the last document holds nothing back here.
+		adding.value = false
+		addRun++
 		// The page keeps its sections across documents (the route's view is
 		// not keyed), and the same section keys recur from one course to the
 		// next: opened in the last document is not opened in this one.
@@ -316,6 +320,9 @@ function openFirst(record: string): boolean {
 // first question opens then, or a returned card takes the focus, if the
 // student is still where they were — or shows the agent deleted it meanwhile.
 const adding = ref(false)
+// Which add `adding` is for: one for the last document, ending late, must
+// not clear the guard of one started since.
+let addRun = 0
 interface Unread {
 	id: string
 	from: Element | null
@@ -347,43 +354,58 @@ async function addRecord(values: Record<string, string> = {}) {
 }
 
 /**
+ * The click is not silent: the student lands on the answer in conflict, the
+ * choice to make first (as the gaps panel does).
+ */
+function toConflict() {
+	const open = props.editor.editing.value
+	if (open === null || props.editor.conflict.value === null) return
+	document.getElementById(answerFieldId(open))?.focus()
+}
+
+/**
  * Adds a row and opens its first question — unless the student moved on
  * while the row was on its way: the new field must not take the keys from
  * under their typing.
  */
 async function add() {
 	if (busy.value) return
+	// Nor while another answer is in conflict with the agent: the editor
+	// would not open the new row, and it would wait blank on the page.
+	if (props.editor.conflict.value !== null) return toConflict()
 	adding.value = true
+	const run = ++addRun
 	const from = document.activeElement
 	const editing = props.editor.editing.value
 	try {
-		const seen = props.block
+		const seen = props.api.reads.value
 		const id = await addRecord()
 		if (id)
 			await arrived({ id, from, editing, then: openFirst, holds: true }, seen)
 	} finally {
-		adding.value = false
+		if (run === addRun) adding.value = false
 	}
 }
 
 /**
  * A row the server created: its action now if the row is on the page, else
- * once the next read brings it. A read back that failed leaves the block as
- * it was (`seen`); a newer block without the row is a read that found it
- * deleted (by the agent), and there is nothing to wait for.
+ * once the next read brings it. A read back that failed puts no read on
+ * screen (`seen`, `useDocument`'s `reads`); a read on screen without the row
+ * found it deleted (by the agent), and there is nothing to wait for.
  */
-async function arrived(row: Unread, seen: DocBlock) {
+async function arrived(row: Unread, seen: number) {
 	if (present(row.id)) {
 		await nextTick()
 		if (alive && stayed(row.from, row.editing)) row.then(row.id)
-	} else if (props.block === seen) unread.value = [...unread.value, row]
+	} else if (props.api.reads.value === seen)
+		unread.value = [...unread.value, row]
 }
 
-// Each read gives the section a new block: the one after a failed read back
-// has the row, or the agent deleted it meanwhile — either way, no more
-// waiting.
+// The next read on screen has the row, or the agent deleted it meanwhile —
+// either way, no more waiting. Not any change of the block: an optimistic
+// write changes it too, and the row is no closer.
 watch(
-	() => props.block,
+	() => props.api.reads.value,
 	() => {
 		const waited = unread.value
 		unread.value = []
@@ -393,21 +415,18 @@ watch(
 	{ flush: 'post' }
 )
 
-/** «By hand» and «Start early». */
-// The answer opened keeps the section open (`holding`). One the editor does
-// not open (another answer in conflict with the agent) leaves the section
-// as it was, the focus on the button pressed.
+/**
+ * «By hand» and «Start early». The answer opened keeps the section open
+ * (`holding`). One the editor does not open (another answer in conflict with
+ * the agent) leaves the section as it was, the focus on the answer in
+ * conflict; nor does `add` add a row then.
+ */
 async function start() {
-	if (!many.value) {
-		openFirst(ONE_RECORD)
-		return
-	}
 	// A «many» not started may hold blank rows (added and left): the first
 	// of them is started rather than another added after it.
-	const blank = records.value[0]
-	if (blank) openFirst(blank.id)
-	// Nor is a row added that the editor could not open.
-	else if (props.editor.conflict.value === null) await add()
+	const first = many.value ? records.value[0]?.id : ONE_RECORD
+	if (first === undefined) return add()
+	if (!openFirst(first)) toConflict()
 }
 
 async function askAgent() {
@@ -455,9 +474,15 @@ function onRemoved(id: string, entry: RemovedRecord) {
 	})
 	const present = () => records.value.some((r) => r.id === id)
 	// Once the card has left the page, if the focus went with it: moved
-	// elsewhere by the student, it stays there.
+	// elsewhere by the student, it stays there. Nor after «Return»: the
+	// restored card takes it, and a card focused here first would read to
+	// `restore` as the student having moved on — so a return clicked waits
+	// for its answer.
 	const handOn = async () => {
 		await nextTick()
+		// The returned card takes the focus. A return that failed, or one
+		// whose card a read has yet to bring, leaves it lost: handed on still.
+		if (restored) await restored
 		if (!still(begun) || !focusLost()) return
 		const list = records.value
 		const index = at < 0 ? list.length : at
@@ -473,6 +498,7 @@ function onRemoved(id: string, entry: RemovedRecord) {
 		const stop = watch(present, (here) => {
 			if (here) return
 			stop()
+			stoppers.delete(stop)
 			void handOn()
 		})
 		stoppers.add(stop)
@@ -492,7 +518,7 @@ async function restore(
 	from: Element | null,
 	editing: string | null
 ) {
-	const seen = props.block
+	const seen = props.api.reads.value
 	const id = await addRecord(values)
 	if (!id) return false
 	const focusCard = (row: string) => cards.get(row)?.focus()

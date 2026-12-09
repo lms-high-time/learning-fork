@@ -3,6 +3,7 @@ import {
 	inject,
 	onBeforeUnmount,
 	onMounted,
+	readonly,
 	ref,
 	watch,
 	type Ref,
@@ -117,6 +118,11 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		answer.value && !answer.value.ok ? answer.value.error ?? null : null
 	)
 	const saving = ref(0)
+	// Reads of the opened document put on screen. A change of the document
+	// alone does not tell a read: an optimistic write changes it too. A write
+	// whose read back failed leaves this as it was, and the page knows its
+	// answer (a new row's id) is not on screen yet.
+	const reads = ref(0)
 	const updatedAt = ref<Date | null>(null)
 	// An agent's event that came during a write. It is not dropped: the
 	// write's own read may have been answered before the agent's text, so the
@@ -144,7 +150,10 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 				.reload()
 				.then(
 					(data) => {
-						if (generation.value === started) shownGeneration.value = started
+						if (generation.value === started) {
+							shownGeneration.value = started
+							reads.value++
+						}
 						return data
 					},
 					(error) => {
@@ -358,6 +367,8 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		updatedAt,
 		lastWrite,
 		showsOpened,
+		/** How many reads of the opened document are on screen. */
+		reads: readonly(reads),
 		refusal,
 		saving: computed(() => saving.value > 0),
 		write,

@@ -45,6 +45,18 @@ const unescape = (part: string) =>
 export const answerId = (block: string, record: string, column: string) =>
 	[block, record, column].map(escape).join('|')
 
+/**
+ * The element id of an answer's field while it is open, for the page to
+ * reach it (the gaps panel, to an answer in conflict). Letters, digits and
+ * hyphens stay; every other character, `_` included, is written as `_hex_`:
+ * the id is unique per answer and safe in a CSS selector as well.
+ */
+export const answerFieldId = (id: string) =>
+	'answer-' +
+	Array.from(id, (ch) =>
+		/[A-Za-z0-9-]/.test(ch) ? ch : `_${ch.codePointAt(0)!.toString(16)}_`
+	).join('')
+
 export function parseAnswerId(id: string): AnswerAddress | null {
 	const parts = id.split('|')
 	if (parts.length !== 3) return null

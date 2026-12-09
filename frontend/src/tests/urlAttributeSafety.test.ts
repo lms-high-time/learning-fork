@@ -76,6 +76,10 @@ const HTML_COMMENT = /<!--[\s\S]*?-->/g
 const EXEMPT = new Map<string, string>([
 	// A path belongs here only when the binding is provably not user-authored:
 	// a constant, a router-built path, an import.meta.env value.
+	[
+		'../components/Documents/DocOutline.vue',
+		'in-page fragments built from sectionAnchor/recordAnchor',
+	],
 	['../components/Modals/Event.vue', 'template literals rooted at /lms/'],
 	['../components/PersonaToolIcon.vue', 'static toolLogos map'],
 	[

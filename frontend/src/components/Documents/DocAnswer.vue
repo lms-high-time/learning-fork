@@ -11,6 +11,7 @@
 		<!-- The keys work from the field and from each of its buttons. -->
 		<div v-if="editing" ref="field" @focusout="onFocusOut" @keydown="onKeydown">
 			<textarea
+				:id="answerFieldId(id)"
 				ref="input"
 				v-model="draft"
 				class="doc-answer-serif doc-answer-text doc-answer-field text-ink-gray-9"
@@ -145,7 +146,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { MAX_TEXT } from '@/utils/documentTable'
-import type { AnswerEditor } from '@/composables/useAnswerEditor'
+import { answerFieldId, type AnswerEditor } from '@/composables/useAnswerEditor'
 
 // One answer of the course document, edited in place (learning-services#920,
 // design §1–§3). What it may do and when is the editor's: one answer open per

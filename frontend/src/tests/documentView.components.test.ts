@@ -28,6 +28,7 @@ import {
 	recordsOf,
 } from '@/utils/documentView'
 import {
+	answerFieldId,
 	answerId,
 	useAnswerEditor,
 	type AnswerApi,
@@ -39,7 +40,10 @@ import DocSection, {
 	type SectionRemoved,
 } from '@/components/Documents/DocSection.vue'
 import GapsPanel from '@/components/Documents/GapsPanel.vue'
-import DocOutline from '@/components/Documents/DocOutline.vue'
+import DocOutline, {
+	DOC_OUTLINE_PANEL_ID,
+} from '@/components/Documents/DocOutline.vue'
+import { useContentsDrawer } from '@/composables/useDocumentContents'
 
 const { toast, screen } = vi.hoisted(() => ({
 	toast: { success: vi.fn(), error: vi.fn() },
@@ -49,7 +53,13 @@ const { toast, screen } = vi.hoisted(() => ({
 vi.mock('frappe-ui', () => ({ toast }))
 
 vi.mock('@/utils/composables', async () => {
-	const { computed } = await import('vue')
+	const { computed, reactive } = await import('vue')
+	// Reactive, as the real one is: the window widens under a mounted page.
+	const state = reactive({ width: screen.width })
+	Object.defineProperty(screen, 'width', {
+		get: () => state.width,
+		set: (width: number) => (state.width = width),
+	})
 	return {
 		MOBILE_BREAKPOINT: 640,
 		useScreenSize: () => ({
@@ -122,6 +132,7 @@ let api: {
 	setCell: ReturnType<typeof vi.fn>
 	addRow: ReturnType<typeof vi.fn>
 	deleteRow: ReturnType<typeof vi.fn>
+	reads: ReturnType<typeof ref<number>>
 }
 let editor: AnswerEditor
 const mounted: VueWrapper[] = []
@@ -133,6 +144,7 @@ const mounted: VueWrapper[] = []
  */
 function withoutRow(key: string, id: string) {
 	const doc = api.document.value!
+	api.reads.value!++
 	api.document.value = {
 		...doc,
 		blocks: doc.blocks.map((b) =>
@@ -153,6 +165,7 @@ let rowsAdded = 0
 function withRow(key: string, values: Record<string, string>) {
 	const id = `N${++rowsAdded}`
 	const doc = api.document.value!
+	api.reads.value!++
 	api.document.value = {
 		...doc,
 		blocks: doc.blocks.map((b) =>
@@ -207,6 +220,7 @@ beforeEach(() => {
 			withRow(key, values)
 		),
 		deleteRow: vi.fn(async (key: string, id: string) => withoutRow(key, id)),
+		reads: ref(0),
 	}
 	screen.width = 1280
 	rowsAdded = 0
@@ -921,6 +935,32 @@ const handoffs = (columns = HANDOFF_COLUMNS): ManyBlock => ({
 
 function withSections(...blocks: DocBlock[]) {
 	api.document.value = { course: 'c', artifact: 'a', title: 'Документ', blocks }
+}
+
+/** A row's answer open with a draft, and the agent writes it: a conflict. */
+function inConflict(key: string, row: string, column: string) {
+	editor.open(answerId(key, row, column))
+	editor.draft.value = 'Пишет'
+	const doc = api.document.value!
+	api.document.value = {
+		...doc,
+		blocks: doc.blocks.map((b) =>
+			b.key === key && b.rows === 'many'
+				? {
+						...b,
+						items: b.items.map((r) =>
+							r.id === row ? { ...r, [column]: 'Агент' } : r
+						),
+				  }
+				: b
+		),
+	}
+}
+
+/** A read of the document lands, as `useDocument` puts one on screen. */
+function readLands(...blocks: DocBlock[]) {
+	withSections(...blocks)
+	api.reads.value!++
 }
 
 /** A record as its section renders it, from the document as it stands. */
@@ -1754,7 +1794,7 @@ describe('DocSection', () => {
 		await flushPromises()
 		expect(api.addRow).toHaveBeenCalledTimes(1)
 		// The next read brings it, and its first question opens.
-		withSections({ ...handoffs(), items: [...handoffs().items, { id: 'N9' }] })
+		readLands({ ...handoffs(), items: [...handoffs().items, { id: 'N9' }] })
 		await flushPromises()
 		expect(add.attributes('aria-disabled')).toBeUndefined()
 		expect(editor.editing.value).toBe(answerId('handoffs', 'N9', 'who'))
@@ -1766,16 +1806,77 @@ describe('DocSection', () => {
 		const add = button(view, 'Add record')
 		await add.trigger('click')
 		await flushPromises()
-		withSections(handoffs())
+		readLands(handoffs())
 		await flushPromises()
 		expect(add.attributes('aria-disabled')).toBeUndefined()
 		expect(editor.editing.value).toBe(null)
 	})
 
+	it('keeps waiting through a change that is not a read', async () => {
+		api.addRow.mockResolvedValueOnce('N9')
+		const { view } = section('handoffs')
+		const add = button(view, 'Add record')
+		await add.trigger('click')
+		await flushPromises()
+		// An optimistic edit of a cell: the document changes, nothing is read.
+		withSections({
+			...handoffs(),
+			items: handoffs().items.map((r) =>
+				r.id === 'A1' ? { ...r, note: 'Пишет' } : r
+			),
+		})
+		await flushPromises()
+		expect(add.attributes('aria-disabled')).toBe('true')
+		await add.trigger('click')
+		expect(api.addRow).toHaveBeenCalledTimes(1)
+	})
+
+	it('adds no record while another answer is in conflict, the focus on it', async () => {
+		withSections(handoffs(), { ...handoffs(), key: 'other' })
+		inConflict('other', 'A1', 'note')
+		await flushPromises()
+		section('other')
+		const { view } = section('handoffs')
+		const add = button(view, 'Add record')
+		;(add.element as HTMLElement).focus()
+		await add.trigger('click')
+		await flushPromises()
+		expect(api.addRow).not.toHaveBeenCalled()
+		// The click is not silent: the student lands on the choice to make.
+		expect(document.activeElement).toBe(
+			document.getElementById(answerFieldId(answerId('other', 'A1', 'note')))
+		)
+	})
+
+	it('adds again in another document while a row for the last is on its way', async () => {
+		let land = () => {}
+		api.addRow.mockImplementationOnce(
+			(key: string, values: Record<string, string>) =>
+				new Promise((resolve) => (land = () => resolve(withRow(key, values))))
+		)
+		const { view } = section('handoffs')
+		const add = button(view, 'Add record')
+		await add.trigger('click')
+		expect(add.attributes('aria-disabled')).toBe('true')
+		// The page opens another document with the same section.
+		api.showsOpened.value = false
+		readLands(handoffs())
+		api.showsOpened.value = true
+		await flushPromises()
+		expect(add.attributes('aria-disabled')).toBeUndefined()
+		land()
+		await flushPromises()
+		// The last document's row opens nothing here.
+		expect(editor.editing.value).toBe(null)
+		await add.trigger('click')
+		await flushPromises()
+		expect(api.addRow).toHaveBeenCalledTimes(2)
+	})
+
 	it('waits for nothing when the read back shows the new row deleted', async () => {
 		// The agent deleted the row before the read back: the read has none.
 		api.addRow.mockImplementationOnce(async () => {
-			withSections(handoffs())
+			readLands(handoffs())
 			return 'N9'
 		})
 		const { view } = section('handoffs')
@@ -1983,10 +2084,32 @@ describe('DocSection', () => {
 			await flushPromises()
 			expect(editor.conflict.value).toBe('Агент')
 			const { view } = section('handoffs', { next: true })
-			await button(view, 'By hand').trigger('click')
+			section('other')
+			const byHand = button(view, 'By hand')
+			;(byHand.element as HTMLElement).focus()
+			await byHand.trigger('click')
 			await flushPromises()
 			expect(api.addRow).not.toHaveBeenCalled()
 			expect(quiet(view)).toBeDefined()
+			expect(document.activeElement).toBe(
+				document.getElementById(answerFieldId(answerId('other', 'A1', 'note')))
+			)
+		})
+
+		it('opens no answer to start while another is in conflict, the focus on it', async () => {
+			withSections(blankDeal(), { ...handoffs(), key: 'other' })
+			inConflict('other', 'A1', 'note')
+			await flushPromises()
+			section('other')
+			const { view } = section('deal', { next: true })
+			const byHand = button(view, 'By hand')
+			;(byHand.element as HTMLElement).focus()
+			await byHand.trigger('click')
+			await flushPromises()
+			expect(quiet(view)).toBeDefined()
+			expect(document.activeElement).toBe(
+				document.getElementById(answerFieldId(answerId('other', 'A1', 'note')))
+			)
 		})
 
 		it('stays quiet when the row could not be added', async () => {
@@ -2175,12 +2298,88 @@ describe('DocSection', () => {
 			api.addRow.mockResolvedValueOnce('N9')
 			await expect(removed.mock.calls[0][0].restore()).resolves.toBe(true)
 			await flushPromises()
-			withSections({
+			readLands({
 				...handoffs(),
 				items: [...handoffs().items.slice(1), { id: 'N9', who: 'Марина' }],
 			})
 			await flushPromises()
 			expect(document.activeElement).toBe(titled(view, 'Марина').element)
+		})
+
+		it('focuses the returned card when «Return» came before the deletion ended', async () => {
+			let done = (_answer: Write) => {}
+			api.deleteRow.mockImplementation(
+				(key: string, id: string) =>
+					new Promise<Write>((resolve) => {
+						done = (answer) => {
+							withoutRow(key, id)
+							resolve(answer)
+						}
+					})
+			)
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			// «Return» clicked; its toast goes with the click, and the focus.
+			const returned = removed.mock.calls[0][0].restore()
+			;(document.activeElement as HTMLElement | null)?.blur()
+			done(taken)
+			await expect(returned).resolves.toBe(true)
+			await flushPromises()
+			// Not the card after it: the deletion's handing on gives way.
+			expect(document.activeElement).toBe(titled(view, 'Марина').element)
+		})
+
+		it('hands the focus on when «Return» clicked before the deletion ended fails', async () => {
+			let done = (_answer: Write) => {}
+			api.deleteRow.mockImplementation(
+				(key: string, id: string) =>
+					new Promise<Write>((resolve) => {
+						done = (answer) => {
+							withoutRow(key, id)
+							resolve(answer)
+						}
+					})
+			)
+			api.addRow.mockResolvedValue(null)
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			const returned = removed.mock.calls[0][0].restore()
+			;(document.activeElement as HTMLElement | null)?.blur()
+			done(taken)
+			await expect(returned).resolves.toBe(false)
+			await flushPromises()
+			// No card came back: the card after the deleted one, as without
+			// «Return».
+			expect(document.activeElement).toBe(titled(view, 'Олег').element)
+		})
+
+		it('hands the focus on while the returned card waits for a read', async () => {
+			let done = (_answer: Write) => {}
+			api.deleteRow.mockImplementation(
+				(key: string, id: string) =>
+					new Promise<Write>((resolve) => {
+						done = (answer) => {
+							withoutRow(key, id)
+							resolve(answer)
+						}
+					})
+			)
+			// Added, but its read back failed: no card yet.
+			api.addRow.mockResolvedValue('N9')
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			const returned = removed.mock.calls[0][0].restore()
+			;(document.activeElement as HTMLElement | null)?.blur()
+			done(taken)
+			await expect(returned).resolves.toBe(true)
+			await flushPromises()
+			expect(document.activeElement).toBe(titled(view, 'Олег').element)
 		})
 
 		it('leaves alone an answer opened after «Return» was clicked', async () => {
@@ -2369,8 +2568,12 @@ describe('GapsPanel', () => {
 		await line.trigger('click')
 		await flushPromises()
 		// The click is not silent: the student lands on the choice to make.
-		expect(editor.editing.value).toBe(answerId('handoffs', 'A2', 'note'))
-		expect(document.activeElement).toBe(view.get('textarea').element)
+		const open = answerId('handoffs', 'A2', 'note')
+		expect(editor.editing.value).toBe(open)
+		expect(document.activeElement).toBe(
+			document.getElementById(answerFieldId(open))
+		)
+		expect(document.activeElement?.tagName).toBe('TEXTAREA')
 	})
 
 	it('says nothing required is left when nothing is', () => {
@@ -2443,13 +2646,40 @@ function fakeObserver() {
 	}
 }
 
-/** The outline beside the document's sections, as the page lays them out. */
-function outlinePage(currentLesson: string | null = null) {
+/**
+ * The outline beside the document's sections, as the page lays them out:
+ * inside `#app`, the header's button opening it below 900px.
+ */
+function outlinePage(currentLesson: string | null = null, opened = false) {
+	const open = ref(opened)
+	const opener = ref<HTMLElement | null>(null)
+	const onUpdate = vi.fn((value: boolean) => (open.value = value))
+	const drawer = useContentsDrawer()
 	const Host = defineComponent({
 		setup: () => () => {
 			const doc = api.document.value!
 			return h('div', [
-				h(DocOutline, { blocks: doc.blocks, currentLesson }),
+				drawer.value
+					? h(
+							'button',
+							{
+								ref: opener,
+								type: 'button',
+								class: 'page-opener',
+								'aria-controls': DOC_OUTLINE_PANEL_ID,
+								'aria-expanded': String(open.value),
+								onClick: () => (open.value = true),
+							},
+							'Contents'
+					  )
+					: null,
+				h(DocOutline, {
+					blocks: doc.blocks,
+					currentLesson,
+					opener: opener.value,
+					open: open.value,
+					'onUpdate:open': onUpdate,
+				}),
 				...doc.blocks.map((block) =>
 					h('section', { key: block.key, id: `section-${block.key}` }, [
 						h('h2', block.title),
@@ -2458,12 +2688,12 @@ function outlinePage(currentLesson: string | null = null) {
 			])
 		},
 	})
-	const view = mount(Host, {
-		attachTo: document.body,
-		global: { mocks: { __ } },
-	})
+	const app = document.createElement('div')
+	app.id = 'app'
+	document.body.append(app)
+	const view = mount(Host, { attachTo: app, global: { mocks: { __ } } })
 	mounted.push(view)
-	return view
+	return Object.assign(view, { open, onUpdate })
 }
 
 describe('DocOutline', () => {
@@ -2473,7 +2703,13 @@ describe('DocOutline', () => {
 			{ ...deal({ owner: 'Марина' }), filled: true },
 			{ ...blankHandoffs(), key: 'later', title: 'Проверка', lesson: 'L9' }
 		)
+		// jsdom has none: one for these tests only, gone after them.
 		Element.prototype.scrollIntoView = vi.fn()
+	})
+
+	afterEach(() => {
+		delete (Element.prototype as Partial<Element>).scrollIntoView
+		document.querySelectorAll('#app').forEach((app) => app.remove())
 	})
 
 	const outline = (view: VueWrapper) => view.getComponent(DocOutline)
@@ -2646,21 +2882,23 @@ describe('DocOutline', () => {
 		expect(target.hasAttribute('tabindex')).toBe(false)
 	})
 
-	it('keeps the contents beside the document from 900px', () => {
+	it('keeps the contents beside the document from 900px', async () => {
 		screen.width = 900
 		const view = outlinePage()
-		expect(
-			outline(view).find('button[aria-label="Document contents"]').exists()
-		).toBe(false)
+		expect(document.querySelector('[role="dialog"]')).toBe(null)
+		expect(outline(view).get(`#${DOC_OUTLINE_PANEL_ID}`).exists()).toBe(true)
 		expect(sectionLinks(view)).toHaveLength(3)
+		// Not a modal: an `open` set by mistake leaves the app awake.
+		view.open.value = true
+		await flushPromises()
+		expect(document.getElementById('app')!.hasAttribute('inert')).toBe(false)
 	})
 
 	describe('below 900px', () => {
 		// A tablet held upright, not only a phone (design §1).
 		beforeEach(() => (screen.width = 899))
 
-		const opener = (view: VueWrapper) =>
-			outline(view).get('button[aria-label="Document contents"]')
+		const opener = (view: VueWrapper) => view.get('button.page-opener')
 		// Out of the app, in <body>: the app goes inert behind it.
 		const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
 		const inPanel = (href: string) =>
@@ -2669,14 +2907,23 @@ describe('DocOutline', () => {
 			el.click()
 			await flushPromises()
 		}
+		/** Opened from the page's button, the focus on it first. */
+		const openFrom = async (view: VueWrapper) => {
+			;(opener(view).element as HTMLElement).focus()
+			await opener(view).trigger('click')
+			await flushPromises()
+		}
 
-		it('is a panel that a button opens', async () => {
+		it('is a panel the page opens through its `open` model', async () => {
 			const view = outlinePage()
 			expect(dialog()).toBe(null)
-			expect(opener(view).attributes('aria-expanded')).toBe('false')
-			await opener(view).trigger('click')
-			expect(opener(view).attributes('aria-expanded')).toBe('true')
+			expect(opener(view).attributes('aria-controls')).toBe(
+				DOC_OUTLINE_PANEL_ID
+			)
+			await openFrom(view)
+			expect(dialog()!.id).toBe(DOC_OUTLINE_PANEL_ID)
 			expect(dialog()!.getAttribute('aria-modal')).toBe('true')
+			expect(opener(view).attributes('aria-expanded')).toBe('true')
 			expect(dialog()!.querySelectorAll('a[href^="#section-"]')).toHaveLength(3)
 		})
 
@@ -2684,34 +2931,82 @@ describe('DocOutline', () => {
 			const observer = fakeObserver()
 			const view = outlinePage()
 			observer.inView('deal')
-			await opener(view).trigger('click')
-			await flushPromises()
+			await openFrom(view)
 			expect(document.activeElement).toBe(inPanel('#section-deal'))
 		})
 
-		it('closes on Esc, the focus back on its button', async () => {
-			const view = outlinePage()
-			;(opener(view).element as HTMLElement).focus()
-			await opener(view).trigger('click')
+		it('slides out on no narrowing after it mounted wide with `open` kept', async () => {
+			screen.width = 1280
+			const view = outlinePage(null, true)
 			await flushPromises()
+			expect(view.onUpdate).toHaveBeenLastCalledWith(false)
+			screen.width = 899
+			await flushPromises()
+			expect(dialog()).toBe(null)
+		})
+
+		it('takes the focus in when the page mounts it open', async () => {
+			const view = outlinePage(null, true)
+			await flushPromises()
+			expect(dialog()).not.toBe(null)
+			expect(dialog()!.contains(document.activeElement)).toBe(true)
+			expect(view.onUpdate).not.toHaveBeenCalled()
+		})
+
+		it('makes the app behind it inert while open', async () => {
+			const view = outlinePage()
+			const app = document.getElementById('app')!
+			expect(app.hasAttribute('inert')).toBe(false)
+			await openFrom(view)
+			expect(app.hasAttribute('inert')).toBe(true)
+			expect(app.contains(dialog())).toBe(false)
+			view.open.value = false
+			await flushPromises()
+			expect(app.hasAttribute('inert')).toBe(false)
+		})
+
+		it('wakes the app when the page goes with the panel open', async () => {
+			const view = outlinePage()
+			await openFrom(view)
+			view.unmount()
+			mounted.splice(mounted.indexOf(view), 1)
+			expect(document.getElementById('app')!.hasAttribute('inert')).toBe(false)
+			expect(dialog()).toBe(null)
+		})
+
+		it('closes on Esc, the model told and the focus back on its opener', async () => {
+			const view = outlinePage()
+			await openFrom(view)
 			await key(document.activeElement!, { key: 'Escape' })
+			expect(view.onUpdate).toHaveBeenLastCalledWith(false)
 			expect(dialog()).toBe(null)
 			expect(document.activeElement).toBe(opener(view).element)
 		})
 
 		it('still closes on Esc with the focus lost to the page', async () => {
 			const view = outlinePage()
-			await opener(view).trigger('click')
-			await flushPromises()
+			await openFrom(view)
 			;(document.activeElement as HTMLElement).blur()
 			await key(document.body, { key: 'Escape' })
 			expect(dialog()).toBe(null)
+			expect(document.activeElement).toBe(opener(view).element)
+		})
+
+		it('closes as the window widens past it, the app awake', async () => {
+			const view = outlinePage()
+			await openFrom(view)
+			screen.width = 1024
+			await flushPromises()
+			expect(view.onUpdate).toHaveBeenLastCalledWith(false)
+			expect(dialog()).toBe(null)
+			expect(document.getElementById('app')!.hasAttribute('inert')).toBe(false)
+			// Beside the document again, in the page.
+			expect(sectionLinks(view)).toHaveLength(3)
 		})
 
 		it('gives the panel the focus when a read takes its link away', async () => {
 			const view = outlinePage()
-			await opener(view).trigger('click')
-			await flushPromises()
+			await openFrom(view)
 			inPanel('#record-handoffs-A2').focus()
 			withSections(
 				{ ...handoffs(), items: [handoffs().items[0]] },
@@ -2723,19 +3018,20 @@ describe('DocOutline', () => {
 
 		it('closes on its close button, the focus back on its opener', async () => {
 			const view = outlinePage()
-			await opener(view).trigger('click')
+			await openFrom(view)
 			await click(
 				dialog()!.querySelector<HTMLElement>(
 					'button[aria-label="Close contents"]'
 				)!
 			)
+			expect(view.onUpdate).toHaveBeenLastCalledWith(false)
 			expect(dialog()).toBe(null)
 			expect(document.activeElement).toBe(opener(view).element)
 		})
 
 		it('closes as a section is chosen, the focus on that section', async () => {
 			const view = outlinePage()
-			await opener(view).trigger('click')
+			await openFrom(view)
 			await click(inPanel('#section-later'))
 			expect(dialog()).toBe(null)
 			expect(document.activeElement).toBe(
@@ -2745,8 +3041,7 @@ describe('DocOutline', () => {
 
 		it('keeps Tab inside the open panel', async () => {
 			const view = outlinePage()
-			await opener(view).trigger('click')
-			await flushPromises()
+			await openFrom(view)
 			const inside = [
 				...dialog()!.querySelectorAll<HTMLElement>('a[href], button'),
 			]
