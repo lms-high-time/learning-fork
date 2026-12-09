@@ -84,6 +84,14 @@ export const isBlank = (value: CellValue): boolean =>
 	value === null || value === undefined || String(value).trim() === ''
 
 /**
+ * «уточнить у Марины до пятницы» — filled, by the course's rule and the
+ * server's count, but left for the student to come back to: the page marks
+ * it. Not `\b`: in a JS regex it knows Latin letters only.
+ */
+export const isToClarify = (value: CellValue): boolean =>
+	typeof value === 'string' && /^\s*уточнить(?:\s|$)/i.test(value)
+
+/**
  * Whether the cell must be filled for this row — or the field for this
  * section: `values` is the row of a `many` section, the fields of a `one`.
  */
@@ -109,6 +117,3 @@ export const isMissing = (
  */
 export const titleColumn = (columns: DocColumn[]): DocColumn | undefined =>
 	columns.find((c) => c.required === true) ?? columns[0]
-
-/** Where a document stands, in the one word `StateBadge` shows. */
-export type BlockState = 'done' | 'progress' | 'empty'

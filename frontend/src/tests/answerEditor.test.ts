@@ -1288,3 +1288,25 @@ describe('settling', () => {
 		expect(e.settling.value).toBe(false)
 	})
 })
+
+// One place for the page's controls to send the student when the answer in
+// conflict keeps another from opening.
+describe('to the conflict', () => {
+	it('focuses the open answer’s field only while it is in conflict', () => {
+		const e = editor()
+		const textarea = document.createElement('textarea')
+		textarea.id = answerFieldId(OWNER)
+		document.body.append(textarea)
+		try {
+			e.open(OWNER)
+			e.draft.value = 'Олег'
+			expect(e.toConflict()).toBe(false)
+			expect(document.activeElement).not.toBe(textarea)
+			api.document.value = read(undefined, { owner: 'Агент', with: '' })
+			expect(e.toConflict()).toBe(true)
+			expect(document.activeElement).toBe(textarea)
+		} finally {
+			textarea.remove()
+		}
+	})
+})

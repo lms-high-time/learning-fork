@@ -7,6 +7,15 @@
 			class="mb-1 inline-block rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-9"
 			>{{ __('new from the agent') }}</span
 		>
+		<span
+			v-if="clarify && !editing"
+			:id="clarifyId"
+			class="mb-1 inline-flex items-center gap-1 rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-9"
+			:class="{ 'ms-1': isNew }"
+			><span class="lucide-flag size-3 shrink-0" aria-hidden="true" />{{
+				__('to clarify')
+			}}</span
+		>
 
 		<!-- The keys work from the field and from each of its buttons. -->
 		<div v-if="editing" ref="field" @focusout="onFocusOut" @keydown="onKeydown">
@@ -85,7 +94,7 @@
 			ref="answer"
 			type="button"
 			class="doc-answer doc-answer-serif doc-answer-text text-ink-gray-9"
-			:class="{ 'is-saving': saving }"
+			:class="{ 'is-saving': saving, 'is-clarify': clarify }"
 			:aria-describedby="describedBy"
 			:aria-disabled="saving || undefined"
 			@click="start"
@@ -145,7 +154,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
-import { MAX_TEXT } from '@/utils/documentTable'
+import { isToClarify, MAX_TEXT } from '@/utils/documentTable'
 import { answerFieldId, type AnswerEditor } from '@/composables/useAnswerEditor'
 
 // One answer of the course document, edited in place (learning-services#920,
@@ -182,6 +191,7 @@ const labelId = useId()
 const noteId = useId()
 const newId = useId()
 const emptyId = useId()
+const clarifyId = useId()
 const root = ref<HTMLElement | null>(null)
 const field = ref<HTMLElement | null>(null)
 const input = ref<HTMLTextAreaElement | null>(null)
@@ -197,6 +207,8 @@ const conflict = computed(() =>
 // «Try again» will send.
 const shown = computed(() => props.editor.valueOf(props.id, props.value))
 const filled = computed(() => shown.value.trim() !== '')
+// «уточнить у …»: an answer still, marked for the student to come back to.
+const clarify = computed(() => filled.value && isToClarify(shown.value))
 const missing = computed(() => props.required && !filled.value)
 // An empty answer with a write in flight or refused still shows: it holds
 // «Saving…» or «Try again». The rule is the editor's, so the record around
@@ -212,7 +224,9 @@ const note = computed(() =>
 )
 
 const describedBy = computed(() =>
-	props.isNew ? `${labelId} ${newId}` : labelId
+	[labelId, props.isNew && newId, clarify.value && clarifyId]
+		.filter(Boolean)
+		.join(' ')
 )
 
 const draft = computed({
@@ -243,8 +257,13 @@ function focusField() {
 	el?.setSelectionRange(el.value.length, el.value.length)
 }
 
+/**
+ * Opens the answer, or lands on the one in conflict that keeps it shut. One
+ * whose write is in flight is marked disabled and does nothing at all.
+ */
 function start() {
-	props.editor.open(props.id)
+	if (saving.value) return
+	if (!props.editor.open(props.id)) props.editor.toConflict()
 }
 
 function discard() {
@@ -411,6 +430,15 @@ onMounted(() => {
 
 .doc-answer:not(.is-saving):hover {
 	background-color: var(--surface-gray-1);
+}
+
+/* Left «to clarify»: a tint as the old table gave it, besides the chip. */
+.doc-answer.is-clarify {
+	background-color: var(--surface-amber-1);
+}
+
+.doc-answer.is-clarify:not(.is-saving):hover {
+	background-color: var(--surface-amber-2);
 }
 
 /* Seen on touch screens too, where nothing hovers. */

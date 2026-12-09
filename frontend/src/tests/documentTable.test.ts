@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	isMissing,
 	isRequired,
+	isToClarify,
 	titleColumn,
 	type DocColumn,
 	type ManyBlock,
@@ -69,6 +70,13 @@ describe('columns and rows', () => {
 		const [, , who] = howWeDecide.columns
 		expect(isMissing(who, howWeDecide.values)).toBe(false)
 		expect(isMissing(who, { exception: 'Бюджет' })).toBe(true)
+	})
+
+	it('flags «уточнить у …» as filled but worth a look', () => {
+		expect(isToClarify('уточнить у Анны')).toBe(true)
+		expect(isToClarify('Уточнить')).toBe(true)
+		expect(isToClarify('уточнитель')).toBe(false)
+		expect(isToClarify(null)).toBe(false)
 	})
 
 	it('names a row by the first always-required column, whatever its key', () => {

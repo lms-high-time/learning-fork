@@ -413,8 +413,11 @@ const gapName = computed(() =>
 
 function answerGap() {
 	const first = missing.value[0]
-	if (first)
-		props.editor.open(answerId(props.block.key, props.record.id, first.key))
+	if (!first) return
+	// An answer in conflict with the agent keeps the gap shut: the student
+	// lands on that choice instead.
+	if (!props.editor.open(answerId(props.block.key, props.record.id, first.key)))
+		props.editor.toConflict()
 }
 
 // An answer closed from inside takes the focus back itself, while it is on

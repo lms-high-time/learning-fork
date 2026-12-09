@@ -221,7 +221,7 @@ import DocUndoToast, {
 } from '@/components/Documents/DocUndoToast.vue'
 import GapsPanel from '@/components/Documents/GapsPanel.vue'
 import { useDocument } from '@/composables/useDocument'
-import { answerFieldId, useAnswerEditor } from '@/composables/useAnswerEditor'
+import { useAnswerEditor } from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { useSpace, type Space } from '@/stores/space'
 import { documentReaders, withSpace } from '@/utils/space'
@@ -471,16 +471,6 @@ function offerBack(message: string, onReturn: UndoOffer['onReturn']) {
 	offer.value = { id: ++offers, message, onReturn }
 }
 
-/**
- * The open answer in conflict with the agent kept another from opening: the
- * student lands on the choice to make first, as the gaps panel does.
- */
-function toConflict() {
-	const open = editor.editing.value
-	if (open === null || editor.conflict.value === null) return
-	document.getElementById(answerFieldId(open))?.focus()
-}
-
 /** Offered only once the server took the deletion: before it, nothing is gone. */
 function onRemoved(entry: SectionRemoved) {
 	const begun = round
@@ -500,7 +490,7 @@ function onRemoved(entry: SectionRemoved) {
 function onDiscarded(handle: { undo: () => boolean }) {
 	offerBack(__('Edit discarded'), () => {
 		if (handle.undo() || editor.conflict.value === null) return true
-		toConflict()
+		editor.toConflict()
 		return false
 	})
 }

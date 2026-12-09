@@ -29,11 +29,7 @@
 
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import {
-	answerFieldId,
-	answerId,
-	type AnswerEditor,
-} from '@/composables/useAnswerEditor'
+import { answerId, type AnswerEditor } from '@/composables/useAnswerEditor'
 import type { DocBlock } from '@/utils/documentTable'
 import { gapText, sectionState, type Gap } from '@/utils/documentView'
 
@@ -71,9 +67,8 @@ const allStarted = computed(() =>
 function answer(gap: Gap) {
 	const first = gap.missing[0]
 	if (!first) return
-	if (props.editor.open(answerId(gap.blockKey, gap.recordId, first.key))) return
-	const open = props.editor.editing.value
-	if (open !== null) document.getElementById(answerFieldId(open))?.focus()
+	if (!props.editor.open(answerId(gap.blockKey, gap.recordId, first.key)))
+		props.editor.toConflict()
 }
 </script>
 

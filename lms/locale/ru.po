@@ -10127,10 +10127,6 @@ msgid "Download"
 msgstr "Скачать"
 
 #: frontend/src/pages/Documents/Document.vue
-msgid "Empty"
-msgstr "Пусто"
-
-#: frontend/src/pages/Documents/Document.vue
 msgid "Excel workbook (.xlsx)"
 msgstr "Книга Excel (.xlsx)"
 
@@ -10236,10 +10232,6 @@ msgid "Show unfilled"
 msgstr "Показать незаполненное"
 
 #: frontend/src/pages/Documents/Document.vue
-msgid "Started"
-msgstr "Начат"
-
-#: frontend/src/pages/Documents/Document.vue
 msgid "now"
 msgstr "сейчас"
 
@@ -10262,10 +10254,6 @@ msgstr "Таблица"
 #: frontend/src/components/Documents/TablePanel.vue
 msgid "Any"
 msgstr "Любое"
-
-#: frontend/src/components/Documents/TablePanel.vue
-msgid "Open {0}"
-msgstr "Открыть {0}"
 
 #: frontend/src/components/Documents/ReportPanel.vue
 msgid "Copied"
@@ -12221,3 +12209,7 @@ msgstr "Пока вы писали, запись удалили. Ваш текс
 #: frontend/src/pages/Documents/Document.vue
 msgid "Some of your text is not saved. Leave the page anyway?"
 msgstr "Часть текста не сохранена. Всё равно уйти со страницы?"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "to clarify"
+msgstr "уточнить"

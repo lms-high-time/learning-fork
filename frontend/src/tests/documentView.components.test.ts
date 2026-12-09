@@ -679,6 +679,65 @@ describe('DocAnswer', () => {
 		expect(editor.editing.value).toBeNull()
 	})
 
+	it('leaves the focus on an answer in flight while another is in conflict', async () => {
+		const land = pendingWrites(taken)
+		const owner = answer()
+		const cause = answer({ id: CAUSE, showEmpty: true })
+		await openAnswer(owner.view)
+		await owner.view.get('textarea').setValue('Олег')
+		await key(field(owner.view), { key: 'Enter', ctrlKey: true })
+		await openAnswer(cause.view, CAUSE)
+		await cause.view.get('textarea').setValue('Сбой поставки')
+		agentWrites({ cause: 'Агент' })
+		await flushPromises()
+		expect(editor.conflict.value).toBe('Агент')
+		const inFlight = answerButton(owner.view)
+		;(inFlight.element as HTMLElement).focus()
+		await inFlight.trigger('click')
+		await flushPromises()
+		// Marked disabled, it does nothing — the focus included.
+		expect(document.activeElement).toBe(inFlight.element)
+		await land()
+	})
+
+	it('marks an answer left «to clarify», named so to a screen reader', () => {
+		agentWrites({ owner: 'уточнить у Анны' })
+		const { view } = answer()
+		const control = answerButton(view)
+		expect(control.classes()).toContain('is-clarify')
+		const chip = view.findAll('span').find((s) => s.text() === 'to clarify')!
+		expect(chip).toBeDefined()
+		expect(ids(control, 'aria-describedby')).toContain(chip.attributes('id'))
+		// Still an answer: the server counts it filled, and so does the page.
+		expect(control.text()).toContain('уточнить у Анны')
+	})
+
+	it('marks nothing on an answer that only starts like the word', () => {
+		agentWrites({ owner: 'Уточнитель Анна' })
+		const { view } = answer()
+		expect(answerButton(view).classes()).not.toContain('is-clarify')
+		expect(view.text()).not.toContain('to clarify')
+	})
+
+	it('takes a click on another answer to the one in conflict', async () => {
+		const owner = answer()
+		const cause = answer({ id: CAUSE, showEmpty: true })
+		await openAnswer(cause.view, CAUSE)
+		await cause.view.get('textarea').setValue('Сбой поставки')
+		agentWrites({ cause: 'Агент' })
+		await flushPromises()
+		expect(editor.conflict.value).toBe('Агент')
+		// A click focuses what it lands on first.
+		const other = answerButton(owner.view)
+		;(other.element as HTMLElement).focus()
+		await other.trigger('click')
+		await flushPromises()
+		expect(editor.editing.value).toBe(CAUSE)
+		expect(document.activeElement).toBe(
+			document.getElementById(answerFieldId(CAUSE))
+		)
+	})
+
 	it('keeps the focus in the field when its buttons change under it', async () => {
 		blurOnRemoval()
 		const { view } = answer()
@@ -1122,6 +1181,24 @@ describe('DocRecord', () => {
 		await flushPromises()
 		expect(editor.editing.value).toBe(answerId('handoffs', 'A1', 'cause'))
 		expect(document.activeElement).toBe(field(view))
+	})
+
+	it('takes «Add an answer» to the answer in conflict that holds it', async () => {
+		const { view } = record('A1')
+		const other = record('A2')
+		inConflict('handoffs', 'A2', 'note')
+		await flushPromises()
+		expect(editor.conflict.value).toBe('Агент')
+		const line = view
+			.findAll('p')
+			.find((p) => p.text().startsWith('1 question unanswered'))!
+		const gap = button(line, 'Add an answer')
+		;(gap.element as HTMLElement).focus()
+		await gap.trigger('click')
+		await flushPromises()
+		const open = answerId('handoffs', 'A2', 'note')
+		expect(editor.editing.value).toBe(open)
+		expect(document.activeElement).toBe(field(other.view))
 	})
 
 	it('takes the focus back to the line when that gap closes empty', async () => {

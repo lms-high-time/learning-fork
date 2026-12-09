@@ -144,7 +144,6 @@ import type { RouteLocationRaw } from 'vue-router'
 import { toast } from 'frappe-ui'
 import DocRecord from '@/components/Documents/DocRecord.vue'
 import {
-	answerFieldId,
 	answerId,
 	parseAnswerId,
 	type AnswerEditor,
@@ -354,16 +353,6 @@ async function addRecord(values: Record<string, string> = {}) {
 }
 
 /**
- * The click is not silent: the student lands on the answer in conflict, the
- * choice to make first (as the gaps panel does).
- */
-function toConflict() {
-	const open = props.editor.editing.value
-	if (open === null || props.editor.conflict.value === null) return
-	document.getElementById(answerFieldId(open))?.focus()
-}
-
-/**
  * Adds a row and opens its first question — unless the student moved on
  * while the row was on its way: the new field must not take the keys from
  * under their typing.
@@ -372,7 +361,7 @@ async function add() {
 	if (busy.value) return
 	// Nor while another answer is in conflict with the agent: the editor
 	// would not open the new row, and it would wait blank on the page.
-	if (props.editor.conflict.value !== null) return toConflict()
+	if (props.editor.conflict.value !== null) return props.editor.toConflict()
 	adding.value = true
 	const run = ++addRun
 	const from = document.activeElement
@@ -433,7 +422,7 @@ async function start() {
 	// of them is started rather than another added after it.
 	const first = many.value ? records.value[0]?.id : ONE_RECORD
 	if (first === undefined) return add()
-	if (!openFirst(first)) toConflict()
+	if (!openFirst(first)) props.editor.toConflict()
 }
 
 async function askAgent() {

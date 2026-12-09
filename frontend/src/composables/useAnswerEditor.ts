@@ -399,6 +399,20 @@ export function useAnswerEditor(api: AnswerApi) {
 		}
 	}
 
+	/**
+	 * Puts the focus on the open answer's field while it is in conflict with
+	 * the agent: a control the conflict kept from opening another answer is
+	 * not silent, the student lands on the choice to make first. True when
+	 * it did.
+	 */
+	function toConflict(): boolean {
+		const id = editing.value
+		if (id === null || conflict.value === null) return false
+		const field = document.getElementById(answerFieldId(id))
+		field?.focus()
+		return !!field
+	}
+
 	/** The agent's version stays: it is on the page already. */
 	function takeAgent() {
 		if (editing.value !== null) release(editing.value)
@@ -560,6 +574,7 @@ export function useAnswerEditor(api: AnswerApi) {
 		open,
 		save,
 		cancel,
+		toConflict,
 		takeAgent,
 		keepMine,
 		retry,
