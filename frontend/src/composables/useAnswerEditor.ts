@@ -460,7 +460,10 @@ export function useAnswerEditor(api: AnswerApi) {
 			if (round !== started) return
 			// Taken, they stay closed: a failed read back may leave the row on
 			// the page, and the server has none to write to. The next document
-			// opened clears them.
+			// opened clears them. Kept closed for good is safe: the server never
+			// gives a deleted row's id to another (`_следующий_id` in
+			// lms_frappe_app's agent_learning/artifacts/data.py keeps `seq`),
+			// so no later row comes under these answer ids.
 			if (deleted) return
 			for (const id of list) forgotten.delete(id)
 			for (const [id, record] of given) {

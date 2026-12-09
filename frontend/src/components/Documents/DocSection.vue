@@ -256,8 +256,22 @@ watch(
 		if (shown) return
 		round++
 		unread.value = []
+		// The page keeps its sections across documents (the route's view is
+		// not keyed), and the same section keys recur from one course to the
+		// next: opened in the last document is not opened in this one.
+		started.value = false
 	},
 	{ flush: 'sync' }
+)
+// Once this document is read and the page has rendered it: what it has
+// written opens its sections, as at mount.
+watch(
+	() => props.api.showsOpened.value,
+	(shown) => {
+		if (shown && (state.value !== 'empty' || holding.value))
+			started.value = true
+	},
+	{ flush: 'post' }
 )
 let alive = true
 onBeforeUnmount(() => (alive = false))
@@ -488,6 +502,8 @@ async function restore(
 </script>
 
 <style scoped>
+/* The scroll margins clear the sticky header; DocOutline's band (its
+   `BAND_TOP`) starts just below where they put a section. Change both. */
 .doc-section {
 	padding-top: 3.25rem;
 	scroll-margin-top: 4.5rem;

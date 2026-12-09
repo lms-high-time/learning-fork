@@ -12244,8 +12244,8 @@ msgid "Everything required is filled in."
 msgstr "Всё обязательное заполнено."
 
 #: frontend/src/components/Documents/GapsPanel.vue
-msgid "Nothing required is left unanswered in the sections you have started."
-msgstr "В начатых разделах обязательных пробелов нет."
+msgid "Nothing required is missing so far."
+msgstr "Пока обязательных пробелов нет."
 
 #: frontend/src/components/Documents/DocOutline.vue
 msgid "Contents"

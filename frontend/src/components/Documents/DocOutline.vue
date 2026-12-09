@@ -1,7 +1,7 @@
 <template>
 	<div>
 		<button
-			v-if="isMobile"
+			v-if="drawer"
 			ref="opener"
 			type="button"
 			class="doc-outline-opener text-ink-gray-9 hover:bg-surface-gray-2"
@@ -13,15 +13,12 @@
 			<span class="lucide-list size-5" aria-hidden="true" />
 		</button>
 
-		<!-- On a phone, a modal over the app: out of `#app`, which goes inert
+		<!-- Below 900px, a modal over the app: out of `#app`, which goes inert
 			behind it, as BottomSheet's does. -->
-		<Teleport to="body" :disabled="!isMobile">
-			<div
-				v-if="!isMobile || opened"
-				:class="{ 'fixed inset-0 z-40': isMobile }"
-			>
+		<Teleport to="body" :disabled="!drawer">
+			<div v-if="!drawer || opened" :class="{ 'fixed inset-0 z-40': drawer }">
 				<div
-					v-if="isMobile"
+					v-if="drawer"
 					class="absolute inset-0 bg-surface-gray-9 opacity-30"
 					aria-hidden="true"
 					@click="close(true)"
@@ -29,12 +26,12 @@
 				<div
 					:id="panelId"
 					ref="panel"
-					:role="isMobile ? 'dialog' : undefined"
-					:aria-modal="isMobile || undefined"
-					:aria-labelledby="isMobile ? headingId : undefined"
-					:tabindex="isMobile ? -1 : undefined"
+					:role="drawer ? 'dialog' : undefined"
+					:aria-modal="drawer || undefined"
+					:aria-labelledby="drawer ? headingId : undefined"
+					:tabindex="drawer ? -1 : undefined"
 					:class="
-						isMobile
+						drawer
 							? 'doc-outline-panel absolute inset-y-0 start-0 overflow-y-auto bg-surface-base px-3.5 py-5 shadow-2xl'
 							: ''
 					"
@@ -44,7 +41,7 @@
 							{{ __('Contents') }}
 						</p>
 						<button
-							v-if="isMobile"
+							v-if="drawer"
 							type="button"
 							class="doc-outline-opener text-ink-gray-9 hover:bg-surface-gray-2"
 							:aria-label="__('Close contents')"
@@ -60,8 +57,10 @@
 									:href="safeUrl(`#${item.anchor}`)"
 									class="doc-outline-link text-ink-gray-9"
 									:class="{ 'is-current': current === item.key }"
-									:aria-current="current === item.key ? 'true' : undefined"
-									@click.prevent="go(item.anchor, undefined, item.key)"
+									:aria-current="current === item.key ? 'location' : undefined"
+									@click="
+										(event) => follow(event, item.anchor, undefined, item.key)
+									"
 								>
 									<span
 										class="size-2 shrink-0 rounded-full"
@@ -89,9 +88,12 @@
 								<ul v-if="item.records.length" class="flex flex-col">
 									<li v-for="record in item.records" :key="record.anchor">
 										<a
-											:href="safeUrl(`#${record.anchor}`)"
+											:href="safeUrl(`#${record.href}`)"
 											class="doc-outline-link doc-outline-record text-ink-gray-7"
-											@click.prevent="go(record.anchor, item.anchor, item.key)"
+											@click="
+												(event) =>
+													follow(event, record.anchor, item.anchor, item.key)
+											"
 										>
 											<span class="min-w-0 truncate">{{ record.title }}</span>
 										</a>
@@ -117,7 +119,7 @@ import {
 	watch,
 } from 'vue'
 import { useEventListener } from '@vueuse/core'
-import { useScreenSize } from '@/utils/composables'
+import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { trapTab } from '@/composables/useFocusTrap'
 import { useInertBackground } from '@/composables/useInertBackground'
 import { isMany, type DocBlock } from '@/utils/documentTable'
@@ -138,8 +140,8 @@ import {
 // current one (`aria-current`), as an `IntersectionObserver` sees the
 // sections' `section-<key>` elements; without one, none is marked.
 //
-// On a phone the contents are a panel a button opens: a modal dialog, the
-// app inert behind it, that keeps the focus inside while open, closes on Esc,
+// Below 900px (`useContentsDrawer`: a phone, a tablet held upright) the
+// contents are a panel a button opens: a modal dialog, the app inert behind it, that keeps the focus inside while open, closes on Esc,
 // on its close button and on the backdrop — the focus back on the button —
 // and on a choice, the focus on the section chosen.
 
@@ -149,7 +151,7 @@ const props = defineProps<{
 	currentLesson?: string | null
 }>()
 
-const { isMobile } = useScreenSize()
+const drawer = useContentsDrawer()
 const panelId = useId()
 const headingId = useId()
 const opener = ref<HTMLButtonElement | null>(null)
@@ -173,23 +175,32 @@ const DOT: Record<SectionState, string> = {
 }
 
 const items = computed(() =>
-	props.blocks.map((block, i) => ({
-		key: block.key,
-		anchor: sectionAnchor(block.key),
-		number: i + 1,
-		title: block.title,
-		state: sectionState(block),
-		now: !!block.lesson && block.lesson === props.currentLesson,
-		// Every row, as the section may show it: whether a not-started
-		// section shows its blank rows is the section's own state. A row it
-		// does not show leads to the section (`reach`).
-		records: isMany(block)
-			? recordsOf(block).map((record) => ({
-					anchor: recordAnchor(block.key, record.id),
-					title: recordTitle(block, record),
-			  }))
-			: [],
-	}))
+	props.blocks.map((block, i) => {
+		const state = sectionState(block)
+		return {
+			key: block.key,
+			anchor: sectionAnchor(block.key),
+			number: i + 1,
+			title: block.title,
+			state,
+			now: !!block.lesson && block.lesson === props.currentLesson,
+			// Every row, as the section may show it: whether a not-started
+			// section shows its blank rows is the section's own state. A row it
+			// does not show leads to the section (`reach`).
+			records: isMany(block)
+				? recordsOf(block).map((record) => ({
+						anchor: recordAnchor(block.key, record.id),
+						// Opened in a new tab, a row of a section not started has no
+						// card to land on (most likely): the link names the section.
+						href:
+							state === 'empty'
+								? sectionAnchor(block.key)
+								: recordAnchor(block.key, record.id),
+						title: recordTitle(block, record),
+				  }))
+				: [],
+		}
+	})
 )
 
 // The section in view: the first, in the document's order, that crosses a
@@ -198,6 +209,15 @@ const items = computed(() =>
 // section may never reach the band — the page ends first — so in sight whole
 // with the page scrolled to its end, it is the current one.
 const current = ref<string | null>(null)
+
+/**
+ * Where a jump puts a section's top, and a little more: the layout's scroll
+ * padding under the sticky header (`--header-frame-h`, 48px, index.css) and
+ * the section's own `scroll-margin-top` (72px, DocSection's `.doc-section`
+ * and `.doc-section-record`). Change one, change this.
+ */
+const BAND_TOP = 128
+
 let band: IntersectionObserver | null = null
 let tail: IntersectionObserver | null = null
 const inView = new Set<string>()
@@ -256,12 +276,13 @@ function observe() {
 		},
 		// In pixels: a percentage margin is resolved against the root's width,
 		// top and bottom too, and on a wide screen the band would vanish. From
-		// just below where a jump puts a section's top — the layout's scroll
-		// padding under the sticky header (48px) and the section's own scroll
-		// margin (72px) — down to the upper half of the screen: the section
-		// jumped to is the first in it, not the one ending above it.
+		// just below where a jump puts a section's top down to the upper half
+		// of the screen: the section jumped to is the first in it, not the one
+		// ending above it. See `BAND_TOP`.
 		{
-			rootMargin: `-128px 0px -${Math.round(window.innerHeight * 0.55)}px 0px`,
+			rootMargin: `-${BAND_TOP}px 0px -${Math.round(
+				window.innerHeight * 0.55
+			)}px 0px`,
 		}
 	)
 	tail = new IntersectionObserver(
@@ -329,6 +350,23 @@ function reach(anchor: string, fallback?: string) {
 	target.focus({ preventScroll: true })
 }
 
+/**
+ * A plain click jumps in the page. One with a modifier or another button is
+ * the browser's: a new tab, a new window, a link saved.
+ */
+function follow(
+	event: MouseEvent,
+	anchor: string,
+	fallback: string | undefined,
+	section: string
+) {
+	const modified =
+		event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+	if (modified || event.button !== 0) return
+	event.preventDefault()
+	void go(anchor, fallback, section)
+}
+
 async function go(anchor: string, fallback?: string, section?: string) {
 	// The section asked for, at once: the observer agrees once the page has
 	// scrolled, and the reader is told without waiting for it.
@@ -344,7 +382,7 @@ async function show() {
 	opened.value = true
 	await nextTick()
 	const at =
-		panel.value?.querySelector<HTMLElement>('[aria-current="true"]') ??
+		panel.value?.querySelector<HTMLElement>('[aria-current="location"]') ??
 		panel.value?.querySelector<HTMLElement>('button')
 	at?.focus()
 }
@@ -354,12 +392,12 @@ function close(back: boolean) {
 	if (back) void nextTick(() => opener.value?.focus())
 }
 
-// The panel off a phone (the window widened): nothing modal is left open.
-watch(isMobile, (mobile) => {
-	if (!mobile) opened.value = false
+// The window widened past the drawer: nothing modal is left open.
+watch(drawer, (slides) => {
+	if (!slides) opened.value = false
 })
 
-useInertBackground(computed(() => isMobile.value && opened.value))
+useInertBackground(computed(() => drawer.value && opened.value))
 
 // On the document rather than the panel: a live read can take away the link
 // the focus was on, and the keys must still work with the focus on <body>.

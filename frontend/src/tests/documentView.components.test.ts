@@ -43,7 +43,7 @@ import DocOutline from '@/components/Documents/DocOutline.vue'
 
 const { toast, screen } = vi.hoisted(() => ({
 	toast: { success: vi.fn(), error: vi.fn() },
-	screen: { mobile: false },
+	screen: { width: 1280 },
 }))
 
 vi.mock('frappe-ui', () => ({ toast }))
@@ -52,7 +52,14 @@ vi.mock('@/utils/composables', async () => {
 	const { computed } = await import('vue')
 	return {
 		MOBILE_BREAKPOINT: 640,
-		useScreenSize: () => ({ isMobile: computed(() => screen.mobile) }),
+		useScreenSize: () => ({
+			isMobile: computed(() => screen.width < 640),
+			size: {
+				get width() {
+					return screen.width
+				},
+			},
+		}),
 	}
 })
 
@@ -201,7 +208,7 @@ beforeEach(() => {
 		),
 		deleteRow: vi.fn(async (key: string, id: string) => withoutRow(key, id)),
 	}
-	screen.mobile = false
+	screen.width = 1280
 	rowsAdded = 0
 	editor = scope.run(() => useAnswerEditor(api as unknown as AnswerApi))!
 })
@@ -1078,6 +1085,53 @@ describe('DocRecord', () => {
 		expect(document.activeElement).toBe(button(view, 'Add an answer').element)
 	})
 
+	it('takes the focus to the line when a cleared answer leaves as its write lands', async () => {
+		let land = () => {}
+		optimisticCells(
+			() => new Promise<Write>((resolve) => (land = () => resolve(taken)))
+		)
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = ''
+		await key(field(view), { key: 'Enter', ctrlKey: true })
+		await flushPromises()
+		// In flight, the emptied answer stays, the focus on it.
+		const answer = view.findAll('button').find((b) => b.text() === 'Saving…')!
+		expect(document.activeElement).toBe(answer.element)
+		land()
+		await flushPromises()
+		// Empty and optional, it is hidden now: not the top of the page.
+		expect(document.activeElement).toBe(button(view, 'Add an answer').element)
+	})
+
+	it('takes the focus to the title when the answer leaves with no gap line', async () => {
+		let land = () => {}
+		optimisticCells(
+			() => new Promise<Write>((resolve) => (land = () => resolve(taken)))
+		)
+		const { view } = record('A2')
+		await view.get('h3 > button').trigger('click')
+		editor.open(answerId('handoffs', 'A2', 'what'))
+		await flushPromises()
+		editor.draft.value = ''
+		await key(field(view), { key: 'Enter', ctrlKey: true })
+		await flushPromises()
+		land()
+		await flushPromises()
+		expect(document.activeElement).toBe(view.get('h3 > button').element)
+	})
+
+	it('leaves the focus alone when an answer leaves with none in the record', async () => {
+		const { view } = record('A1')
+		expect(document.activeElement).toBe(document.body)
+		// The agent clears an optional answer of the open card.
+		;(api.document.value!.blocks[0] as ManyBlock).items[0].note = ''
+		await flushPromises()
+		expect(view.text()).not.toContain('Звонит')
+		expect(document.activeElement).toBe(document.body)
+	})
+
 	it('names a «one» section’s line by the section', () => {
 		const { view } = record(ONE_RECORD, { block: 'deal' })
 		const answer = button(view, 'Add an answer')
@@ -1849,6 +1903,18 @@ describe('DocSection', () => {
 			expect(cards(view)).toHaveLength(1)
 		})
 
+		it('is quiet again in another document with the same section', async () => {
+			withSections(handoffs(), blankDeal())
+			const { view } = section('handoffs')
+			expect(quiet(view)).toBeUndefined()
+			// The page opens another document: no remount, the same keys.
+			api.showsOpened.value = false
+			withSections(blankHandoffs(), blankDeal())
+			api.showsOpened.value = true
+			await flushPromises()
+			expect(quiet(view)).toBeDefined()
+		})
+
 		it('starts a «many» on the blank row it has rather than another', async () => {
 			withSections({ ...blankHandoffs(), items: [{ id: 'A3' }] }, blankDeal())
 			const { view } = section('handoffs', { next: true })
@@ -2276,6 +2342,37 @@ describe('GapsPanel', () => {
 		expect(document.activeElement).toBe(view.get('textarea').element)
 	})
 
+	it('takes the focus to an answer in conflict that keeps the line from opening', async () => {
+		const view = gapsPage()
+		editor.open(answerId('handoffs', 'A2', 'note'))
+		editor.draft.value = 'Пишет'
+		await flushPromises()
+		// The agent writes the same answer meanwhile.
+		const doc = api.document.value!
+		api.document.value = {
+			...doc,
+			blocks: doc.blocks.map((b) =>
+				b.key === 'handoffs' && b.rows === 'many'
+					? {
+							...b,
+							items: b.items.map((r) =>
+								r.id === 'A2' ? { ...r, note: 'Агент' } : r
+							),
+					  }
+					: b
+			),
+		}
+		await flushPromises()
+		expect(editor.conflict.value).toBe('Агент')
+		const line = panel(view).get('li button')
+		;(line.element as HTMLElement).focus()
+		await line.trigger('click')
+		await flushPromises()
+		// The click is not silent: the student lands on the choice to make.
+		expect(editor.editing.value).toBe(answerId('handoffs', 'A2', 'note'))
+		expect(document.activeElement).toBe(view.get('textarea').element)
+	})
+
 	it('says nothing required is left when nothing is', () => {
 		withSections(
 			{ ...handoffs(), items: [{ id: 'A2', who: 'Олег' }] },
@@ -2289,9 +2386,7 @@ describe('GapsPanel', () => {
 	it('does not say everything is filled in with a section not started', () => {
 		withSections({ ...handoffs(), items: [] }, deal({ owner: 'Нина' }))
 		const view = gapsPage()
-		expect(panel(view).text()).toContain(
-			'Nothing required is left unanswered in the sections you have started.'
-		)
+		expect(panel(view).text()).toContain('Nothing required is missing so far.')
 	})
 })
 
@@ -2433,7 +2528,10 @@ describe('DocOutline', () => {
 		// A section not started shows its quiet block, not its blank rows.
 		withSections({ ...blankHandoffs(), items: [{ id: 'A3' }] })
 		const view = outlinePage()
-		await link(view, '#record-handoffs-A3').trigger('click')
+		const row = links(view).find((a) => a.text() === 'Untitled')!
+		// Opened in a new tab too.
+		expect(row.attributes('href')).toBe('#section-handoffs')
+		await row.trigger('click')
 		expect(document.activeElement).toBe(
 			document.getElementById('section-handoffs')
 		)
@@ -2457,7 +2555,7 @@ describe('DocOutline', () => {
 		])
 		const current = () =>
 			sectionLinks(view)
-				.filter((a) => a.attributes('aria-current') === 'true')
+				.filter((a) => a.attributes('aria-current') === 'location')
 				.map((a) => a.attributes('href'))
 		expect(current()).toEqual([])
 		observer.inView('deal', 'later')
@@ -2475,7 +2573,7 @@ describe('DocOutline', () => {
 		expect(observer.watchedTail().map((el) => el.id)).toEqual(['section-later'])
 		const current = () =>
 			sectionLinks(view)
-				.filter((a) => a.attributes('aria-current') === 'true')
+				.filter((a) => a.attributes('aria-current') === 'location')
 				.map((a) => a.attributes('href'))
 		// The section before still fills the band: the page cannot scroll the
 		// last one up to it.
@@ -2493,7 +2591,7 @@ describe('DocOutline', () => {
 		const view = outlinePage()
 		await link(view, '#record-handoffs-A2').trigger('click')
 		expect(link(view, '#section-handoffs').attributes('aria-current')).toBe(
-			'true'
+			'location'
 		)
 	})
 
@@ -2515,6 +2613,27 @@ describe('DocOutline', () => {
 		expect(sectionLinks(view)).toHaveLength(3)
 	})
 
+	it('leaves a click with a modifier or another button to the browser', async () => {
+		const view = outlinePage()
+		const target = link(view, '#section-deal')
+		for (const init of [
+			{ ctrlKey: true },
+			{ metaKey: true },
+			{ shiftKey: true },
+			{ button: 1 },
+		]) {
+			const event = new MouseEvent('click', {
+				bubbles: true,
+				cancelable: true,
+				...init,
+			})
+			target.element.dispatchEvent(event)
+			// A new tab or window gets the link; this page does not jump.
+			expect(event.defaultPrevented).toBe(false)
+		}
+		expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+	})
+
 	it('takes the reader and the focus to the section', async () => {
 		const view = outlinePage()
 		await link(view, '#section-deal').trigger('click')
@@ -2527,8 +2646,18 @@ describe('DocOutline', () => {
 		expect(target.hasAttribute('tabindex')).toBe(false)
 	})
 
-	describe('on a phone', () => {
-		beforeEach(() => (screen.mobile = true))
+	it('keeps the contents beside the document from 900px', () => {
+		screen.width = 900
+		const view = outlinePage()
+		expect(
+			outline(view).find('button[aria-label="Document contents"]').exists()
+		).toBe(false)
+		expect(sectionLinks(view)).toHaveLength(3)
+	})
+
+	describe('below 900px', () => {
+		// A tablet held upright, not only a phone (design §1).
+		beforeEach(() => (screen.width = 899))
 
 		const opener = (view: VueWrapper) =>
 			outline(view).get('button[aria-label="Document contents"]')

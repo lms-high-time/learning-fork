@@ -21,9 +21,7 @@
 			{{
 				allStarted
 					? __('Everything required is filled in.')
-					: __(
-							'Nothing required is left unanswered in the sections you have started.'
-					  )
+					: __('Nothing required is missing so far.')
 			}}
 		</p>
 	</section>
@@ -44,7 +42,7 @@ import { gapText, sectionState, type Gap } from '@/utils/documentView'
 // With no gaps the panel says so rather than vanishing under the switch the
 // student just turned on. Sections not started count no gaps (they read as
 // «filled in lesson N»), so «everything is filled in» is said only when
-// every section is started.
+// every section is started; before that, nothing is missing «so far».
 
 const props = defineProps<{
 	/** The document's gaps, as the page lists them for the switch too. */
@@ -60,9 +58,21 @@ const allStarted = computed(() =>
 	props.blocks.every((block) => sectionState(block) !== 'empty')
 )
 
+/**
+ * Opens the gap. The editor keeps an answer open in conflict with the agent
+ * until the student chooses; then the line does not open its gap, and the
+ * focus goes to that answer's field instead — the choice to make first —
+ * rather than the click doing nothing. One answer is open at a time, so the
+ * page holds one field (`DocAnswer`'s).
+ */
 function answer(gap: Gap) {
 	const first = gap.missing[0]
-	if (first) props.editor.open(answerId(gap.blockKey, gap.recordId, first.key))
+	if (!first) return
+	if (props.editor.open(answerId(gap.blockKey, gap.recordId, first.key))) return
+	if (props.editor.editing.value === null) return
+	document
+		.querySelector<HTMLTextAreaElement>('textarea.doc-answer-field')
+		?.focus()
 }
 </script>
 

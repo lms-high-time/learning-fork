@@ -456,6 +456,38 @@ watch(
 	{ flush: 'post' }
 )
 
+// An answer can leave the page with no answer closing: emptied and saved,
+// it shows while its write is in flight, the focus back on it, and goes
+// once the write lands — an optional one, with empty answers hidden. The
+// focus would go with it to the top of the page: it comes to the gap line,
+// or with none, to the card's title (a «one»'s first control). Only when the
+// focus was in the record as the answers changed: a reader with nothing
+// focused, the agent's write hiding an answer, is not moved.
+const shownIds = computed(() =>
+	answers.value.filter((a) => shows(a) && open.value).map((a) => a.id)
+)
+let heldInside = false
+watch(
+	shownIds,
+	() => {
+		heldInside = !!root.value?.contains(document.activeElement)
+	},
+	{ flush: 'pre' }
+)
+watch(
+	shownIds,
+	(now, before) => {
+		const held = heldInside
+		heldInside = false
+		if (!held || !before.some((id) => !now.includes(id))) return
+		if (!focusLost() || removing.value) return
+		const line = open.value ? gapButton.value : null
+		if (line) line.focus()
+		else focus()
+	},
+	{ flush: 'post' }
+)
+
 /**
  * For the section to hand the focus on, after a deletion or a «Return»: the
  * card's title, or a «one»'s first control.
@@ -508,7 +540,7 @@ async function remove() {
 		if (holds.value) return
 		// What the student sees, a refused text included: «Return» brings
 		// back the record as it was on the page.
-		const kept = answers.value
+		const shownValues = answers.value
 			.map((a): [string, string] => [
 				a.column.key,
 				props.editor.valueOf(a.id, a.value),
@@ -516,10 +548,14 @@ async function remove() {
 			.filter(([, text]) => !isBlank(text))
 		// Deleted by the student, its refused texts go with it rather than
 		// being handed over as lost to the agent; back if the server refuses.
+		// While the request is out, a refused answer shows the server's text
+		// without «Not saved»: the card is inert and faded for that time, and
+		// if the deletion is refused, the texts and their «Try again» come
+		// back with it.
 		const end = props.editor.forget(ids.value)
 		const entry = {
 			title: title.value,
-			values: Object.fromEntries(kept),
+			values: Object.fromEntries(shownValues),
 			deleted: props.api
 				.deleteRow(props.block.key, props.record.id)
 				.then((answer) => answer !== null)
