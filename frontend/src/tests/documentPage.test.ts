@@ -591,11 +591,9 @@ describe('the header', () => {
 
 	it('downloads the document as a workbook or as markdown', async () => {
 		await openPage()
-		const items = [
-			...document.querySelectorAll(
-				'[data-testid="downloads"] [role="menuitem"]'
-			),
-		].map((el) => el.textContent)
+		const items = Array.from(
+			document.querySelectorAll('[data-testid="downloads"] [role="menuitem"]')
+		).map((el) => el.textContent)
 		expect(items).toEqual(['Excel workbook (.xlsx)', 'Markdown (.md)'])
 	})
 

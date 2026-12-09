@@ -136,6 +136,8 @@ const LEARNER_FILES: readonly string[] = [
 	'components/Documents/DocumentRow.vue',
 	'components/Documents/LessonBlocks.vue',
 	'utils/documentView.ts',
+	'composables/useSaveStatus.ts',
+	'composables/useLeavePrompt.ts',
 	'pages/Agent/Agent.vue',
 	'pages/Team/Team.vue',
 	'pages/Team/NewTeam.vue',

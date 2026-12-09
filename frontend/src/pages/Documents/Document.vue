@@ -195,13 +195,7 @@
 
 <script setup lang="ts">
 import { computed, h, nextTick, ref, toRef, useId, watch } from 'vue'
-import {
-	onBeforeRouteLeave,
-	onBeforeRouteUpdate,
-	useRoute,
-	type RouteLocationNormalized,
-} from 'vue-router'
-import { useEventListener } from '@vueuse/core'
+import { useRoute } from 'vue-router'
 import {
 	createResource,
 	Dropdown,
@@ -223,12 +217,13 @@ import GapsPanel from '@/components/Documents/GapsPanel.vue'
 import { useDocument } from '@/composables/useDocument'
 import { useAnswerEditor } from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
+import { useLeavePrompt } from '@/composables/useLeavePrompt'
+import { useSaveStatus, type SaveTone } from '@/composables/useSaveStatus'
 import { useSpace, type Space } from '@/stores/space'
 import { documentReaders, withSpace } from '@/utils/space'
 // @ts-expect-error stores/session.js has no type declarations yet
 import { sessionStore } from '@/stores/session'
 import { useScreenSize } from '@/utils/composables'
-import { pageLang } from '@/utils/lang'
 import { plural } from '@/utils/plural'
 import { changedAt } from '@/utils/documentList'
 import { isMany, type DocBlock } from '@/utils/documentTable'
@@ -369,64 +364,13 @@ const showEmpty = ref(false)
 const contentsOpen = ref(false)
 const contentsButton = ref<HTMLButtonElement | null>(null)
 
-// ---------------------------------------------------------------- status
-//
-// «Saved at 14:32» once the server took the student's write, «The agent
-// wrote at 14:33» once a read finds the document changed by someone else,
-// «Not saved» when a write was refused or never answered (design §3.2). A
-// refused text still waiting for «Try again» keeps «Not saved»: the agent
-// writing elsewhere does not save it.
-
-type Tone = 'busy' | 'saved' | 'failed'
-const STATUS_DOT: Record<Tone, string> = {
+// The header's word on the last save (design §3.2), a dot for it on a phone.
+const { status } = useSaveStatus(api, editor)
+const STATUS_DOT: Record<SaveTone, string> = {
 	busy: 'bg-surface-gray-5',
 	saved: 'bg-surface-teal-7',
 	failed: 'bg-surface-red-7',
 }
-
-const stamp = ref<{ time: string; kind: 'saved' | 'agent' | 'failed' } | null>(
-	null
-)
-const clock = (d: Date) =>
-	d.toLocaleTimeString(pageLang(), { timeStyle: 'short' })
-watch(
-	() => api.lastWrite.value,
-	(write) => {
-		if (write)
-			stamp.value = {
-				time: clock(write.at),
-				kind: write.ok ? 'saved' : 'failed',
-			}
-	}
-)
-// A read that lands during the student's save does not speak for it: the
-// save's outcome is what the header owes them when it ends.
-watch(
-	() => api.updatedAt.value,
-	(at) => {
-		if (at && !api.saving.value)
-			stamp.value = { time: clock(at), kind: 'agent' }
-	}
-)
-// Another document opened in the same page: the last one's stamp is not its.
-watch(
-	[() => props.courseName, () => props.artifact],
-	() => (stamp.value = null)
-)
-
-const status = computed<{ text: string; tone: Tone } | null>(() => {
-	if (api.saving.value) return { text: __('Saving…'), tone: 'busy' }
-	const refused = Object.keys(editor.failed.value).length > 0
-	if (stamp.value?.kind === 'failed' || refused)
-		return { text: __('Not saved'), tone: 'failed' }
-	if (!stamp.value) return null
-	return stamp.value.kind === 'agent'
-		? {
-				text: __('The agent wrote at {0}').format(stamp.value.time),
-				tone: 'saved',
-		  }
-		: { text: __('Saved at {0}').format(stamp.value.time), tone: 'saved' }
-})
 
 const downloads = computed(() => [
 	{
@@ -590,67 +534,8 @@ watch(
 	{ flush: 'post' }
 )
 
-// ---------------------------------------------------------------- leaving
-//
-// Leaving the document — a link, «Back», another document — saves the open
-// answer first, and waits a while for writes on their way. What is still not
-// saved then — a refused text, an answer in conflict with the agent, a write
-// that has not come back — is the student's to give up: the page asks.
-// Closing the tab cannot wait for a write, so the browser asks, and only
-// when there is something to lose.
-
-/** The save and the writes in flight, waited for no longer than this. */
-const LEAVE_WAIT_MS = 8000
-
-/** The open answer saved and the writes landed, or the wait over. */
-function settled(): Promise<void> {
-	return new Promise((resolve) => {
-		let over = false
-		let stop: (() => void) | null = null
-		const timer = setTimeout(done, LEAVE_WAIT_MS)
-		function done() {
-			over = true
-			clearTimeout(timer)
-			stop?.()
-			resolve()
-		}
-		const saved =
-			editor.editing.value !== null ? editor.save() : Promise.resolve(true)
-		void saved.then(() => {
-			if (over) return
-			const busy = () => api.saving.value || editor.settling.value
-			if (!busy()) return done()
-			stop = watch(busy, (still) => {
-				if (!still) done()
-			})
-		})
-	})
-}
-
-async function mayLeave(): Promise<boolean> {
-	await settled()
-	if (!editor.unsaved.value && !api.saving.value && !editor.settling.value)
-		return true
-	return window.confirm(
-		__('Some of your text is not saved. Leave the page anyway?')
-	)
-}
-
-const sameDocument = (
-	to: RouteLocationNormalized,
-	from: RouteLocationNormalized
-) =>
-	to.params.courseName === from.params.courseName &&
-	to.params.artifact === from.params.artifact
-
-onBeforeRouteLeave(() => mayLeave())
-onBeforeRouteUpdate((to, from) => sameDocument(to, from) || mayLeave())
-
-useEventListener(window, 'beforeunload', (event: BeforeUnloadEvent) => {
-	if (!editor.unsaved.value && !api.saving.value) return
-	event.preventDefault()
-	event.returnValue = ''
-})
+// Leaving saves the open answer, and asks before a text would be lost.
+useLeavePrompt(editor, api)
 
 const breadcrumbs = computed(() => [
 	{ label: __('My documents'), route: { name: 'Documents' } },

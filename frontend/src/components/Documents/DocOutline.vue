@@ -118,6 +118,7 @@ import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { trapTab } from '@/composables/useFocusTrap'
 import { useInertBackground } from '@/composables/useInertBackground'
 import { isMany, type DocBlock } from '@/utils/documentTable'
+import { reachAnchor } from '@/utils/reachAnchor'
 import { safeUrl } from '@/utils/safeUrl'
 import {
 	recordAnchor,
@@ -183,7 +184,7 @@ const items = computed(() =>
 			now: !!block.lesson && block.lesson === props.currentLesson,
 			// Every row, as the section may show it: whether a not-started
 			// section shows its blank rows is the section's own state. A row it
-			// does not show leads to the section (`reach`).
+			// does not show leads to the section (`reachAnchor`, its fallback).
 			records: isMany(block)
 				? recordsOf(block).map((record) => ({
 						anchor: recordAnchor(block.key, record.id),
@@ -337,31 +338,6 @@ onBeforeUnmount(() => {
 })
 
 /**
- * To the section or record, the focus with the reader: a keyboard or screen
- * reader user lands where they asked to go. The target is focusable for the
- * jump only, so a click inside it later does not focus it.
- */
-function reach(anchor: string, fallback?: string) {
-	let target = document.getElementById(anchor)
-	// A record not on the page, or in a part of it hidden: its section.
-	if ((!target || target.closest('[hidden]')) && fallback)
-		target = document.getElementById(fallback)
-	if (!target) return
-	const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-	target.scrollIntoView?.({
-		behavior: reduce ? 'auto' : 'smooth',
-		block: 'start',
-	})
-	if (!target.hasAttribute('tabindex')) {
-		target.setAttribute('tabindex', '-1')
-		target.addEventListener('blur', () => target.removeAttribute('tabindex'), {
-			once: true,
-		})
-	}
-	target.focus({ preventScroll: true })
-}
-
-/**
  * A plain click jumps in the page. One with a modifier or another button is
  * the browser's: a new tab, a new window, a link saved.
  */
@@ -390,7 +366,7 @@ async function go(anchor: string, fallback?: string, section?: string) {
 		open.value = false
 		await nextTick()
 	}
-	reach(anchor, fallback)
+	reachAnchor(anchor, { fallback })
 }
 
 function close() {
