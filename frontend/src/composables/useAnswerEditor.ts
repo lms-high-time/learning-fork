@@ -109,6 +109,8 @@ export function useAnswerEditor(api: AnswerApi) {
 	// Answers of a record the student is deleting: they do not open until
 	// the deletion ends (`forget`).
 	const forgotten = new Set<string>()
+	// Deletions whose outcome has not come back to `forget`'s handle yet.
+	const forgetting = ref(0)
 	// How many writes each answer has had: an undo older than the last one
 	// would bring back a draft from before it.
 	const writes = new Map<string, number>()
@@ -252,6 +254,7 @@ export function useAnswerEditor(api: AnswerApi) {
 			saving.clear()
 			writes.clear()
 			forgotten.clear()
+			forgetting.value = 0
 		},
 		// With the route, before anything renders the opened document under
 		// the last one's kept texts.
@@ -468,8 +471,13 @@ export function useAnswerEditor(api: AnswerApi) {
 			release(id)
 		}
 		const started = round
+		forgetting.value++
+		let ended = false
 		return (deleted) => {
+			if (ended) return
+			ended = true
 			if (round !== started) return
+			forgetting.value--
 			// Taken, they stay closed: a failed read back may leave the row on
 			// the page, and the server has none to write to. The next document
 			// opened clears them. Kept closed for good is safe: the server never
@@ -517,6 +525,19 @@ export function useAnswerEditor(api: AnswerApi) {
 		)
 	)
 
+	// What leaving the page now would lose: the open draft changed, a write
+	// still on its way, a refused text waiting for «Try again».
+	const unsaved = computed(
+		() =>
+			(editing.value !== null && changed(editing.value)) ||
+			saving.size > 0 ||
+			Object.values(kept.value).some((record) => record.shown)
+	)
+
+	// Something still on its way that may leave a text behind: a write, or a
+	// deletion that would bring its refused texts back if it is refused.
+	const settling = computed(() => saving.size > 0 || forgetting.value > 0)
+
 	return {
 		editing: readonly(editing),
 		draft,
@@ -524,6 +545,16 @@ export function useAnswerEditor(api: AnswerApi) {
 		failed,
 		/** Texts of answers whose row the agent deleted: told, then cleared. */
 		dropped: readonly(dropped),
+		/**
+		 * A text of the student's the server does not hold yet: the page asks
+		 * before it is left.
+		 */
+		unsaved,
+		/**
+		 * A write or a deletion's outcome still to come: until it does,
+		 * `unsaved` may change.
+		 */
+		settling,
 		/** Whether the answer's write is in flight: the page shows «Saving…». */
 		isSaving: (id: string) => saving.has(id),
 		open,

@@ -512,6 +512,19 @@ function onRemoved(id: string, entry: RemovedRecord) {
 	})
 }
 
+/**
+ * Opens the record's card for the page to scroll to: an address that names a
+ * record (`#record-…`). False when the section shows no such card — not
+ * started, or the record is gone — and the page goes to the section instead.
+ */
+function reveal(id: string): boolean {
+	const card = cards.get(id)
+	if (!card || quiet.value) return false
+	card.expand()
+	return true
+}
+defineExpose({ reveal })
+
 // Waits for cards that outlived their deletion: none once the section goes.
 const stoppers = new Set<() => void>()
 onBeforeUnmount(() => stoppers.forEach((stop) => stop()))

@@ -12254,3 +12254,43 @@ msgstr "Содержание"
 #: frontend/src/components/Documents/DocOutline.vue
 msgid "Close contents"
 msgstr "Закрыть содержание"
+
+#: frontend/src/utils/documentView.ts
+msgid "Done {0} of {1} section"
+msgstr "Готово {0} из {1} раздела"
+
+#: frontend/src/utils/documentView.ts
+msgid "Done {0} of {1} sections [few]"
+msgstr "Готово {0} из {1} разделов"
+
+#: frontend/src/utils/documentView.ts
+msgid "Done {0} of {1} sections [many]"
+msgstr "Готово {0} из {1} разделов"
+
+#: frontend/src/utils/documentView.ts
+msgid "Done {0} of {1} sections"
+msgstr "Готово {0} из {1} раздела"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Unfilled"
+msgstr "Пустые"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "The agent wrote at {0}"
+msgstr "Агент дописал в {0}"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Record “{0}” deleted"
+msgstr "Запись «{0}» удалена"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Edit discarded"
+msgstr "Правка отменена"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "This record was deleted while you were writing. Your text: “{0}”"
+msgstr "Пока вы писали, запись удалили. Ваш текст: «{0}»"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Some of your text is not saved. Leave the page anyway?"
+msgstr "Часть текста не сохранена. Всё равно уйти со страницы?"

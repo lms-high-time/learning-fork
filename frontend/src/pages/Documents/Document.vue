@@ -1,58 +1,69 @@
 <template>
-	<div>
+	<div ref="page" data-testid="document-page">
 		<PageHeader :breadcrumbs="breadcrumbs">
 			<template #actions>
-				<span
-					v-if="readers"
-					class="flex items-center gap-1 text-p-sm text-ink-gray-5"
-					data-testid="document-readers"
+				<button
+					v-if="drawer && shown"
+					ref="contentsButton"
+					type="button"
+					class="doc-page-control text-ink-gray-8 hover:bg-surface-gray-2"
+					:aria-controls="DOC_OUTLINE_PANEL_ID"
+					:aria-expanded="contentsOpen"
+					@click="contentsOpen = !contentsOpen"
 				>
-					<span class="lucide-eye size-3.5 shrink-0" />{{ readers }}
+					<span class="lucide-list size-4 shrink-0" aria-hidden="true" />
+					<span class="sr-only">{{ __('Contents') }}</span>
+				</button>
+				<!-- Always on the page, so each new word is announced. On a phone
+					a dot says it; the words stay for a screen reader. -->
+				<span
+					role="status"
+					data-testid="save-status"
+					class="flex min-w-0 items-center gap-1.5 text-p-sm"
+					:class="
+						status?.tone === 'failed' ? 'text-ink-red-7' : 'text-ink-gray-6'
+					"
+				>
+					<span
+						v-if="status"
+						class="size-2 shrink-0 rounded-full sm:hidden"
+						:class="STATUS_DOT[status.tone]"
+						aria-hidden="true"
+					/>
+					<span v-if="status" class="sr-only truncate sm:not-sr-only">{{
+						status.text
+					}}</span>
 				</span>
-				<span
-					v-if="api.saving.value"
-					class="text-p-sm text-ink-gray-5"
-					data-testid="saving"
-					>{{ __('Saving…') }}</span
-				>
-				<span
-					v-else-if="stamp?.kind === 'failed'"
-					class="text-p-sm text-ink-red-4"
-					data-testid="not-saved"
-					>{{ __('Not saved') }}</span
-				>
-				<span
-					v-else-if="stamp"
-					class="text-p-sm text-ink-gray-5"
-					data-testid="saved"
-					>{{
-						stamp.kind === 'updated'
-							? __('Updated at {0}').format(stamp.time)
-							: __('Saved at {0}').format(stamp.time)
-					}}</span
-				>
-				<Dropdown
-					v-if="doc"
-					:options="downloads"
-					:button="{
-						label: __('Download'),
-						variant: 'subtle',
-						iconLeft: 'download',
-					}"
-				/>
-				<Dropdown
-					v-if="doc && doc.version"
-					:options="about"
-					:button="{
-						icon: 'more-horizontal',
-						variant: 'ghost',
-						label: __('More'),
-					}"
-				/>
+				<template v-if="shown">
+					<button
+						type="button"
+						role="switch"
+						class="doc-page-control doc-page-switch text-ink-gray-8 hover:bg-surface-gray-2"
+						:aria-checked="showEmpty"
+						:aria-describedby="gapCountValue ? gapCountId : undefined"
+						@click="showEmpty = !showEmpty"
+					>
+						<span class="doc-page-track" aria-hidden="true">
+							<span class="doc-page-thumb" />
+						</span>
+						<span class="hidden sm:inline">{{ __('Show unfilled') }}</span>
+						<span class="sm:hidden">{{ __('Unfilled') }}</span>
+						<span
+							v-if="gapCountValue"
+							class="rounded-full bg-surface-amber-2 px-1.5 text-p-xs font-medium text-ink-amber-9"
+							aria-hidden="true"
+							>{{ gapCountValue }}</span
+						>
+					</button>
+					<span v-if="gapCountValue" :id="gapCountId" class="sr-only">{{
+						plural(gapCountValue, UNANSWERED)
+					}}</span>
+					<Dropdown :options="downloads" :button="downloadButton" />
+				</template>
 			</template>
 		</PageHeader>
 
-		<div v-if="!isLoggedIn" class="p-5 text-p-base text-ink-gray-7">
+		<div v-if="!session.isLoggedIn" class="p-5 text-p-base text-ink-gray-7">
 			{{ __('Your documents are visible only to you.') }}
 			<a href="/login?redirect-to=/lms/documents" class="underline">{{
 				__('Log in')
@@ -60,11 +71,7 @@
 		</div>
 
 		<div
-			v-else-if="
-				!api.showsOpened.value ||
-				(api.resource.loading && !doc) ||
-				(courseMap.loading && !mapData)
-			"
+			v-else-if="!api.showsOpened.value || loading"
 			class="flex items-center justify-center p-10"
 		>
 			<LoadingIndicator class="size-5 text-ink-gray-5" />
@@ -82,74 +89,168 @@
 			}}</router-link>
 		</div>
 
-		<!-- A phone opens on the contents; a document is the next screen. -->
-		<div v-else-if="isMobile && !view" class="p-4">
-			<h1 class="mb-1 text-xl-semibold text-ink-gray-9">{{ doc.title }}</h1>
-			<p class="mb-4 text-p-sm text-ink-gray-5">{{ courseTitle }}</p>
-			<DocumentOutline
-				:document="doc"
-				:groups="groups"
-				:active="''"
-				:currentLesson="currentLesson"
-			/>
-		</div>
-
-		<div v-else class="mx-auto flex max-w-[90rem] gap-8 p-4 sm:p-5">
-			<aside
-				v-if="!isMobile"
-				class="sticky top-16 h-fit max-h-[calc(100vh-5rem)] w-64 shrink-0 overflow-y-auto"
-			>
-				<p class="mb-3 px-2 text-p-sm text-ink-gray-5">{{ courseTitle }}</p>
-				<DocumentOutline
-					:document="doc"
-					:groups="groups"
-					:active="active"
-					:currentLesson="currentLesson"
+		<!-- The contents and the sections mount and unmount together: another
+			document opened shows the loader in between, so the outline watches
+			the sections the page has just made, never ones it has since
+			replaced under the same keys. -->
+		<div
+			v-else
+			class="mx-auto flex w-full max-w-[78rem] gap-10 px-[18px] pb-28 sm:px-6 lg:px-8"
+		>
+			<aside :class="drawer ? 'hidden' : 'doc-page-aside'">
+				<DocOutline
+					v-model:open="contentsOpen"
+					:opener="contentsButton"
+					:blocks="doc.blocks"
+					:current-lesson="currentLesson"
 				/>
 			</aside>
 
-			<main class="min-w-0 flex-1">
-				<LessonDocument
-					v-if="block"
-					:key="block.key"
-					:block="block"
-					:api="api"
-					:lesson="lessonOf(block)"
-					:prev="neighbour(-1)"
-					:next="neighbour(1)"
+			<article class="min-w-0 max-w-[52rem] flex-1 pt-8 sm:pt-10">
+				<header class="mb-2">
+					<h1 class="doc-page-title text-ink-gray-9">{{ doc.title }}</h1>
+					<p
+						v-if="doc.purpose"
+						class="mt-2.5 max-w-[68ch] whitespace-pre-line text-p-base text-ink-gray-7"
+					>
+						{{ doc.purpose }}
+					</p>
+					<div class="mt-5 max-w-[28rem]">
+						<p class="mb-1.5 text-p-sm font-medium text-ink-gray-8">
+							{{ doneText(progress) }}
+						</p>
+						<!-- The line says it in words; a segment a section, coloured
+							by its state as in the contents. -->
+						<div data-testid="progress" class="flex gap-1" aria-hidden="true">
+							<span
+								v-for="segment in progress.segments"
+								:key="segment.key"
+								class="h-1.5 flex-1 rounded-full"
+								:class="STATE_DOT[segment.state]"
+								:title="segment.title"
+							/>
+						</div>
+					</div>
+					<p
+						class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-p-sm text-ink-gray-6"
+					>
+						<router-link
+							:to="{ name: 'CourseDetail', params: { courseName } }"
+							class="doc-page-link text-ink-gray-7"
+							>{{ courseTitle }}</router-link
+						>
+						<template v-if="changed">
+							<span aria-hidden="true">·</span>
+							<span>{{ changed }}</span>
+						</template>
+						<template v-if="readers">
+							<span aria-hidden="true">·</span>
+							<span
+								class="flex items-center gap-1"
+								data-testid="document-readers"
+							>
+								<span
+									class="lucide-eye size-3.5 shrink-0"
+									aria-hidden="true"
+								/>{{ readers }}
+							</span>
+						</template>
+					</p>
+				</header>
+
+				<GapsPanel
+					v-if="showEmpty"
+					class="mt-8"
+					:gaps="gaps"
+					:blocks="doc.blocks"
+					:editor="editor"
 				/>
-			</main>
+
+				<DocSection
+					v-for="(block, i) in doc.blocks"
+					:key="block.key"
+					:ref="(section) => keepSection(block.key, section)"
+					:block="block"
+					:number="i + 1"
+					:document-title="doc.title"
+					:lesson="lessonOf(block)"
+					:current-lesson="currentLesson"
+					:next="block.key === nextSection"
+					:show-empty="showEmpty"
+					:editor="editor"
+					:api="api"
+					@removed="onRemoved"
+					@discarded="onDiscarded"
+				/>
+			</article>
 		</div>
+
+		<DocUndoToast
+			:offer="offer"
+			:blocked="drawer && contentsOpen"
+			@close="offer = null"
+		/>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue'
-import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { computed, h, nextTick, ref, toRef, useId, watch } from 'vue'
+import {
+	onBeforeRouteLeave,
+	onBeforeRouteUpdate,
+	useRoute,
+	type RouteLocationNormalized,
+} from 'vue-router'
+import { useEventListener } from '@vueuse/core'
 import {
 	createResource,
 	Dropdown,
 	LoadingIndicator,
+	toast,
 	usePageMeta,
 } from 'frappe-ui'
 import PageHeader from '@/components/Layouts/PageHeader.vue'
-import DocumentOutline from '@/components/Documents/DocumentOutline.vue'
-import LessonDocument from '@/components/Documents/LessonDocument.vue'
+import DocOutline, {
+	DOC_OUTLINE_PANEL_ID,
+} from '@/components/Documents/DocOutline.vue'
+import DocSection, {
+	type SectionRemoved,
+} from '@/components/Documents/DocSection.vue'
+import DocUndoToast, {
+	type UndoOffer,
+} from '@/components/Documents/DocUndoToast.vue'
+import GapsPanel from '@/components/Documents/GapsPanel.vue'
 import { useDocument } from '@/composables/useDocument'
+import { answerFieldId, useAnswerEditor } from '@/composables/useAnswerEditor'
+import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { useSpace, type Space } from '@/stores/space'
 import { documentReaders, withSpace } from '@/utils/space'
+// @ts-expect-error stores/session.js has no type declarations yet
 import { sessionStore } from '@/stores/session'
 import { useScreenSize } from '@/utils/composables'
 import { pageLang } from '@/utils/lang'
+import { plural } from '@/utils/plural'
+import { changedAt } from '@/utils/documentList'
+import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
-	defaultView,
-	outline,
-	type DocBlock,
-	type OutlineLesson,
-} from '@/utils/documentTable'
+	documentGaps,
+	documentProgress,
+	doneText,
+	gapCount,
+	nextEmptySection,
+	recordAnchor,
+	recordsOf,
+	sectionAnchor,
+	STATE_DOT,
+	UNANSWERED,
+} from '@/utils/documentView'
 
-// The course document as a workspace (learning-services#342): the contents on
-// the left, one document open at a time, each with an address of its own.
+// The course document read whole (learning-services#920, design §1–§3): its
+// head, then every section in order, each answer edited in place on click.
+// The header says how the last save went, shows the empty answers on demand
+// with the gaps listed above the sections, and downloads the document. The
+// address may name a section (`view`, `#section-…`, `#block-…`) or a record
+// (`#record-…`): the page opens there.
 
 const props = defineProps<{
 	courseName: string
@@ -157,11 +258,12 @@ const props = defineProps<{
 	view?: string
 }>()
 
-const { isLoggedIn } = sessionStore()
+const session = sessionStore()
 const { isMobile } = useScreenSize()
+const drawer = useContentsDrawer()
 const route = useRoute()
-const router = useRouter()
 const api = useDocument(toRef(props, 'courseName'), toRef(props, 'artifact'))
+const editor = useAnswerEditor(api)
 const doc = api.document
 
 // Who else reads this document — said on the document itself, so a learner in
@@ -212,9 +314,7 @@ const mapData = computed(
 		)?.data
 )
 const courseTitle = computed(() => mapData.value?.title ?? props.courseName)
-const lessons = computed<
-	(OutlineLesson & { chapter: number; index: number })[]
->(() =>
+const lessons = computed(() =>
 	(mapData.value?.chapters ?? []).flatMap((chapter, c) =>
 		chapter.lessons.map((l, i) => ({
 			id: l.id,
@@ -227,39 +327,20 @@ const lessons = computed<
 )
 const currentLesson = computed(() => mapData.value?.next_lesson ?? null)
 
-const groups = computed(() =>
-	doc.value ? outline(doc.value, lessons.value) : []
+// The lesson lines come with the map: shown before it, the sections would
+// move under the reader as it lands.
+const loading = computed(
+	() =>
+		(api.resource.loading && !doc.value) ||
+		(courseMap.loading && !mapData.value)
 )
-const ordered = computed(() => groups.value.flatMap((g) => g.blocks))
-
-// What is open: the address, or where the document opens by itself — the
-// current lesson during the course, the first block after it. Every view is a
-// block's key: nothing else shares the address (learning-services#515).
-const active = computed(() => {
-	const known = new Set(doc.value?.blocks.map((b) => b.key) ?? [])
-	if (props.view && known.has(props.view)) return props.view
-	return doc.value
-		? defaultView(doc.value, groups.value, currentLesson.value, lessons.value)
-		: ''
-})
-const block = computed<DocBlock | null>(
-	() => doc.value?.blocks.find((b) => b.key === active.value) ?? null
+const shown = computed(
+	() =>
+		session.isLoggedIn && api.showsOpened.value && !!doc.value && !loading.value
 )
 
-const to = (view: string): RouteLocationRaw => ({
-	name: 'Document',
-	params: { courseName: props.courseName, artifact: props.artifact, view },
-})
-const open = (view: string) => router.push(to(view))
-
-function neighbour(step: -1 | 1) {
-	const i = ordered.value.findIndex((b) => b.key === active.value)
-	const other = i < 0 ? null : ordered.value[i + step]
-	return other ? { title: other.title, to: to(other.key) } : null
-}
-
-function lessonOf(b: DocBlock) {
-	const lesson = lessons.value.find((l) => l.id === b.lesson)
+function lessonOf(block: DocBlock) {
+	const lesson = lessons.value.find((l) => l.id === block.lesson)
 	return lesson
 		? {
 				number: lesson.number,
@@ -276,25 +357,36 @@ function lessonOf(b: DocBlock) {
 		: null
 }
 
-// Links made before the workspace pointed at #block-key: open that document.
-watch(
-	() => route.hash,
-	(hash) => {
-		if (hash?.startsWith('#block-'))
-			router.replace(to(hash.slice('#block-'.length)))
-	},
-	{ immediate: true }
-)
+const blocks = computed(() => doc.value?.blocks ?? [])
+const gaps = computed(() => documentGaps(blocks.value))
+const gapCountValue = computed(() => gapCount(gaps.value))
+const gapCountId = useId()
+const progress = computed(() => documentProgress(blocks.value))
+const nextSection = computed(() => nextEmptySection(blocks.value))
+const changed = computed(() => changedAt(doc.value?.modified)?.full ?? '')
 
-// «Сохранено в 14:32» once a write lands; the time and the version number live
-// in the menu, for support rather than for the student.
-// «Сохранено» after the student's own write, «Обновлено» after the agent's.
-// «Не сохранено» when the server refused the write or could not be reached:
-// the write ending is not the write being saved.
-const stamp = ref<{
-	time: string
-	kind: 'saved' | 'updated' | 'failed'
-} | null>(null)
+const showEmpty = ref(false)
+const contentsOpen = ref(false)
+const contentsButton = ref<HTMLButtonElement | null>(null)
+
+// ---------------------------------------------------------------- status
+//
+// «Saved at 14:32» once the server took the student's write, «The agent
+// wrote at 14:33» once a read finds the document changed by someone else,
+// «Not saved» when a write was refused or never answered (design §3.2). A
+// refused text still waiting for «Try again» keeps «Not saved»: the agent
+// writing elsewhere does not save it.
+
+type Tone = 'busy' | 'saved' | 'failed'
+const STATUS_DOT: Record<Tone, string> = {
+	busy: 'bg-surface-gray-5',
+	saved: 'bg-surface-teal-7',
+	failed: 'bg-surface-red-7',
+}
+
+const stamp = ref<{ time: string; kind: 'saved' | 'agent' | 'failed' } | null>(
+	null
+)
 const clock = (d: Date) =>
 	d.toLocaleTimeString(pageLang(), { timeStyle: 'short' })
 watch(
@@ -313,7 +405,7 @@ watch(
 	() => api.updatedAt.value,
 	(at) => {
 		if (at && !api.saving.value)
-			stamp.value = { time: clock(at), kind: 'updated' }
+			stamp.value = { time: clock(at), kind: 'agent' }
 	}
 )
 // Another document opened in the same page: the last one's stamp is not its.
@@ -321,20 +413,19 @@ watch(
 	[() => props.courseName, () => props.artifact],
 	() => (stamp.value = null)
 )
-const about = computed(() => {
-	const modified = doc.value?.modified ? new Date(doc.value.modified) : null
-	return [
-		{
-			label: __('Changed {0} · version {1}').format(
-				modified
-					? `${modified.toLocaleDateString(pageLang())} ${clock(modified)}`
-					: '—',
-				String(doc.value?.version ?? 0)
-			),
-			icon: 'history',
-			onClick: () => {},
-		},
-	]
+
+const status = computed<{ text: string; tone: Tone } | null>(() => {
+	if (api.saving.value) return { text: __('Saving…'), tone: 'busy' }
+	const refused = Object.keys(editor.failed.value).length > 0
+	if (stamp.value?.kind === 'failed' || refused)
+		return { text: __('Not saved'), tone: 'failed' }
+	if (!stamp.value) return null
+	return stamp.value.kind === 'agent'
+		? {
+				text: __('The agent wrote at {0}').format(stamp.value.time),
+				tone: 'saved',
+		  }
+		: { text: __('Saved at {0}').format(stamp.value.time), tone: 'saved' }
 })
 
 const downloads = computed(() => [
@@ -349,24 +440,323 @@ const downloads = computed(() => [
 		onClick: () => (window.location.href = api.downloadUrl('md')),
 	},
 ])
+// On a phone the header holds the contents, the status and the switch too:
+// the icon alone, named by its label.
+const downloadButton = computed(() =>
+	isMobile.value
+		? { icon: 'download', label: __('Download'), variant: 'subtle' }
+		: { label: __('Download'), iconLeft: 'download', variant: 'subtle' }
+)
 
-const viewTitle = computed(() => block.value?.title ?? '')
+// ---------------------------------------------------------------- «Return»
+//
+// One offer at a time for the page (design §3.5): a record deleted, an edit
+// discarded. A newer one takes the last one's place; another document opened
+// takes it away, as its «Return» would land in the wrong document.
+
+const offer = ref<UndoOffer | null>(null)
+let offers = 0
+let round = 0
+watch(
+	() => api.showsOpened.value,
+	(opened) => {
+		if (opened) return
+		round++
+		offer.value = null
+	},
+	{ flush: 'sync' }
+)
+
+function offerBack(message: string, onReturn: UndoOffer['onReturn']) {
+	offer.value = { id: ++offers, message, onReturn }
+}
+
+/**
+ * The open answer in conflict with the agent kept another from opening: the
+ * student lands on the choice to make first, as the gaps panel does.
+ */
+function toConflict() {
+	const open = editor.editing.value
+	if (open === null || editor.conflict.value === null) return
+	document.getElementById(answerFieldId(open))?.focus()
+}
+
+/** Offered only once the server took the deletion: before it, nothing is gone. */
+function onRemoved(entry: SectionRemoved) {
+	const begun = round
+	void entry.deleted.then((gone) => {
+		if (!gone || begun !== round) return
+		offerBack(__('Record “{0}” deleted').format(entry.title), () => {
+			void entry.restore()
+		})
+	})
+}
+
+/**
+ * Brings the draft back. Another answer in conflict with the agent holds it
+ * back until the student chooses there: the offer stays for after that, the
+ * focus on the choice.
+ */
+function onDiscarded(handle: { undo: () => boolean }) {
+	offerBack(__('Edit discarded'), () => {
+		if (handle.undo() || editor.conflict.value === null) return true
+		toConflict()
+		return false
+	})
+}
+
+// A text typed into a record deleted meanwhile — from another tab, or by the
+// agent — has nowhere to be written: the student is given it to keep. As a
+// node, not a string: a string toast is read as HTML.
+watch(
+	() => editor.dropped.value.length,
+	(count) => {
+		if (!count) return
+		for (const { text } of editor.dropped.value)
+			if (text.trim())
+				toast.error(
+					h(
+						'span',
+						__(
+							'This record was deleted while you were writing. Your text: “{0}”'
+						).format(text)
+					),
+					{ duration: 20000 }
+				)
+		editor.clearDropped()
+	}
+)
+
+// ---------------------------------------------------------------- address
+//
+// The section or record the address names, scrolled to once the document is
+// on the page, and again when the address changes while it is: the lesson's
+// link to its section (`view`), a link to a section or record copied from the
+// contents, the old `#block-…`. A record in a collapsed card opens it. What
+// the page does not know opens it at the top.
+
+type SectionView = InstanceType<typeof DocSection>
+const sectionViews = new Map<string, SectionView>()
+function keepSection(key: string, section: unknown) {
+	if (section) sectionViews.set(key, section as SectionView)
+	else sectionViews.delete(key)
+}
+
+function sectionElement(key: string): HTMLElement | null {
+	if (!blocks.value.some((b) => b.key === key)) return null
+	return document.getElementById(sectionAnchor(key))
+}
+
+/**
+ * The fragment first: a link copied from the contents keeps the path it was
+ * copied on, a section the lesson opened the page at.
+ */
+function addressed(): HTMLElement | null {
+	const fragment = fromFragment()
+	if (fragment) return fragment
+	return props.view ? sectionElement(props.view) : null
+}
+
+function fromFragment(): HTMLElement | null {
+	let hash: string
+	try {
+		hash = decodeURIComponent(route.hash.slice(1))
+	} catch {
+		return null
+	}
+	if (hash.startsWith('block-')) return sectionElement(hash.slice(6))
+	if (hash.startsWith('section-')) return sectionElement(hash.slice(8))
+	if (!hash.startsWith('record-')) return null
+	for (const block of blocks.value) {
+		if (!isMany(block)) continue
+		const record = recordsOf(block).find(
+			(r) => recordAnchor(block.key, r.id) === hash
+		)
+		if (!record) continue
+		return sectionViews.get(block.key)?.reveal(record.id)
+			? document.getElementById(hash)
+			: sectionElement(block.key)
+	}
+	return null
+}
+
+const page = ref<HTMLElement | null>(null)
+
+async function land() {
+	const target = addressed()
+	// The page is kept from one address to the next: with no place named,
+	// the top, not where the last address left the reader.
+	if (!target) return page.value?.scrollIntoView({ block: 'start' })
+	// A card opened for it shows with the next render.
+	await nextTick()
+	if (target.isConnected) target.scrollIntoView({ block: 'start' })
+}
+
+watch(
+	[shown, () => props.view, () => route.hash],
+	([now]) => {
+		if (now) void land()
+	},
+	{ flush: 'post' }
+)
+
+// ---------------------------------------------------------------- leaving
+//
+// Leaving the document — a link, «Back», another document — saves the open
+// answer first, and waits a while for writes on their way. What is still not
+// saved then — a refused text, an answer in conflict with the agent, a write
+// that has not come back — is the student's to give up: the page asks.
+// Closing the tab cannot wait for a write, so the browser asks, and only
+// when there is something to lose.
+
+/** The save and the writes in flight, waited for no longer than this. */
+const LEAVE_WAIT_MS = 8000
+
+/** The open answer saved and the writes landed, or the wait over. */
+function settled(): Promise<void> {
+	return new Promise((resolve) => {
+		let over = false
+		let stop: (() => void) | null = null
+		const timer = setTimeout(done, LEAVE_WAIT_MS)
+		function done() {
+			over = true
+			clearTimeout(timer)
+			stop?.()
+			resolve()
+		}
+		const saved =
+			editor.editing.value !== null ? editor.save() : Promise.resolve(true)
+		void saved.then(() => {
+			if (over) return
+			const busy = () => api.saving.value || editor.settling.value
+			if (!busy()) return done()
+			stop = watch(busy, (still) => {
+				if (!still) done()
+			})
+		})
+	})
+}
+
+async function mayLeave(): Promise<boolean> {
+	await settled()
+	if (!editor.unsaved.value && !api.saving.value && !editor.settling.value)
+		return true
+	return window.confirm(
+		__('Some of your text is not saved. Leave the page anyway?')
+	)
+}
+
+const sameDocument = (
+	to: RouteLocationNormalized,
+	from: RouteLocationNormalized
+) =>
+	to.params.courseName === from.params.courseName &&
+	to.params.artifact === from.params.artifact
+
+onBeforeRouteLeave(() => mayLeave())
+onBeforeRouteUpdate((to, from) => sameDocument(to, from) || mayLeave())
+
+useEventListener(window, 'beforeunload', (event: BeforeUnloadEvent) => {
+	if (!editor.unsaved.value && !api.saving.value) return
+	event.preventDefault()
+	event.returnValue = ''
+})
 
 const breadcrumbs = computed(() => [
 	{ label: __('My documents'), route: { name: 'Documents' } },
-	{
-		label: doc.value?.title ?? __('Document'),
-		route: {
-			name: 'Document',
-			params: { courseName: props.courseName, artifact: props.artifact },
-		},
-	},
-	...(viewTitle.value && (props.view || !isMobile.value)
-		? [{ label: viewTitle.value }]
-		: []),
+	{ label: doc.value?.title ?? __('Document') },
 ])
 
 usePageMeta(() => ({
-	title: viewTitle.value || doc.value?.title || __('My documents'),
+	title: doc.value?.title || __('My documents'),
 }))
 </script>
+
+<style scoped>
+.doc-page-aside {
+	position: sticky;
+	top: var(--header-frame-h);
+	flex-shrink: 0;
+	align-self: flex-start;
+	width: 15rem;
+	max-height: calc(100vh - var(--header-frame-h));
+	padding-top: 2.5rem;
+	padding-bottom: 1.5rem;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.doc-page-title {
+	font-family: 'Literata', Georgia, serif;
+	font-size: clamp(1.875rem, 1.5rem + 1.5vw, 2.5rem);
+	font-weight: 500;
+	line-height: 1.15;
+	text-wrap: balance;
+}
+
+.doc-page-link {
+	text-decoration: underline;
+	text-decoration-color: var(--outline-gray-3);
+	text-underline-offset: 3px;
+}
+
+.doc-page-link:hover {
+	color: var(--ink-gray-9);
+}
+
+.doc-page-control {
+	display: inline-flex;
+	gap: 0.5rem;
+	align-items: center;
+	min-width: 2.5rem;
+	min-height: 2.5rem;
+	padding: 0 0.625rem;
+	border-radius: 0.5rem;
+	font-size: 0.875rem;
+	white-space: nowrap;
+}
+
+.doc-page-track {
+	display: inline-flex;
+	align-items: center;
+	width: 1.75rem;
+	height: 1rem;
+	padding: 2px;
+	border-radius: 9999px;
+	background-color: var(--surface-gray-4);
+	transition: background-color 0.15s ease;
+}
+
+.doc-page-thumb {
+	width: 0.75rem;
+	height: 0.75rem;
+	border-radius: 9999px;
+	background-color: var(--surface-base);
+	transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.doc-page-switch[aria-checked='true'] .doc-page-track {
+	background-color: var(--surface-blue-6);
+}
+
+.doc-page-switch[aria-checked='true'] .doc-page-thumb {
+	transform: translateX(0.75rem);
+}
+
+[dir='rtl'] .doc-page-switch[aria-checked='true'] .doc-page-thumb {
+	transform: translateX(-0.75rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.doc-page-track,
+	.doc-page-thumb {
+		transition: none;
+	}
+}
+
+.doc-page-control:focus-visible,
+.doc-page-link:focus-visible {
+	outline: 2px solid var(--outline-blue-6);
+	outline-offset: 2px;
+}
+</style>

@@ -3,6 +3,8 @@ import { readRuPo } from './helpers/po'
 import type { DocBlock, ManyBlock, OneBlock } from '@/utils/documentTable'
 import {
 	documentGaps,
+	documentProgress,
+	doneText,
 	gapCount,
 	gapText,
 	type Gap,
@@ -197,6 +199,40 @@ describe('section state', () => {
 		expect(sectionState(handoffs([]))).toBe('empty')
 		// An added row with nothing in it is not writing yet.
 		expect(sectionState(handoffs([{ id: 'h3' }]))).toBe('empty')
+	})
+})
+
+// The head's «Done 3 of 6 sections» and its segments; «My documents» takes
+// the same count and words later (design §8).
+describe('document progress', () => {
+	it('counts the sections the server calls filled, a segment per section', () => {
+		const progress = documentProgress([
+			agreement({}, true),
+			handoffs([brokenHandoff]),
+			section('later', false),
+		])
+		expect(progress).toEqual({
+			done: 1,
+			total: 3,
+			segments: [
+				{ key: 'deal', title: 'Договорённость', state: 'done' },
+				{ key: 'handoffs', title: 'Передачи и сбои', state: 'draft' },
+				{ key: 'later', title: 'later', state: 'empty' },
+			],
+		})
+	})
+
+	it('has nothing done in a document with no sections', () => {
+		expect(documentProgress([])).toEqual({ done: 0, total: 0, segments: [] })
+	})
+
+	it('says it on an English page with the noun after the total', () => {
+		expect(doneText({ done: 1, total: 1, segments: [] })).toBe(
+			'Done 1 of 1 section'
+		)
+		expect(doneText({ done: 2, total: 6, segments: [] })).toBe(
+			'Done 2 of 6 sections'
+		)
 	})
 })
 
@@ -398,6 +434,18 @@ describe('gap text on a Russian page', () => {
 		expect(lines([handoffs([{ id: 'h5', handoff_seen: 'Сбой' }])])).toEqual([
 			'Передачи и сбои → Без названия — без ответа 5 вопросов',
 		])
+	})
+
+	it('says how much is done with the noun after the total', () => {
+		expect(doneText({ done: 3, total: 6, segments: [] })).toBe(
+			'Готово 3 из 6 разделов'
+		)
+		expect(doneText({ done: 0, total: 21, segments: [] })).toBe(
+			'Готово 0 из 21 раздела'
+		)
+		expect(doneText({ done: 1, total: 3, segments: [] })).toBe(
+			'Готово 1 из 3 разделов'
+		)
 	})
 
 	it('counts from exactly three', () => {

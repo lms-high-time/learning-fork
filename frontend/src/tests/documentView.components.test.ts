@@ -416,6 +416,13 @@ describe('DocAnswer', () => {
 		)
 	})
 
+	it('caps the field at the length the server takes, marking it required', async () => {
+		const { view } = answer()
+		await openAnswer(view)
+		expect(view.get('textarea').attributes('maxlength')).toBe('4000')
+		expect(view.get('textarea').attributes('aria-required')).toBe('true')
+	})
+
 	it('takes the focus when it mounts already open', async () => {
 		// A card opened from the gaps panel mounts with its answer open.
 		editor.open(OWNER)
@@ -1759,6 +1766,29 @@ describe('DocSection', () => {
 		const { view } = section('handoffs')
 		expect(cards(view)).toHaveLength(1)
 		expect(cards(view)[0].attributes('aria-expanded')).toBe('true')
+	})
+
+	it('expands a collapsed card the address leads to', async () => {
+		const { view } = section('handoffs')
+		const card = () =>
+			view.get('#record-handoffs-A2').get('h3 > button').attributes()
+		expect(card()['aria-expanded']).toBe('false')
+		const shown = (
+			view.getComponent(DocSection).vm as unknown as {
+				reveal: (id: string) => boolean
+			}
+		).reveal('A2')
+		await flushPromises()
+		expect(shown).toBe(true)
+		expect(card()['aria-expanded']).toBe('true')
+		// Not on the page: the page falls back to the section.
+		expect(
+			(
+				view.getComponent(DocSection).vm as unknown as {
+					reveal: (id: string) => boolean
+				}
+			).reveal('A9')
+		).toBe(false)
 	})
 
 	it('shows a «one» section as its answers', () => {

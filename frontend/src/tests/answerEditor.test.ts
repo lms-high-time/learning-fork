@@ -1218,3 +1218,73 @@ describe('whether an answer shows', () => {
 		expect(e.shows(STEP, '', false)).toBe(true)
 	})
 })
+
+// What the page asks before it lets the student leave (a link, «Back», the
+// tab closing): a text of theirs the server does not hold yet.
+describe('unsaved', () => {
+	it('is nothing with no answer open, or one open and untouched', () => {
+		const e = editor()
+		expect(e.unsaved.value).toBe(false)
+		e.open(OWNER)
+		expect(e.unsaved.value).toBe(false)
+	})
+
+	it('is an open answer whose draft changed', () => {
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		expect(e.unsaved.value).toBe(true)
+		e.draft.value = 'Марина '
+		expect(e.unsaved.value).toBe(false)
+	})
+
+	it('is a write in flight until it lands', async () => {
+		const answers = optimisticOwner()
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		const saved = e.save()
+		expect(e.unsaved.value).toBe(true)
+		answers[0](true)
+		await saved
+		expect(e.unsaved.value).toBe(false)
+	})
+
+	it('is a refused text kept on the page', async () => {
+		const answers = optimisticOwner()
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		const saved = e.save()
+		answers[0](false)
+		await saved
+		expect(e.editing.value).toBeNull()
+		expect(e.unsaved.value).toBe(true)
+	})
+})
+
+// What the page waits for before it decides whether leaving loses anything:
+// a deletion whose outcome has yet to bring the refused texts back.
+describe('settling', () => {
+	it('lasts while a write is in flight', async () => {
+		const answers = optimisticOwner()
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		const saved = e.save()
+		expect(e.settling.value).toBe(true)
+		answers[0](true)
+		await saved
+		expect(e.settling.value).toBe(false)
+	})
+
+	it('lasts until a deletion’s outcome is in, once only', () => {
+		const e = editor()
+		const end = e.forget([STEP])
+		expect(e.settling.value).toBe(true)
+		end(false)
+		expect(e.settling.value).toBe(false)
+		end(false)
+		expect(e.settling.value).toBe(false)
+	})
+})

@@ -16,7 +16,7 @@ import {
 	type DocBlock,
 	type DocColumn,
 } from '@/utils/documentTable'
-import { plural, type PluralForms } from '@/utils/plural'
+import { plural, pluralMessage, type PluralForms } from '@/utils/plural'
 
 /** One record of a section: a row of a «many», the fields of a «one». */
 export interface DocRecord {
@@ -83,14 +83,61 @@ export type SectionState = 'done' | 'draft' | 'empty'
 
 /**
  * Where a section stands. Done is the server's word alone. A row added and
- * left blank is not writing yet, so unlike `blockState` it leaves a section
- * empty: an empty section reads as «filled in lesson N», not as a draft.
+ * left blank is not writing yet, so it leaves a section empty: an empty
+ * section reads as «filled in lesson N», not as a draft.
  */
 export function sectionState(block: DocBlock): SectionState {
 	if (block.filled) return 'done'
 	const written = recordsOf(block).some((record) => isWritten(block, record))
 	return written ? 'draft' : 'empty'
 }
+
+/** A section's mark in the head's bar and the contents: by its state. */
+export const STATE_DOT: Record<SectionState, string> = {
+	done: 'bg-surface-teal-7',
+	draft: 'bg-surface-amber-5',
+	empty: 'bg-surface-gray-4',
+}
+
+/** How far the document is: the head's line and its bar, a segment a section. */
+export interface DocumentProgress {
+	done: number
+	total: number
+	segments: { key: string; title: string; state: SectionState }[]
+}
+
+/**
+ * «Done 3 of 6 sections» with a segment per section in document order. Done
+ * is the server's word, as everywhere; a draft is counted only in its
+ * segment's colour. The list of documents says the same in the same words
+ * (design §8).
+ */
+export function documentProgress(blocks: DocBlock[]): DocumentProgress {
+	const segments = blocks.map((block) => ({
+		key: block.key,
+		title: block.title,
+		state: sectionState(block),
+	}))
+	return {
+		done: segments.filter((s) => s.state === 'done').length,
+		total: segments.length,
+		segments,
+	}
+}
+
+/** «Готово 3 из 6 разделов»: the noun goes with the total. */
+export const DONE_OF: PluralForms = {
+	one: 'Done {0} of {1} section',
+	few: 'Done {0} of {1} sections [few]',
+	many: 'Done {0} of {1} sections [many]',
+	other: 'Done {0} of {1} sections',
+}
+
+export const doneText = (progress: DocumentProgress): string =>
+	__(pluralMessage(progress.total, DONE_OF)).format(
+		String(progress.done),
+		String(progress.total)
+	)
 
 /** A record with required answers still empty: one line of the gaps panel. */
 export interface Gap {

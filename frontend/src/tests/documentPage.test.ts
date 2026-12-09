@@ -1,0 +1,892 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import {
+	createMemoryHistory,
+	createRouter,
+	RouterView,
+	type Router,
+} from 'vue-router'
+import type { DocBlock, DocumentData } from '@/utils/documentTable'
+
+// learning-services#920: the course document as one page — every section in
+// order, each answer edited in place, the gaps on demand, the save status in
+// the header (design §1–§3). The page runs on the real `useDocument` and
+// `useAnswerEditor`; only the server under them is faked.
+
+const { server, call, toast, screen, session } = vi.hoisted(() => ({
+	server: {
+		doc: null as unknown as DocumentData,
+		version: 1,
+		modified: '2026-12-01T10:00:00' as string | null,
+		/** The next reads fail. */
+		readFails: false,
+		reads: 0,
+		created: 0,
+	},
+	call: vi.fn(),
+	toast: { success: vi.fn(), error: vi.fn() },
+	screen: { width: 1280 },
+	session: { isLoggedIn: true },
+}))
+
+vi.mock('@/stores/session', () => ({ sessionStore: () => session }))
+vi.mock('@/stores/space', () => ({
+	PERSONAL: 'personal',
+	useSpace: () => ({
+		load: () => Promise.resolve(),
+		paramFor: () => 'personal',
+		hasOrganizations: false,
+		spaces: [],
+	}),
+}))
+
+vi.mock('@/utils/composables', async () => {
+	const { computed, reactive } = await import('vue')
+	const state = reactive({ width: screen.width })
+	Object.defineProperty(screen, 'width', {
+		get: () => state.width,
+		set: (width: number) => (state.width = width),
+	})
+	return {
+		MOBILE_BREAKPOINT: 640,
+		useScreenSize: () => ({
+			isMobile: computed(() => screen.width < 640),
+			size: {
+				get width() {
+					return screen.width
+				},
+			},
+		}),
+	}
+})
+
+const MAP = {
+	title: 'Передача работы',
+	next_lesson: 'L4',
+	chapters: [
+		{
+			lessons: [
+				{ id: 'L3', number: 3, title: 'Передачи' },
+				{ id: 'L4', number: 4, title: 'Договориться' },
+			],
+		},
+	],
+}
+
+vi.mock('frappe-ui', async () => {
+	const { defineComponent, h, reactive } = await vi.importActual<
+		typeof import('vue')
+	>('vue')
+	const read = () => ({
+		ok: true,
+		data: {
+			...structuredClone(server.doc),
+			version: server.version,
+			modified: server.modified,
+			space: 'personal',
+		},
+	})
+	return {
+		call: (...args: unknown[]) => call(...args),
+		toast,
+		usePageMeta: () => {},
+		LoadingIndicator: defineComponent({ render: () => h('span', 'loading') }),
+		Dropdown: defineComponent({
+			props: { options: Array, button: Object },
+			setup: (props) => () =>
+				h('div', { 'data-testid': 'downloads' }, [
+					h('button', { type: 'button' }, String(props.button?.label)),
+					...(props.options as { label: string; onClick: () => void }[]).map(
+						(option) =>
+							h(
+								'button',
+								{ type: 'button', role: 'menuitem', onClick: option.onClick },
+								option.label
+							)
+					),
+				]),
+		}),
+		createResource: (options: {
+			url: string
+			onError?: (e: unknown) => void
+		}) => {
+			if (options.url.endsWith('course_map'))
+				return reactive({
+					data: { data: MAP },
+					loading: false,
+					fetch: async () => {},
+				})
+			const resource = reactive({
+				data: null as unknown,
+				loading: false,
+				reload: async () => {
+					server.reads++
+					await Promise.resolve()
+					if (server.readFails) {
+						const error = new Error('down')
+						options.onError?.(error)
+						throw error
+					}
+					resource.data = read()
+					return resource.data
+				},
+				setData: (data: unknown) => (resource.data = data),
+			})
+			return resource
+		},
+	}
+})
+
+import DocumentPage from '@/pages/Documents/Document.vue'
+import DocUndoToast from '@/components/Documents/DocUndoToast.vue'
+
+const blocks = (): DocBlock[] => [
+	{
+		key: 'deal',
+		title: 'Договорённость',
+		lesson: 'L4',
+		rows: 'one',
+		columns: [
+			{ key: 'owner', title: 'Кто отвечает', required: true },
+			{ key: 'with', title: 'С кем договорились', required: true },
+			{ key: 'kind', title: 'Вид сбоя', required: false },
+			{ key: 'cause', title: 'Причина', required: { if_column: 'kind' } },
+		],
+		values: { owner: 'Марина' },
+	},
+	{
+		key: 'handoffs',
+		title: 'Передачи и сбои',
+		lesson: 'L3',
+		rows: 'many',
+		columns: [
+			{ key: 'step', title: 'Передача', required: true },
+			{ key: 'fix', title: 'Мера', required: true },
+		],
+		items: [
+			{ id: 'A1', step: 'Замеры менеджеру', fix: '' },
+			{ id: 'A2', step: 'Счёт бухгалтерии', fix: 'Шаблон письма' },
+		],
+	},
+	{
+		key: 'summary',
+		title: 'Итог',
+		lesson: null,
+		rows: 'one',
+		columns: [{ key: 'text', title: 'Текст', required: true }],
+		values: { text: 'Готово' },
+		filled: true,
+	},
+	{
+		key: 'later',
+		title: 'Потом',
+		lesson: null,
+		rows: 'one',
+		columns: [{ key: 'text', title: 'Текст', required: true }],
+		values: {},
+	},
+]
+
+/** `update_artifact` on the fake server: the next read shows the write. */
+function apply(args: {
+	key: string
+	fields?: Record<string, string>
+	rows?: Record<string, string>[]
+	delete_rows?: string[]
+}) {
+	const block = server.doc.blocks.find((b) => b.key === args.key)!
+	const created: string[] = []
+	if (args.fields && block.rows === 'one')
+		block.values = { ...block.values, ...args.fields }
+	if (block.rows === 'many') {
+		for (const row of args.rows ?? []) {
+			if (row.id) Object.assign(block.items.find((r) => r.id === row.id)!, row)
+			else {
+				const id = `N${++server.created}`
+				block.items.push({ ...row, id })
+				created.push(id)
+			}
+		}
+		if (args.delete_rows)
+			block.items = block.items.filter((r) => !args.delete_rows!.includes(r.id))
+	}
+	server.version++
+	server.modified = new Date().toISOString()
+	return {
+		ok: true,
+		data: { blocks_total: 4, blocks_filled: 1, created, empty_cells: [] },
+	}
+}
+
+function socketStub() {
+	const handlers: Record<string, ((data: unknown) => void)[]> = {}
+	return {
+		on: (e: string, fn: (data: unknown) => void) =>
+			(handlers[e] = [...(handlers[e] ?? []), fn]),
+		off: (e: string, fn: (data: unknown) => void) =>
+			(handlers[e] = (handlers[e] ?? []).filter((f) => f !== fn)),
+		emit: (e: string, data: unknown) =>
+			(handlers[e] ?? []).forEach((f) => f(data)),
+	}
+}
+
+const HeaderStub = defineComponent({
+	props: { breadcrumbs: Array },
+	setup:
+		(props, { slots }) =>
+		() =>
+			h('header', [
+				h(
+					'nav',
+					(props.breadcrumbs as { label: string }[])
+						.map((b) => b.label)
+						.join(' / ')
+				),
+				slots.actions?.(),
+			]),
+})
+const Blank = defineComponent({ render: () => h('div', 'elsewhere') })
+
+let socket: ReturnType<typeof socketStub>
+let router: Router
+let scrolled: Element[]
+const mounted: VueWrapper[] = []
+
+async function openPage(path = '/documents/c1/handoff_doc') {
+	router = createRouter({
+		history: createMemoryHistory(),
+		routes: [
+			{ path: '/documents', name: 'Documents', component: Blank },
+			{
+				path: '/documents/:courseName/:artifact/:view?',
+				name: 'Document',
+				component: DocumentPage,
+				props: true,
+			},
+			{ path: '/courses/:courseName', name: 'CourseDetail', component: Blank },
+			{
+				path: '/courses/:courseName/learn/:chapterNumber-:lessonNumber',
+				name: 'Lesson',
+				component: Blank,
+			},
+		],
+	})
+	await router.push(path)
+	await router.isReady()
+	const view = mount(RouterView, {
+		attachTo: document.body,
+		global: {
+			plugins: [router],
+			provide: { $socket: socket },
+			stubs: { PageHeader: HeaderStub },
+			mocks: { __: globalThis.__ },
+		},
+	})
+	mounted.push(view)
+	await flushPromises()
+	await flushPromises()
+	return view
+}
+
+const status = () =>
+	document.querySelector('[data-testid="save-status"]')!.textContent!.trim()
+const toggle = () => document.querySelector<HTMLElement>('[role="switch"]')!
+const byText = (selector: string, text: string) =>
+	Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
+		(el) => el.textContent!.trim() === text
+	)
+/** The answer whose question reads `label`: its button, by `aria-describedby`. */
+function answerOf(label: string) {
+	const question = byText('p', label)!
+	return document.querySelector<HTMLElement>(
+		`[aria-describedby~="${question.id}"], [aria-labelledby~="${question.id}"]`
+	)
+}
+
+beforeEach(() => {
+	server.doc = {
+		course: 'c1',
+		artifact: 'handoff_doc',
+		title: 'Регламент передачи',
+		purpose: 'Как работа переходит из рук в руки.',
+		blocks: blocks(),
+	}
+	server.version = 1
+	server.modified = '2026-12-01T10:00:00'
+	server.readFails = false
+	server.reads = 0
+	server.created = 0
+	session.isLoggedIn = true
+	screen.width = 1280
+	socket = socketStub()
+	call.mockReset()
+	call.mockImplementation(async (_method: string, args: never) => apply(args))
+	toast.success.mockReset()
+	toast.error.mockReset()
+	scrolled = []
+	Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+		scrolled.push(this)
+	})
+	vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+})
+
+afterEach(() => {
+	for (const view of mounted.splice(0)) view.unmount()
+	vi.restoreAllMocks()
+	document.body.innerHTML = ''
+})
+
+describe('the course document page', () => {
+	it('draws every section in the document’s order', async () => {
+		await openPage()
+		const sections = Array.from(
+			document.querySelectorAll('article section[id]')
+		)
+		expect(sections.map((s) => s.id)).toEqual([
+			'section-deal',
+			'section-handoffs',
+			'section-summary',
+			'section-later',
+		])
+		expect(
+			Array.from(document.querySelectorAll('article section[id] h2')).map(
+				(h2) => h2.textContent!.replace(/\s+/g, ' ').trim()
+			)
+		).toEqual(['1 Договорённость', '2 Передачи и сбои', '3 Итог', '4 Потом'])
+	})
+
+	it('heads the document with its title, purpose, progress and course', async () => {
+		await openPage()
+		expect(document.querySelector('h1')!.textContent).toBe('Регламент передачи')
+		const text = document.body.textContent!
+		expect(text).toContain('Как работа переходит из рук в руки.')
+		expect(text).toContain('Done 1 of 4 sections')
+		expect(text).toContain('Передача работы')
+		expect(text).toMatch(/Changed .*2026/)
+		const segments = document.querySelectorAll(
+			'[data-testid="progress"] > span'
+		)
+		expect(Array.from(segments).map((s) => s.getAttribute('title'))).toEqual([
+			'Договорённость',
+			'Передачи и сбои',
+			'Итог',
+			'Потом',
+		])
+	})
+
+	it('hides empty answers; the switch shows them and opens the gaps panel', async () => {
+		await openPage()
+		expect(byText('p', 'С кем договорились')).toBeUndefined()
+		expect(byText('h2', 'What is left to fill in')).toBeUndefined()
+		const control = toggle()
+		expect(control.getAttribute('aria-checked')).toBe('false')
+		// The required gaps: «С кем договорились» and the first row's «Мера».
+		expect(control.textContent).toContain('2')
+		control.click()
+		await flushPromises()
+		expect(control.getAttribute('aria-checked')).toBe('true')
+		expect(answerOf('С кем договорились')?.textContent).toContain(
+			'Add an answer'
+		)
+		expect(byText('h2', 'What is left to fill in')).toBeDefined()
+	})
+
+	it('names a conditional answer required only once its condition is filled', async () => {
+		await openPage()
+		toggle().click()
+		await flushPromises()
+		expect(answerOf('Причина')!.textContent).not.toContain('needed')
+		server.doc.blocks[0].rows === 'one' &&
+			(server.doc.blocks[0].values.kind = 'Сбой')
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(answerOf('Причина')!.textContent).toContain(
+			'needed since “Вид сбоя” is filled'
+		)
+	})
+
+	it('opens the field on a click on an answer', async () => {
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		expect(field.value).toBe('Марина')
+		expect(document.activeElement).toBe(field)
+	})
+
+	it('scrolls to the section the address names', async () => {
+		await openPage('/documents/c1/handoff_doc/summary')
+		expect(scrolled.map((el) => el.id)).toEqual(['section-summary'])
+	})
+
+	it('opens at the top for a section it does not know', async () => {
+		await openPage('/documents/c1/handoff_doc/gone')
+		expect(scrolled.map((el) => el.getAttribute('data-testid'))).toEqual([
+			'document-page',
+		])
+	})
+
+	it('goes back to the top when the address no longer names a place', async () => {
+		await openPage('/documents/c1/handoff_doc/summary')
+		await router.push('/documents/c1/handoff_doc')
+		await flushPromises()
+		expect(
+			scrolled.map((el) => el.id || el.getAttribute('data-testid'))
+		).toEqual(['section-summary', 'document-page'])
+	})
+
+	it('takes an old #block- link to its section', async () => {
+		await openPage('/documents/c1/handoff_doc#block-handoffs')
+		expect(scrolled.map((el) => el.id)).toEqual(['section-handoffs'])
+	})
+
+	it('opens the collapsed card a #record- link names', async () => {
+		await openPage('/documents/c1/handoff_doc#record-handoffs-A2')
+		expect(scrolled.map((el) => el.id)).toEqual(['record-handoffs-A2'])
+		const card = document.querySelector('#record-handoffs-A2 h3 > button')!
+		expect(card.getAttribute('aria-expanded')).toBe('true')
+	})
+
+	it('lets a link from the contents win over the section in the path', async () => {
+		// Opened in a new tab from a page the lesson opened at «summary».
+		await openPage('/documents/c1/handoff_doc/summary#section-later')
+		expect(scrolled.map((el) => el.id)).toEqual(['section-later'])
+	})
+
+	it('scrolls again when the address changes on the page', async () => {
+		await openPage()
+		scrolled = []
+		await router.push('/documents/c1/handoff_doc/later')
+		await flushPromises()
+		expect(scrolled.map((el) => el.id)).toEqual(['section-later'])
+	})
+})
+
+describe('the save status', () => {
+	async function editOwner(text: string) {
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = text
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		byText('button', 'Save')!.click()
+	}
+
+	it('says «Saving…», then «Saved at …» once the server took it', async () => {
+		let land!: () => void
+		call.mockImplementation(
+			(_m: string, args: never) =>
+				new Promise((resolve) => (land = () => resolve(apply(args))))
+		)
+		await openPage()
+		expect(status()).toBe('')
+		await editOwner('Олег')
+		await flushPromises()
+		expect(status()).toBe('Saving…')
+		land()
+		await flushPromises()
+		expect(status()).toMatch(/^Saved at \S/)
+	})
+
+	it('says «Not saved» when the server refused the write', async () => {
+		call.mockResolvedValue({ ok: false, error: { message: 'Нельзя' } })
+		await openPage()
+		await editOwner('Олег')
+		await flushPromises()
+		expect(status()).toBe('Not saved')
+	})
+
+	it('says when the agent wrote, as the live update brings it', async () => {
+		await openPage()
+		server.doc.blocks[3].rows === 'one' &&
+			(server.doc.blocks[3].values = { text: 'Агент' })
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(status()).toMatch(/^The agent wrote at \S/)
+	})
+
+	it('keeps «Not saved» over the agent’s write while a refused text waits', async () => {
+		call.mockResolvedValue({ ok: false, error: { message: 'Нельзя' } })
+		await openPage()
+		await editOwner('Олег')
+		await flushPromises()
+		server.doc.blocks[3].rows === 'one' &&
+			(server.doc.blocks[3].values = { text: 'Агент' })
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(document.body.textContent).toContain('Агент')
+		expect(status()).toBe('Not saved')
+	})
+
+	it('gives the student a text whose record was deleted under it', async () => {
+		await openPage()
+		const card = document.querySelector('#record-handoffs-A1')!
+		const step = Array.from(card.querySelectorAll('p')).find(
+			(p) => p.textContent === 'Передача'
+		)!
+		document
+			.querySelector<HTMLElement>(`[aria-describedby~="${step.id}"]`)!
+			.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Замеры цеху'
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		if (server.doc.blocks[1].rows === 'many')
+			server.doc.blocks[1].items = server.doc.blocks[1].items.slice(1)
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(toast.error).toHaveBeenCalledTimes(1)
+		const [message] = toast.error.mock.calls[0] as [{ children: string }]
+		expect(message.children).toBe(
+			'This record was deleted while you were writing. Your text: “Замеры цеху”'
+		)
+	})
+
+	it('reads nothing for a guest, and asks them to log in', async () => {
+		session.isLoggedIn = false
+		await openPage()
+		expect(server.reads).toBe(0)
+		expect(document.body.textContent).toContain('Log in')
+		expect(document.querySelector('article section')).toBeNull()
+	})
+
+	it('tells a failed load once', async () => {
+		server.readFails = true
+		await openPage()
+		expect(toast.error).toHaveBeenCalledTimes(1)
+		expect(toast.error).toHaveBeenCalledWith('Could not load the document')
+	})
+})
+
+describe('the header', () => {
+	it('keeps the contents beside the document on a wide screen', async () => {
+		await openPage()
+		expect(
+			document.querySelector('[aria-controls="document-contents-panel"]')
+		).toBeNull()
+		expect(
+			document.querySelector('nav[aria-label="Document contents"]')
+		).not.toBeNull()
+	})
+
+	it('slides the contents out from a header button below 900px', async () => {
+		screen.width = 800
+		await openPage()
+		const button = document.querySelector<HTMLElement>(
+			'[aria-controls="document-contents-panel"]'
+		)!
+		expect(button.getAttribute('aria-expanded')).toBe('false')
+		button.click()
+		await flushPromises()
+		expect(button.getAttribute('aria-expanded')).toBe('true')
+		expect(document.getElementById('document-contents-panel')).not.toBeNull()
+	})
+
+	it('downloads the document as a workbook or as markdown', async () => {
+		await openPage()
+		const items = [
+			...document.querySelectorAll(
+				'[data-testid="downloads"] [role="menuitem"]'
+			),
+		].map((el) => el.textContent)
+		expect(items).toEqual(['Excel workbook (.xlsx)', 'Markdown (.md)'])
+	})
+
+	it('names the document in the breadcrumbs', async () => {
+		await openPage()
+		expect(document.querySelector('header nav')!.textContent).toBe(
+			'My documents / Регламент передачи'
+		)
+	})
+})
+
+describe('«Return»', () => {
+	const toastBox = () => document.querySelector('[data-testid="undo-toast"]')
+
+	it('offers a deleted record back once the server took the deletion', async () => {
+		let deleted!: () => void
+		call.mockImplementation((_m: string, args: { delete_rows?: string[] }) =>
+			args.delete_rows
+				? new Promise(
+						(resolve) => (deleted = () => resolve(apply(args as never)))
+				  )
+				: Promise.resolve(apply(args as never))
+		)
+		await openPage()
+		const card = document.querySelector('#record-handoffs-A1')!
+		Array.from(card.querySelectorAll('button'))
+			.find((b) => b.textContent!.trim() === 'Delete record')!
+			.click()
+		await flushPromises()
+		expect(toastBox()).toBeNull()
+		deleted()
+		await flushPromises()
+		expect(toastBox()!.textContent).toContain(
+			'Record “Замеры менеджеру” deleted'
+		)
+		Array.from(toastBox()!.querySelectorAll('button'))
+			.find((b) => b.textContent!.trim() === 'Return')!
+			.click()
+		await flushPromises()
+		expect(call).toHaveBeenLastCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({
+				key: 'handoffs',
+				rows: [{ step: 'Замеры менеджеру' }],
+			})
+		)
+		expect(toastBox()).toBeNull()
+	})
+
+	it('offers a discarded edit back, and brings the draft', async () => {
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		byText('button', 'Discard')!.click()
+		await flushPromises()
+		expect(document.querySelector('textarea')).toBeNull()
+		expect(toastBox()!.textContent).toContain('Edit discarded')
+		Array.from(toastBox()!.querySelectorAll('button'))
+			.find((b) => b.textContent!.trim() === 'Return')!
+			.click()
+		await flushPromises()
+		expect(document.querySelector('textarea')!.value).toBe('Олег')
+	})
+
+	it('keeps the offer while an answer in conflict holds the draft back', async () => {
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		let field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		byText('button', 'Discard')!.click()
+		await flushPromises()
+		// Another answer opened, and the agent writes into it meanwhile.
+		const step = Array.from(
+			document.querySelectorAll('#record-handoffs-A1 p')
+		).find((p) => p.textContent === 'Передача')!
+		document
+			.querySelector<HTMLElement>(`[aria-describedby~="${step.id}"]`)!
+			.click()
+		await flushPromises()
+		field = document.querySelector('textarea')!
+		if (server.doc.blocks[1].rows === 'many')
+			server.doc.blocks[1].items[0].step = 'Агент'
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(document.body.textContent).toContain(
+			'While you were writing, the agent changed this answer'
+		)
+		Array.from(toastBox()!.querySelectorAll('button'))
+			.find((b) => b.textContent!.trim() === 'Return')!
+			.click()
+		await flushPromises()
+		expect(document.activeElement).toBe(field)
+		expect(toastBox()!.textContent).toContain('Edit discarded')
+	})
+
+	it('takes no clicks while the contents slide over it', async () => {
+		screen.width = 800
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		byText('button', 'Discard')!.click()
+		await flushPromises()
+		const region = toastBox()!.parentElement!
+		expect(region.hasAttribute('inert')).toBe(false)
+		document
+			.querySelector<HTMLElement>('[aria-controls="document-contents-panel"]')!
+			.click()
+		await flushPromises()
+		expect(region.hasAttribute('inert')).toBe(true)
+	})
+
+	it('keeps one offer at a time', async () => {
+		await openPage()
+		for (const text of ['Олег', 'Анна']) {
+			answerOf('Кто отвечает')!.click()
+			await flushPromises()
+			const field = document.querySelector('textarea')!
+			field.value = text
+			field.dispatchEvent(new Event('input'))
+			await flushPromises()
+			byText('button', 'Discard')!.click()
+			await flushPromises()
+		}
+		expect(
+			document.querySelectorAll('[data-testid="undo-toast"]')
+		).toHaveLength(1)
+	})
+})
+
+describe('leaving with an open edit', () => {
+	async function typeOwner(text: string) {
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = text
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+	}
+
+	it('saves the draft before it goes', async () => {
+		await openPage()
+		await typeOwner('Олег')
+		await router.push('/documents')
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({ key: 'deal', fields: { owner: 'Олег' } })
+		)
+		expect(router.currentRoute.value.name).toBe('Documents')
+	})
+
+	it('asks before leaving a text the server refused', async () => {
+		call.mockResolvedValue({ ok: false, error: { message: 'Нельзя' } })
+		const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+		await openPage()
+		await typeOwner('Олег')
+		await router.push('/documents')
+		await flushPromises()
+		expect(confirm).toHaveBeenCalledTimes(1)
+		expect(router.currentRoute.value.name).toBe('Document')
+	})
+
+	it('asks rather than waits for a save that does not come back', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		try {
+			const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+			await openPage()
+			await typeOwner('Олег')
+			call.mockImplementation(() => new Promise(() => {}))
+			void router.push('/documents')
+			await flushPromises()
+			expect(confirm).not.toHaveBeenCalled()
+			await vi.advanceTimersByTimeAsync(8000)
+			await flushPromises()
+			expect(confirm).toHaveBeenCalledTimes(1)
+			expect(router.currentRoute.value.name).toBe('Document')
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('leaves without asking when nothing is unsaved', async () => {
+		const confirm = vi.spyOn(window, 'confirm')
+		await openPage()
+		await router.push('/documents')
+		await flushPromises()
+		expect(confirm).not.toHaveBeenCalled()
+		expect(router.currentRoute.value.name).toBe('Documents')
+	})
+
+	it('lets the address change within the document without saving', async () => {
+		await openPage()
+		await typeOwner('Олег')
+		await router.push('/documents/c1/handoff_doc/later')
+		await flushPromises()
+		expect(call).not.toHaveBeenCalled()
+		expect(document.querySelector('textarea')!.value).toBe('Олег')
+	})
+
+	it('holds the tab from closing only while something is unsaved', async () => {
+		await openPage()
+		const unload = () => {
+			const event = new Event('beforeunload', { cancelable: true })
+			window.dispatchEvent(event)
+			return event.defaultPrevented
+		}
+		expect(unload()).toBe(false)
+		await typeOwner('Олег')
+		expect(unload()).toBe(true)
+	})
+})
+
+describe('DocUndoToast', () => {
+	function offered() {
+		const onReturn = vi.fn(() => true)
+		const view = mount(DocUndoToast, {
+			props: { offer: { id: 1, message: 'Edit discarded', onReturn } },
+			attachTo: document.body,
+			global: { mocks: { __: globalThis.__ } },
+		})
+		mounted.push(view)
+		return { view, onReturn }
+	}
+	const box = () =>
+		document.querySelector<HTMLElement>('[data-testid="undo-toast"]')!
+
+	it('goes after eight seconds of being left alone', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		try {
+			const { view } = offered()
+			await vi.advanceTimersByTimeAsync(7999)
+			expect(view.emitted('close')).toBeUndefined()
+			await vi.advanceTimersByTimeAsync(1)
+			expect(view.emitted('close')).toHaveLength(1)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('waits while it is focused, even after the pointer leaves it', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		try {
+			const { view } = offered()
+			box().querySelector('button')!.focus()
+			box().dispatchEvent(new MouseEvent('mouseenter'))
+			box().dispatchEvent(new MouseEvent('mouseleave'))
+			await vi.advanceTimersByTimeAsync(20000)
+			expect(view.emitted('close')).toBeUndefined()
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('waits while a modal is open over it', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		try {
+			const { view } = offered()
+			await view.setProps({ blocked: true })
+			await vi.advanceTimersByTimeAsync(20000)
+			expect(view.emitted('close')).toBeUndefined()
+			await view.setProps({ blocked: false })
+			await vi.advanceTimersByTimeAsync(8000)
+			expect(view.emitted('close')).toHaveLength(1)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('waits while it is hovered, even after the focus leaves it', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		try {
+			const { view } = offered()
+			box().dispatchEvent(new MouseEvent('mouseenter'))
+			box().querySelector('button')!.focus()
+			box().querySelector('button')!.blur()
+			await vi.advanceTimersByTimeAsync(20000)
+			expect(view.emitted('close')).toBeUndefined()
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+})

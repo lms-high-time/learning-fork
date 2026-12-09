@@ -51,7 +51,7 @@
 								>
 									<span
 										class="size-2 shrink-0 rounded-full"
-										:class="DOT[item.state]"
+										:class="STATE_DOT[item.state]"
 										aria-hidden="true"
 									/>
 									<span class="min-w-0 flex-1"
@@ -125,6 +125,7 @@ import {
 	recordTitle,
 	sectionAnchor,
 	sectionState,
+	STATE_DOT,
 	type SectionState,
 } from '@/utils/documentView'
 
@@ -168,11 +169,6 @@ const WORD_CLASS: Record<SectionState, string> = {
 	done: 'text-ink-gray-7',
 	draft: 'text-ink-amber-8',
 	empty: 'text-ink-gray-6',
-}
-const DOT: Record<SectionState, string> = {
-	done: 'bg-surface-teal-7',
-	draft: 'bg-surface-amber-5',
-	empty: 'bg-surface-gray-4',
 }
 
 const items = computed(() =>

@@ -498,7 +498,14 @@ function focus() {
 		root.value?.querySelector<HTMLElement>('button, textarea')
 	target?.focus()
 }
-defineExpose({ focus })
+/**
+ * For the page to open a card its address leads to (`#record-…`): the
+ * reader came for what is inside. A card on its way out stays as it is.
+ */
+function expand() {
+	if (!removing.value) open.value = true
+}
+defineExpose({ focus, expand })
 
 let alive = true
 onBeforeUnmount(() => (alive = false))
