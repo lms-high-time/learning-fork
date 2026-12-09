@@ -27,6 +27,13 @@ export interface DocRecord {
 /** The id a «one» section's single record goes by. */
 export const ONE_RECORD = 'one'
 
+/** The element id of a section on the page: the contents and links go there. */
+export const sectionAnchor = (block: string) => `section-${block}`
+
+/** The element id of a «many» section's record card. */
+export const recordAnchor = (block: string, record: string) =>
+	`record-${block}-${record}`
+
 /** Both kinds of section as records, so gaps and states treat them alike. */
 export const recordsOf = (block: DocBlock): DocRecord[] =>
 	isMany(block)

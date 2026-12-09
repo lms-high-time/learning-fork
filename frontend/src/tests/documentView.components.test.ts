@@ -10,6 +10,7 @@ import {
 import {
 	flushPromises,
 	mount,
+	RouterLinkStub,
 	type DOMWrapper,
 	type VueWrapper,
 } from '@vue/test-utils'
@@ -20,7 +21,12 @@ import type {
 	ManyBlock,
 	OneBlock,
 } from '@/utils/documentTable'
-import { ONE_RECORD, recordsOf } from '@/utils/documentView'
+import {
+	documentGaps,
+	nextEmptySection,
+	ONE_RECORD,
+	recordsOf,
+} from '@/utils/documentView'
 import {
 	answerId,
 	useAnswerEditor,
@@ -29,6 +35,26 @@ import {
 } from '@/composables/useAnswerEditor'
 import DocAnswer from '@/components/Documents/DocAnswer.vue'
 import DocRecord from '@/components/Documents/DocRecord.vue'
+import DocSection, {
+	type SectionRemoved,
+} from '@/components/Documents/DocSection.vue'
+import GapsPanel from '@/components/Documents/GapsPanel.vue'
+import DocOutline from '@/components/Documents/DocOutline.vue'
+
+const { toast, screen } = vi.hoisted(() => ({
+	toast: { success: vi.fn(), error: vi.fn() },
+	screen: { mobile: false },
+}))
+
+vi.mock('frappe-ui', () => ({ toast }))
+
+vi.mock('@/utils/composables', async () => {
+	const { computed } = await import('vue')
+	return {
+		MOBILE_BREAKPOINT: 640,
+		useScreenSize: () => ({ isMobile: computed(() => screen.mobile) }),
+	}
+})
 
 // learning-services#920: the course document read whole, each answer edited
 // in place on click (design §1, §2, §3). The components run on a real
@@ -87,6 +113,7 @@ let api: {
 	showsOpened: ReturnType<typeof ref<boolean>>
 	setField: ReturnType<typeof vi.fn>
 	setCell: ReturnType<typeof vi.fn>
+	addRow: ReturnType<typeof vi.fn>
 	deleteRow: ReturnType<typeof vi.fn>
 }
 let editor: AnswerEditor
@@ -108,6 +135,26 @@ function withoutRow(key: string, id: string) {
 		),
 	}
 	return taken
+}
+
+let rowsAdded = 0
+
+/**
+ * As `useDocument`'s `addRow`: the read back, done before it resolves, has
+ * the new row, under an id the server gave it.
+ */
+function withRow(key: string, values: Record<string, string>) {
+	const id = `N${++rowsAdded}`
+	const doc = api.document.value!
+	api.document.value = {
+		...doc,
+		blocks: doc.blocks.map((b) =>
+			b.key === key && b.rows === 'many'
+				? { ...b, items: [...b.items, { id, ...values }] }
+				: b
+		),
+	}
+	return id
 }
 
 /** As `useDocument`'s `setCell`: the row shows the text at once. */
@@ -149,8 +196,13 @@ beforeEach(() => {
 		showsOpened: ref(true),
 		setField: vi.fn(async () => taken),
 		setCell: vi.fn(async () => taken),
+		addRow: vi.fn(async (key: string, values: Record<string, string>) =>
+			withRow(key, values)
+		),
 		deleteRow: vi.fn(async (key: string, id: string) => withoutRow(key, id)),
 	}
+	screen.mobile = false
+	rowsAdded = 0
 	editor = scope.run(() => useAnswerEditor(api as unknown as AnswerApi))!
 })
 
@@ -158,6 +210,9 @@ afterEach(() => {
 	for (const view of mounted.splice(0)) view.unmount()
 	scope.stop()
 	vi.restoreAllMocks()
+	vi.unstubAllGlobals()
+	toast.success.mockReset()
+	toast.error.mockReset()
 	document.body.innerHTML = ''
 })
 
@@ -1512,5 +1567,1067 @@ describe('DocRecord', () => {
 		withSections(grouped(() => 'Передача'))
 		await flushPromises()
 		expect(view.findAll('h4')).toHaveLength(0)
+	})
+})
+
+const LESSON = { number: 5, title: 'Передать работу', route: '/lesson/5' }
+
+/** A section as the page renders it, from the document as it stands. */
+function section(
+	key: string,
+	props: Partial<{
+		showEmpty: boolean
+		next: boolean
+		currentLesson: string | null
+		lesson: typeof LESSON | null
+	}> = {}
+) {
+	const removed = vi.fn<(entry: SectionRemoved) => void>()
+	const showEmpty = ref(props.showEmpty ?? false)
+	const Host = defineComponent({
+		setup: () => () => {
+			const doc = api.document.value!
+			const i = doc.blocks.findIndex((b) => b.key === key)
+			return h(DocSection, {
+				block: doc.blocks[i],
+				number: i + 1,
+				documentTitle: doc.title,
+				lesson: props.lesson === undefined ? LESSON : props.lesson,
+				currentLesson: props.currentLesson ?? null,
+				next: props.next ?? false,
+				showEmpty: showEmpty.value,
+				editor,
+				api,
+				onRemoved: removed,
+			})
+		},
+	})
+	const view = mount(Host, {
+		attachTo: document.body,
+		global: { mocks: { __ }, stubs: { 'router-link': RouterLinkStub } },
+	})
+	mounted.push(view)
+	return { view, removed, showEmpty }
+}
+
+const blankDeal = () => deal({ owner: '', kind: '', cause: '' })
+const blankHandoffs = (): ManyBlock => ({ ...handoffs(), items: [] })
+
+describe('DocSection', () => {
+	beforeEach(() =>
+		withSections(handoffs(), deal({ owner: 'Марина', kind: 'Сбой', cause: '' }))
+	)
+
+	const heading = (view: VueWrapper) => view.get('h2')
+	const cards = (view: VueWrapper) => view.findAll('h3 > button')
+
+	it('heads the section with its number, title, description and lesson', () => {
+		withSections({ ...handoffs(), description: 'Кто кому что передаёт.' })
+		const { view } = section('handoffs')
+		expect(view.get('section').attributes('id')).toBe('section-handoffs')
+		expect(heading(view).text()).toBe('1 Передачи и сбои')
+		expect(view.text()).toContain('Кто кому что передаёт.')
+		const lesson = view.getComponent(RouterLinkStub)
+		expect(lesson.props('to')).toBe('/lesson/5')
+		expect(lesson.text()).toBe('Lesson 5 · “Передать работу”')
+		// A row is written, the server does not count it done: a draft.
+		expect(view.text()).toContain('draft')
+	})
+
+	it('says when its lesson is the one the student is on', () => {
+		const { view } = section('handoffs', { currentLesson: 'L5' })
+		expect(view.getComponent(RouterLinkStub).text()).toBe(
+			'Now in the course · Lesson 5 · “Передать работу”'
+		)
+	})
+
+	it('has no chip once done', () => {
+		withSections({ ...handoffs(), filled: true })
+		const { view } = section('handoffs')
+		expect(view.text()).not.toContain('draft')
+		expect(view.text()).not.toContain('empty')
+	})
+
+	it('shows a record card per row, the only one expanded', () => {
+		expect(cards(section('handoffs').view)).toHaveLength(3)
+		withSections({ ...handoffs(), items: [handoffs().items[1]] })
+		const { view } = section('handoffs')
+		expect(cards(view)).toHaveLength(1)
+		expect(cards(view)[0].attributes('aria-expanded')).toBe('true')
+	})
+
+	it('shows a «one» section as its answers', () => {
+		const { view } = section('deal')
+		expect(view.findAll('h3 > button')).toHaveLength(0)
+		expect(view.text()).toContain('Марина')
+	})
+
+	it('adds a record at the end and opens its first question', async () => {
+		const { view } = section('handoffs')
+		await button(view, 'Add record').trigger('click')
+		await flushPromises()
+		expect(api.addRow).toHaveBeenCalledWith('handoffs', {})
+		expect(cards(view)).toHaveLength(4)
+		expect(editor.editing.value).toBe(answerId('handoffs', 'N1', 'who'))
+		expect(document.activeElement).toBe(view.get('textarea').element)
+	})
+
+	it('adds one record for a double click', async () => {
+		let land = () => {}
+		api.addRow.mockImplementation(
+			(key: string, values: Record<string, string>) =>
+				new Promise((resolve) => (land = () => resolve(withRow(key, values))))
+		)
+		const { view } = section('handoffs')
+		const add = button(view, 'Add record')
+		await add.trigger('click')
+		await add.trigger('click')
+		land()
+		await flushPromises()
+		expect(api.addRow).toHaveBeenCalledTimes(1)
+	})
+
+	it('adds no second record while the first is not read yet', async () => {
+		// Created, but the read back failed: the page does not have it.
+		api.addRow.mockResolvedValueOnce('N9')
+		const { view } = section('handoffs')
+		const add = button(view, 'Add record')
+		await add.trigger('click')
+		await flushPromises()
+		expect(add.attributes('aria-disabled')).toBe('true')
+		expect(editor.editing.value).toBe(null)
+		await add.trigger('click')
+		await flushPromises()
+		expect(api.addRow).toHaveBeenCalledTimes(1)
+		// The next read brings it, and its first question opens.
+		withSections({ ...handoffs(), items: [...handoffs().items, { id: 'N9' }] })
+		await flushPromises()
+		expect(add.attributes('aria-disabled')).toBeUndefined()
+		expect(editor.editing.value).toBe(answerId('handoffs', 'N9', 'who'))
+	})
+
+	it('waits no more once a read shows the unread row deleted', async () => {
+		api.addRow.mockResolvedValueOnce('N9')
+		const { view } = section('handoffs')
+		const add = button(view, 'Add record')
+		await add.trigger('click')
+		await flushPromises()
+		withSections(handoffs())
+		await flushPromises()
+		expect(add.attributes('aria-disabled')).toBeUndefined()
+		expect(editor.editing.value).toBe(null)
+	})
+
+	it('waits for nothing when the read back shows the new row deleted', async () => {
+		// The agent deleted the row before the read back: the read has none.
+		api.addRow.mockImplementationOnce(async () => {
+			withSections(handoffs())
+			return 'N9'
+		})
+		const { view } = section('handoffs')
+		const add = button(view, 'Add record')
+		await add.trigger('click')
+		await flushPromises()
+		expect(add.attributes('aria-disabled')).toBeUndefined()
+	})
+
+	it('adds again after the record it added was deleted', async () => {
+		const { view } = section('handoffs')
+		await button(view, 'Add record').trigger('click')
+		await flushPromises()
+		const added = view.findAllComponents(DocRecord)[3]
+		editor.cancel()
+		await button(added, 'Delete record').trigger('click')
+		await flushPromises()
+		await button(view, 'Add record').trigger('click')
+		await flushPromises()
+		expect(api.addRow).toHaveBeenCalledTimes(2)
+	})
+
+	it('opens no new record over an answer opened while it was on its way', async () => {
+		let land = () => {}
+		api.addRow.mockImplementation(
+			(key: string, values: Record<string, string>) =>
+				new Promise((resolve) => (land = () => resolve(withRow(key, values))))
+		)
+		const { view } = section('handoffs')
+		await button(view, 'Add record').trigger('click')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		land()
+		await flushPromises()
+		// The row is there, its question waits: the student is writing.
+		expect(cards(view)).toHaveLength(4)
+		expect(editor.editing.value).toBe(answerId('handoffs', 'A1', 'note'))
+	})
+
+	it('stays open when the last answer is cleared under an open one', async () => {
+		withSections(deal({ owner: 'Марина', kind: '', cause: '' }))
+		const { view } = section('deal')
+		editor.open(OWNER)
+		await flushPromises()
+		// The agent clears the answer the student has open.
+		agentWrites({ owner: '' })
+		await flushPromises()
+		expect(view.text()).not.toContain('Filled in lesson')
+		expect(view.find('textarea').exists()).toBe(true)
+	})
+
+	it('has no «Add record» in a «one» section', () => {
+		const { view } = section('deal')
+		expect(view.findAll('button').some((b) => b.text() === 'Add record')).toBe(
+			false
+		)
+	})
+
+	describe('not started', () => {
+		beforeEach(() => withSections(blankHandoffs(), blankDeal()))
+
+		const quiet = (view: VueWrapper) =>
+			view.findAll('p').find((p) => p.text().startsWith('Filled in lesson'))
+
+		it('is one quiet block that names its lesson, with an «empty» chip', () => {
+			const { view } = section('deal', { lesson: { ...LESSON, number: 12 } })
+			expect(quiet(view)?.text()).toBe('Filled in lesson 12 of the course.')
+			expect(view.text()).toContain('empty')
+			// No questions, no cards, no «Add record»: nothing to read yet.
+			expect(view.text()).not.toContain('Add an answer')
+			expect(view.text()).not.toContain('Add record')
+		})
+
+		it('says it is not started when its lesson is not known', () => {
+			const { view } = section('deal', { lesson: null })
+			expect(quiet(view)).toBeUndefined()
+			expect(view.text()).toContain('Nothing is written here yet.')
+		})
+
+		it('offers the agent and the hand on the next empty section only', () => {
+			const next = section('deal', { next: true }).view
+			expect(next.findAll('button').map((b) => b.text())).toEqual([
+				'Fill in with the agent',
+				'By hand',
+			])
+			const later = section('handoffs').view
+			expect(later.findAll('button').map((b) => b.text())).toEqual([
+				'Start early',
+			])
+		})
+
+		it('shows its questions instead with empty answers shown', async () => {
+			const { view, showEmpty } = section('deal')
+			showEmpty.value = true
+			await flushPromises()
+			expect(quiet(view)).toBeUndefined()
+			const empties = view
+				.findAll('button')
+				.filter((b) => b.text().startsWith('Add an answer'))
+			expect(empties).toHaveLength(3)
+		})
+
+		it('opens a «one»’s first question by hand, its questions in view', async () => {
+			const { view } = section('deal', { next: true })
+			await button(view, 'By hand').trigger('click')
+			await flushPromises()
+			expect(editor.editing.value).toBe(answerId('deal', ONE_RECORD, 'owner'))
+			expect(document.activeElement).toBe(view.get('textarea').element)
+			expect(quiet(view)).toBeUndefined()
+			const empties = view
+				.findAll('button')
+				.filter((b) => b.text().startsWith('Add an answer'))
+			expect(empties).toHaveLength(2)
+		})
+
+		it('starts a «many» early with a record, its first question open', async () => {
+			const { view } = section('handoffs')
+			await button(view, 'Start early').trigger('click')
+			await flushPromises()
+			expect(api.addRow).toHaveBeenCalledWith('handoffs', {})
+			expect(editor.editing.value).toBe(answerId('handoffs', 'N1', 'who'))
+			expect(document.activeElement).toBe(view.get('textarea').element)
+			// Blank, the row leaves the section empty; it stays open all the same.
+			expect(quiet(view)).toBeUndefined()
+			expect(cards(view)).toHaveLength(1)
+		})
+
+		it('starts a «many» on the blank row it has rather than another', async () => {
+			withSections({ ...blankHandoffs(), items: [{ id: 'A3' }] }, blankDeal())
+			const { view } = section('handoffs', { next: true })
+			await button(view, 'By hand').trigger('click')
+			await flushPromises()
+			expect(api.addRow).not.toHaveBeenCalled()
+			expect(editor.editing.value).toBe(answerId('handoffs', 'A3', 'who'))
+		})
+
+		it('shows an answer of its opened from elsewhere', async () => {
+			const { view } = section('deal')
+			// An undo, after the switch went off, opens the answer again.
+			editor.open(OWNER)
+			await flushPromises()
+			expect(quiet(view)).toBeUndefined()
+			expect(view.find('textarea').exists()).toBe(true)
+		})
+
+		it('stays quiet when the editor keeps another answer open', async () => {
+			withSections(blankHandoffs(), blankDeal(), {
+				...handoffs(),
+				key: 'other',
+			})
+			editor.open(answerId('other', 'A1', 'note'))
+			editor.draft.value = 'Пишет'
+			// The agent writes the same answer meanwhile: a conflict.
+			const doc = api.document.value!
+			api.document.value = {
+				...doc,
+				blocks: doc.blocks.map((b) =>
+					b.key === 'other' && b.rows === 'many'
+						? {
+								...b,
+								items: b.items.map((r) =>
+									r.id === 'A1' ? { ...r, note: 'Агент' } : r
+								),
+						  }
+						: b
+				),
+			}
+			await flushPromises()
+			expect(editor.conflict.value).toBe('Агент')
+			const { view } = section('deal', { next: true })
+			await button(view, 'By hand').trigger('click')
+			await flushPromises()
+			expect(quiet(view)).toBeDefined()
+		})
+
+		it('adds no row to start while another answer is in conflict', async () => {
+			withSections(blankHandoffs(), { ...handoffs(), key: 'other' })
+			editor.open(answerId('other', 'A1', 'note'))
+			const doc = api.document.value!
+			api.document.value = {
+				...doc,
+				blocks: doc.blocks.map((b) =>
+					b.key === 'other' && b.rows === 'many'
+						? {
+								...b,
+								items: b.items.map((r) =>
+									r.id === 'A1' ? { ...r, note: 'Агент' } : r
+								),
+						  }
+						: b
+				),
+			}
+			await flushPromises()
+			expect(editor.conflict.value).toBe('Агент')
+			const { view } = section('handoffs', { next: true })
+			await button(view, 'By hand').trigger('click')
+			await flushPromises()
+			expect(api.addRow).not.toHaveBeenCalled()
+			expect(quiet(view)).toBeDefined()
+		})
+
+		it('stays quiet when the row could not be added', async () => {
+			api.addRow.mockResolvedValue(null)
+			const { view } = section('handoffs')
+			await button(view, 'Start early').trigger('click')
+			await flushPromises()
+			expect(quiet(view)).toBeDefined()
+			expect(editor.editing.value).toBe(null)
+		})
+
+		const PROMPT =
+			"Let's fill in the section “Договорённость” of the document “Документ”. Ask me one question at a time and write the answers into the document."
+
+		it('copies a request for the agent and says so', async () => {
+			const writeText = vi.fn(async () => {})
+			vi.stubGlobal('navigator', { clipboard: { writeText } })
+			const { view } = section('deal', { next: true })
+			await button(view, 'Fill in with the agent').trigger('click')
+			await flushPromises()
+			expect(writeText).toHaveBeenCalledWith(PROMPT)
+			expect(toast.success).toHaveBeenCalledWith(
+				'Request copied. Paste it into the chat with your agent.'
+			)
+		})
+
+		it('gives the request to read when it cannot copy', async () => {
+			vi.stubGlobal('navigator', {
+				clipboard: { writeText: vi.fn(async () => Promise.reject()) },
+			})
+			const { view } = section('deal', { next: true })
+			await button(view, 'Fill in with the agent').trigger('click')
+			await flushPromises()
+			// As text, not HTML: the request reaches the student whole.
+			const [message] = toast.error.mock.calls[0]
+			expect(message.children).toBe(
+				`Could not copy. Tell your agent: “${PROMPT}”`
+			)
+		})
+
+		it('gives the request to read with no clipboard at all', async () => {
+			vi.stubGlobal('navigator', {})
+			const { view } = section('deal', { next: true })
+			await button(view, 'Fill in with the agent').trigger('click')
+			await flushPromises()
+			expect(toast.error).toHaveBeenCalledTimes(1)
+		})
+	})
+
+	describe('after a deletion', () => {
+		const titled = (view: VueWrapper, title: string) =>
+			cards(view).find((b) => b.text() === title)!
+
+		it('hands the deleted record over with its section and a way back', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			const [entry] = removed.mock.calls[0]
+			expect(entry.block).toBe('handoffs')
+			expect(entry.title).toBe('Марина')
+			await expect(entry.deleted).resolves.toBe(true)
+			expect(typeof entry.restore).toBe('function')
+		})
+
+		it('moves the focus to the next card', async () => {
+			const { view } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			expect(document.activeElement).toBe(titled(view, 'Олег').element)
+		})
+
+		it('moves the focus to the card before when the last one goes', async () => {
+			withSections({ ...handoffs(), items: handoffs().items.slice(0, 2) })
+			const { view } = section('handoffs')
+			await titled(view, 'Олег').trigger('click')
+			const last = view.findAllComponents(DocRecord)[1]
+			await button(last, 'Delete record').trigger('click')
+			await flushPromises()
+			expect(document.activeElement).toBe(titled(view, 'Марина').element)
+		})
+
+		it('moves the focus to «Add record» when no card is left', async () => {
+			withSections({ ...handoffs(), items: [handoffs().items[0]] })
+			const { view } = section('handoffs')
+			await button(view, 'Delete record').trigger('click')
+			await flushPromises()
+			// Empty again, the section keeps its «Add record» in view rather
+			// than going quiet under the student.
+			expect(document.activeElement).toBe(button(view, 'Add record').element)
+		})
+
+		it('leaves the focus where the student moved it meanwhile', async () => {
+			let done = (_answer: Write) => {}
+			api.deleteRow.mockImplementation(
+				(key: string, id: string) =>
+					new Promise<Write>((resolve) => {
+						done = (answer) => {
+							withoutRow(key, id)
+							resolve(answer)
+						}
+					})
+			)
+			const { view } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			const elsewhere = titled(view, 'Untitled')
+			;(elsewhere.element as HTMLElement).focus()
+			done(taken)
+			await flushPromises()
+			expect(document.activeElement).toBe(elsewhere.element)
+		})
+
+		it('leaves the focus on a card the read back did not take away', async () => {
+			api.deleteRow.mockResolvedValue(taken)
+			const { view } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			const remove = button(first, 'Delete record')
+			;(remove.element as HTMLElement).focus()
+			await remove.trigger('click')
+			await flushPromises()
+			expect(document.activeElement).toBe(remove.element)
+		})
+
+		it('returns the record as a new row, the focus on its card', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			const [entry] = removed.mock.calls[0]
+			await expect(entry.restore()).resolves.toBe(true)
+			await flushPromises()
+			expect(api.addRow).toHaveBeenCalledWith('handoffs', {
+				who: 'Марина',
+				what: 'Замеры',
+				kind: 'Сбой',
+				note: 'Звонит',
+			})
+			expect(document.activeElement).toBe(titled(view, 'Марина').element)
+		})
+
+		it('hands the focus on once a later read takes the card away', async () => {
+			// The read back after the deletion failed: the card stays.
+			api.deleteRow.mockResolvedValue(taken)
+			const { view } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			const remove = button(first, 'Delete record')
+			;(remove.element as HTMLElement).focus()
+			await remove.trigger('click')
+			await flushPromises()
+			expect(document.activeElement).toBe(remove.element)
+			withoutRow('handoffs', 'A1')
+			await flushPromises()
+			expect(document.activeElement).toBe(titled(view, 'Олег').element)
+		})
+
+		it('leaves the focus in an answer opened while the return was on its way', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			let land = () => {}
+			api.addRow.mockImplementation(
+				(key: string, values: Record<string, string>) =>
+					new Promise((resolve) => (land = () => resolve(withRow(key, values))))
+			)
+			const returned = removed.mock.calls[0][0].restore()
+			await flushPromises()
+			editor.open(answerId('handoffs', 'A2', 'note'))
+			await flushPromises()
+			land()
+			await expect(returned).resolves.toBe(true)
+			await flushPromises()
+			expect(editor.editing.value).toBe(answerId('handoffs', 'A2', 'note'))
+			expect(document.activeElement).toBe(view.get('textarea').element)
+		})
+
+		it('focuses the returned card once a later read brings it', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			// Created, but the read back failed.
+			api.addRow.mockResolvedValueOnce('N9')
+			await expect(removed.mock.calls[0][0].restore()).resolves.toBe(true)
+			await flushPromises()
+			withSections({
+				...handoffs(),
+				items: [...handoffs().items.slice(1), { id: 'N9', who: 'Марина' }],
+			})
+			await flushPromises()
+			expect(document.activeElement).toBe(titled(view, 'Марина').element)
+		})
+
+		it('leaves alone an answer opened after «Return» was clicked', async () => {
+			let done = (_answer: Write) => {}
+			api.deleteRow.mockImplementation(
+				(key: string, id: string) =>
+					new Promise<Write>((resolve) => {
+						done = (answer) => {
+							withoutRow(key, id)
+							resolve(answer)
+						}
+					})
+			)
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			// «Return» clicked while the deletion is still on its way.
+			const returned = removed.mock.calls[0][0].restore()
+			editor.open(answerId('handoffs', 'A2', 'note'))
+			await flushPromises()
+			done(taken)
+			await expect(returned).resolves.toBe(true)
+			await flushPromises()
+			expect(editor.editing.value).toBe(answerId('handoffs', 'A2', 'note'))
+			expect(document.activeElement).toBe(view.get('textarea').element)
+		})
+
+		it('returns it once for two calls', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			const [entry] = removed.mock.calls[0]
+			await Promise.all([entry.restore(), entry.restore()])
+			expect(api.addRow).toHaveBeenCalledTimes(1)
+		})
+
+		it('returns nothing the server did not delete', async () => {
+			api.deleteRow.mockResolvedValue(null)
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			await expect(removed.mock.calls[0][0].restore()).resolves.toBe(false)
+			expect(api.addRow).not.toHaveBeenCalled()
+		})
+
+		it('returns nothing once another document opened', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			api.showsOpened.value = false
+			api.showsOpened.value = true
+			await expect(removed.mock.calls[0][0].restore()).resolves.toBe(false)
+			expect(api.addRow).not.toHaveBeenCalled()
+		})
+
+		it('returns nothing once the section left the page', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			view.unmount()
+			mounted.splice(mounted.indexOf(view), 1)
+			await expect(removed.mock.calls[0][0].restore()).resolves.toBe(false)
+			expect(api.addRow).not.toHaveBeenCalled()
+		})
+
+		it('says the return failed when the row could not be added', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			api.addRow.mockResolvedValue(null)
+			await expect(removed.mock.calls[0][0].restore()).resolves.toBe(false)
+		})
+	})
+})
+
+/** The panel over the document's sections, as the page shows it switched on. */
+function gapsPage() {
+	const Host = defineComponent({
+		setup: () => () => {
+			const doc = api.document.value!
+			return h('div', [
+				h(GapsPanel, {
+					gaps: documentGaps(doc.blocks),
+					blocks: doc.blocks,
+					editor,
+				}),
+				...doc.blocks.map((block, i) =>
+					h(DocSection, {
+						key: block.key,
+						block,
+						number: i + 1,
+						documentTitle: doc.title,
+						lesson: null,
+						next: nextEmptySection(doc.blocks) === block.key,
+						// The panel goes with empty answers shown; hidden here,
+						// the card's own gap line would offer the same answer.
+						showEmpty: true,
+						editor,
+						api,
+					})
+				),
+			])
+		},
+	})
+	const view = mount(Host, {
+		attachTo: document.body,
+		global: { mocks: { __ }, stubs: { 'router-link': RouterLinkStub } },
+	})
+	mounted.push(view)
+	return view
+}
+
+describe('GapsPanel', () => {
+	beforeEach(() =>
+		withSections(handoffs(), deal({ owner: '', kind: 'Сбой', cause: '' }))
+	)
+
+	const panel = (view: VueWrapper) => view.getComponent(GapsPanel)
+
+	it('lists each record with a gap under its heading', () => {
+		const view = gapsPage()
+		expect(panel(view).get('h2').text()).toBe('What is left to fill in')
+		expect(
+			panel(view)
+				.findAll('li button')
+				.map((b) => b.text())
+		).toEqual([
+			'Передачи и сбои → Марина — “Причина”',
+			'Договорённость — “Кто отвечает” and “Причина”',
+		])
+	})
+
+	it('opens the first gap of a collapsed card, the focus in its field', async () => {
+		withSections(
+			{
+				...handoffs(),
+				items: [
+					{ id: 'A1', who: 'Марина', what: 'Замеры', kind: 'Сбой' },
+					{ id: 'A2', who: 'Олег', what: 'Смета' },
+				],
+			},
+			deal({ owner: 'Нина' })
+		)
+		const view = gapsPage()
+		const card = view.findAll('h3 > button')[0]
+		// Expanded for its gap at first; the student folds it away.
+		await card.trigger('click')
+		expect(card.attributes('aria-expanded')).toBe('false')
+		await panel(view).get('li button').trigger('click')
+		await flushPromises()
+		expect(editor.editing.value).toBe(answerId('handoffs', 'A1', 'cause'))
+		expect(card.attributes('aria-expanded')).toBe('true')
+		expect(document.activeElement).toBe(view.get('textarea').element)
+	})
+
+	it('says nothing required is left when nothing is', () => {
+		withSections(
+			{ ...handoffs(), items: [{ id: 'A2', who: 'Олег' }] },
+			deal({ owner: 'Нина' })
+		)
+		const view = gapsPage()
+		expect(panel(view).findAll('li')).toHaveLength(0)
+		expect(panel(view).text()).toContain('Everything required is filled in.')
+	})
+
+	it('does not say everything is filled in with a section not started', () => {
+		withSections({ ...handoffs(), items: [] }, deal({ owner: 'Нина' }))
+		const view = gapsPage()
+		expect(panel(view).text()).toContain(
+			'Nothing required is left unanswered in the sections you have started.'
+		)
+	})
+})
+
+/** An `IntersectionObserver` the test drives: it says what is in view. */
+function fakeObserver() {
+	const observers: Observer[] = []
+	class Observer {
+		targets: Element[] = []
+		constructor(
+			public callback: IntersectionObserverCallback,
+			public options: IntersectionObserverInit = {}
+		) {
+			observers.push(this)
+		}
+		observe(el: Element) {
+			this.targets.push(el)
+		}
+		unobserve() {}
+		disconnect() {
+			this.targets = []
+		}
+		fire(entry: (target: Element) => Partial<IntersectionObserverEntry>) {
+			this.callback(
+				this.targets.map(
+					(target) =>
+						({ target, ...entry(target) } as IntersectionObserverEntry)
+				),
+				this as unknown as IntersectionObserver
+			)
+		}
+	}
+	vi.stubGlobal('IntersectionObserver', Observer)
+	// The band across the screen: the one with no thresholds of its own.
+	const band = () =>
+		[...observers].reverse().find((o) => o.options.threshold === undefined)
+	const tail = () =>
+		[...observers].reverse().find((o) => o.options.threshold !== undefined)
+	return {
+		/** Sections now in the band, by key; the rest are out of it. */
+		inView(...keys: string[]) {
+			band()!.fire((target) => ({
+				isIntersecting: keys.includes(target.id.slice('section-'.length)),
+			}))
+		},
+		/** The last section in sight whole, or not. */
+		lastWhole(whole: boolean) {
+			tail()!.fire(() => ({
+				isIntersecting: whole,
+				intersectionRatio: whole ? 1 : 0.5,
+			}))
+		},
+		watched: () => band()?.targets ?? [],
+		watchedTail: () => tail()?.targets ?? [],
+	}
+}
+
+/** The outline beside the document's sections, as the page lays them out. */
+function outlinePage(currentLesson: string | null = null) {
+	const Host = defineComponent({
+		setup: () => () => {
+			const doc = api.document.value!
+			return h('div', [
+				h(DocOutline, { blocks: doc.blocks, currentLesson }),
+				...doc.blocks.map((block) =>
+					h('section', { key: block.key, id: `section-${block.key}` }, [
+						h('h2', block.title),
+					])
+				),
+			])
+		},
+	})
+	const view = mount(Host, {
+		attachTo: document.body,
+		global: { mocks: { __ } },
+	})
+	mounted.push(view)
+	return view
+}
+
+describe('DocOutline', () => {
+	beforeEach(() => {
+		withSections(
+			handoffs(),
+			{ ...deal({ owner: 'Марина' }), filled: true },
+			{ ...blankHandoffs(), key: 'later', title: 'Проверка', lesson: 'L9' }
+		)
+		Element.prototype.scrollIntoView = vi.fn()
+	})
+
+	const outline = (view: VueWrapper) => view.getComponent(DocOutline)
+	const links = (view: VueWrapper) => outline(view).findAll('a')
+	const sectionLinks = (view: VueWrapper) =>
+		links(view).filter((a) => a.attributes('href')!.startsWith('#section-'))
+	const link = (view: VueWrapper, href: string) =>
+		links(view).find((a) => a.attributes('href') === href)!
+
+	it('lists the sections in the document’s order, each with its state', () => {
+		const view = outlinePage()
+		expect(outline(view).get('nav').attributes('aria-label')).toBe(
+			'Document contents'
+		)
+		expect(sectionLinks(view).map((a) => a.attributes('href'))).toEqual([
+			'#section-handoffs',
+			'#section-deal',
+			'#section-later',
+		])
+		expect(sectionLinks(view).map((a) => a.text())).toEqual([
+			'1. Передачи и сбои, draft',
+			'2. Договорённость, done',
+			'3. Проверка, empty',
+		])
+		// «Done» is for a screen reader: in sight, the dot says it.
+		const done = link(view, '#section-deal')
+			.findAll('span')
+			.find((span) => span.text() === ', done')!
+		expect(done.classes()).toContain('sr-only')
+	})
+
+	it('marks the section of the lesson the student is on', () => {
+		const view = outlinePage('L4')
+		expect(link(view, '#section-deal').text()).toBe(
+			'2. Договорённость, now, done'
+		)
+	})
+
+	it('lists a «many» section’s records under it', () => {
+		const view = outlinePage()
+		const records = links(view).filter((a) =>
+			a.attributes('href')!.startsWith('#record-')
+		)
+		expect(records.map((a) => [a.attributes('href'), a.text()])).toEqual([
+			['#record-handoffs-A1', 'Марина'],
+			['#record-handoffs-A2', 'Олег'],
+			['#record-handoffs-A3', 'Untitled'],
+		])
+	})
+
+	it('leads a row of a section that does not show it to the section', async () => {
+		// A section not started shows its quiet block, not its blank rows.
+		withSections({ ...blankHandoffs(), items: [{ id: 'A3' }] })
+		const view = outlinePage()
+		await link(view, '#record-handoffs-A3').trigger('click')
+		expect(document.activeElement).toBe(
+			document.getElementById('section-handoffs')
+		)
+	})
+
+	it('takes the reader to the section of a record not in sight', async () => {
+		const view = outlinePage()
+		await link(view, '#record-handoffs-A1').trigger('click')
+		expect(document.activeElement).toBe(
+			document.getElementById('section-handoffs')
+		)
+	})
+
+	it('marks the section in view as the current one', async () => {
+		const observer = fakeObserver()
+		const view = outlinePage()
+		expect(observer.watched().map((el) => el.id)).toEqual([
+			'section-handoffs',
+			'section-deal',
+			'section-later',
+		])
+		const current = () =>
+			sectionLinks(view)
+				.filter((a) => a.attributes('aria-current') === 'true')
+				.map((a) => a.attributes('href'))
+		expect(current()).toEqual([])
+		observer.inView('deal', 'later')
+		await flushPromises()
+		expect(current()).toEqual(['#section-deal'])
+		// Scrolled into a gap between sections: the last one stays current.
+		observer.inView()
+		await flushPromises()
+		expect(current()).toEqual(['#section-deal'])
+	})
+
+	it('marks a short last section current at the end of the page', async () => {
+		const observer = fakeObserver()
+		const view = outlinePage()
+		expect(observer.watchedTail().map((el) => el.id)).toEqual(['section-later'])
+		const current = () =>
+			sectionLinks(view)
+				.filter((a) => a.attributes('aria-current') === 'true')
+				.map((a) => a.attributes('href'))
+		// The section before still fills the band: the page cannot scroll the
+		// last one up to it.
+		observer.inView('deal')
+		observer.lastWhole(true)
+		await flushPromises()
+		expect(current()).toEqual(['#section-later'])
+		observer.lastWhole(false)
+		await flushPromises()
+		expect(current()).toEqual(['#section-deal'])
+	})
+
+	it('marks the section jumped to at once', async () => {
+		fakeObserver()
+		const view = outlinePage()
+		await link(view, '#record-handoffs-A2').trigger('click')
+		expect(link(view, '#section-handoffs').attributes('aria-current')).toBe(
+			'true'
+		)
+	})
+
+	it('watches a section added after it mounted', async () => {
+		const observer = fakeObserver()
+		outlinePage()
+		withSections(...api.document.value!.blocks, {
+			...blankHandoffs(),
+			key: 'extra',
+			title: 'Ещё',
+		})
+		await flushPromises()
+		expect(observer.watched().map((el) => el.id)).toContain('section-extra')
+	})
+
+	it('does without an IntersectionObserver', () => {
+		vi.stubGlobal('IntersectionObserver', undefined)
+		const view = outlinePage()
+		expect(sectionLinks(view)).toHaveLength(3)
+	})
+
+	it('takes the reader and the focus to the section', async () => {
+		const view = outlinePage()
+		await link(view, '#section-deal').trigger('click')
+		const target = document.getElementById('section-deal')!
+		expect(target.scrollIntoView).toHaveBeenCalled()
+		expect(document.activeElement).toBe(target)
+		// Focusable for the jump only: a click inside the section later must
+		// not focus the section itself.
+		target.blur()
+		expect(target.hasAttribute('tabindex')).toBe(false)
+	})
+
+	describe('on a phone', () => {
+		beforeEach(() => (screen.mobile = true))
+
+		const opener = (view: VueWrapper) =>
+			outline(view).get('button[aria-label="Document contents"]')
+		// Out of the app, in <body>: the app goes inert behind it.
+		const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+		const inPanel = (href: string) =>
+			dialog()!.querySelector<HTMLElement>(`a[href="${href}"]`)!
+		const click = async (el: HTMLElement) => {
+			el.click()
+			await flushPromises()
+		}
+
+		it('is a panel that a button opens', async () => {
+			const view = outlinePage()
+			expect(dialog()).toBe(null)
+			expect(opener(view).attributes('aria-expanded')).toBe('false')
+			await opener(view).trigger('click')
+			expect(opener(view).attributes('aria-expanded')).toBe('true')
+			expect(dialog()!.getAttribute('aria-modal')).toBe('true')
+			expect(dialog()!.querySelectorAll('a[href^="#section-"]')).toHaveLength(3)
+		})
+
+		it('takes the focus in as it opens, onto the current section', async () => {
+			const observer = fakeObserver()
+			const view = outlinePage()
+			observer.inView('deal')
+			await opener(view).trigger('click')
+			await flushPromises()
+			expect(document.activeElement).toBe(inPanel('#section-deal'))
+		})
+
+		it('closes on Esc, the focus back on its button', async () => {
+			const view = outlinePage()
+			;(opener(view).element as HTMLElement).focus()
+			await opener(view).trigger('click')
+			await flushPromises()
+			await key(document.activeElement!, { key: 'Escape' })
+			expect(dialog()).toBe(null)
+			expect(document.activeElement).toBe(opener(view).element)
+		})
+
+		it('still closes on Esc with the focus lost to the page', async () => {
+			const view = outlinePage()
+			await opener(view).trigger('click')
+			await flushPromises()
+			;(document.activeElement as HTMLElement).blur()
+			await key(document.body, { key: 'Escape' })
+			expect(dialog()).toBe(null)
+		})
+
+		it('gives the panel the focus when a read takes its link away', async () => {
+			const view = outlinePage()
+			await opener(view).trigger('click')
+			await flushPromises()
+			inPanel('#record-handoffs-A2').focus()
+			withSections(
+				{ ...handoffs(), items: [handoffs().items[0]] },
+				...api.document.value!.blocks.slice(1)
+			)
+			await flushPromises()
+			expect(document.activeElement).toBe(dialog())
+		})
+
+		it('closes on its close button, the focus back on its opener', async () => {
+			const view = outlinePage()
+			await opener(view).trigger('click')
+			await click(
+				dialog()!.querySelector<HTMLElement>(
+					'button[aria-label="Close contents"]'
+				)!
+			)
+			expect(dialog()).toBe(null)
+			expect(document.activeElement).toBe(opener(view).element)
+		})
+
+		it('closes as a section is chosen, the focus on that section', async () => {
+			const view = outlinePage()
+			await opener(view).trigger('click')
+			await click(inPanel('#section-later'))
+			expect(dialog()).toBe(null)
+			expect(document.activeElement).toBe(
+				document.getElementById('section-later')
+			)
+		})
+
+		it('keeps Tab inside the open panel', async () => {
+			const view = outlinePage()
+			await opener(view).trigger('click')
+			await flushPromises()
+			const inside = [
+				...dialog()!.querySelectorAll<HTMLElement>('a[href], button'),
+			]
+			const last = inside[inside.length - 1]
+			last.focus()
+			const event = await key(last, { key: 'Tab' })
+			expect(event.defaultPrevented).toBe(true)
+			expect(document.activeElement).toBe(inside[0])
+			await key(inside[0], { key: 'Tab', shiftKey: true })
+			expect(document.activeElement).toBe(last)
+		})
 	})
 })

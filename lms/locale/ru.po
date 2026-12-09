@@ -12185,3 +12185,72 @@ msgstr "Без ответа {0} вопроса"
 #: frontend/src/components/Documents/DocRecord.vue
 msgid "Delete record"
 msgstr "Удалить запись"
+
+#: frontend/src/components/Documents/DocSection.vue
+#: frontend/src/components/Documents/DocOutline.vue
+msgid "draft"
+msgstr "черновик"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Lesson {0} · “{1}”"
+msgstr "Урок {0} · «{1}»"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Now in the course · {0}"
+msgstr "Сейчас в курсе · {0}"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Filled in lesson {0} of the course."
+msgstr "Заполняется в уроке {0} курса."
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Nothing is written here yet."
+msgstr "Здесь пока ничего не записано."
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Fill in with the agent"
+msgstr "Заполнить с агентом"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "By hand"
+msgstr "Вручную"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Start early"
+msgstr "Начать раньше"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Add record"
+msgstr "Добавить запись"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Let's fill in the section “{0}” of the document “{1}”. Ask me one question at a time and write the answers into the document."
+msgstr "Давай заполним раздел «{0}» документа «{1}». Задавай вопросы по одному и записывай ответы в документ."
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Request copied. Paste it into the chat with your agent."
+msgstr "Запрос скопирован — вставьте его в чат с агентом."
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Could not copy. Tell your agent: “{0}”"
+msgstr "Скопировать не удалось. Напишите агенту: «{0}»"
+
+#: frontend/src/components/Documents/GapsPanel.vue
+msgid "What is left to fill in"
+msgstr "Что осталось заполнить"
+
+#: frontend/src/components/Documents/GapsPanel.vue
+msgid "Everything required is filled in."
+msgstr "Всё обязательное заполнено."
+
+#: frontend/src/components/Documents/GapsPanel.vue
+msgid "Nothing required is left unanswered in the sections you have started."
+msgstr "В начатых разделах обязательных пробелов нет."
+
+#: frontend/src/components/Documents/DocOutline.vue
+msgid "Contents"
+msgstr "Содержание"
+
+#: frontend/src/components/Documents/DocOutline.vue
+msgid "Close contents"
+msgstr "Закрыть содержание"
