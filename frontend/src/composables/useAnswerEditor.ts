@@ -94,6 +94,9 @@ export function useAnswerEditor(api: AnswerApi) {
 	const dropped = ref<DroppedAnswer[]>([])
 	// Answers whose write, and the read back after it, are in flight.
 	const saving = reactive(new Set<string>())
+	// Answers of a record the student is deleting: they do not open until
+	// the deletion ends (`forget`).
+	const forgotten = new Set<string>()
 	// How many writes each answer has had: an undo older than the last one
 	// would bring back a draft from before it.
 	const writes = new Map<string, number>()
@@ -236,6 +239,7 @@ export function useAnswerEditor(api: AnswerApi) {
 			dropped.value = []
 			saving.clear()
 			writes.clear()
+			forgotten.clear()
 		},
 		// With the route, before anything renders the opened document under
 		// the last one's kept texts.
@@ -298,6 +302,7 @@ export function useAnswerEditor(api: AnswerApi) {
 	 */
 	function open(id: string): boolean {
 		if (editing.value === id) return true
+		if (forgotten.has(id)) return false
 		if (!leaveFor(id)) return false
 		const now = stored(id)
 		if (now === undefined) return false
@@ -371,6 +376,7 @@ export function useAnswerEditor(api: AnswerApi) {
 				if (editing.value === id) return same(draft.value, text)
 				// Written since, by the student: the draft is older than that.
 				if ((writes.get(id) ?? 0) !== writesBefore) return false
+				if (forgotten.has(id)) return false
 				if (!leaveFor(id) || stored(id) === undefined) return false
 				openWith(id, text, opened)
 				return true
@@ -425,6 +431,68 @@ export function useAnswerEditor(api: AnswerApi) {
 		return write(id, record.text, record.before)
 	}
 
+	/**
+	 * The student deletes the answers' record: their refused texts go with
+	 * it. Kept, the deletion would read as the agent's and the texts be
+	 * handed over as lost (`dropped`). The page brings them back with the
+	 * record if the student returns it.
+	 *
+	 * Until the deletion ends, the answers do not open — from the gaps panel,
+	 * by an undo: the field would hold the server's text while the refused
+	 * one waits to come back, and saving it would release that one for good.
+	 * The handle ends it with the outcome. Taken, the answers stay closed.
+	 * Refused, they open again and the texts come back, or are handed over
+	 * as lost if the agent deleted the record meanwhile — unless another
+	 * document opened, or the answer has a text kept since.
+	 */
+	function forget(ids: Iterable<string>): (deleted: boolean) => void {
+		const list = [...ids]
+		const given: [string, Kept][] = []
+		for (const id of list) {
+			forgotten.add(id)
+			const record = kept.value[id]
+			if (!record) continue
+			given.push([id, record])
+			release(id)
+		}
+		const started = round
+		return (deleted) => {
+			if (round !== started) return
+			// Taken, they stay closed: a failed read back may leave the row on
+			// the page, and the server has none to write to. The next document
+			// opened clears them.
+			if (deleted) return
+			for (const id of list) forgotten.delete(id)
+			for (const [id, record] of given) {
+				if (id in kept.value) continue
+				// The agent deleted the record meanwhile: lost after all.
+				if (gone(id))
+					dropped.value = [...dropped.value, { id, text: record.text }]
+				// Kept again, also while the document is not read: the next
+				// read shows it, or hands it over if the record is gone.
+				else keep(id, record)
+			}
+		}
+	}
+
+	/**
+	 * Resolves once none of the answers has a write in flight. The watcher
+	 * stops itself then; another document opened ends every write, and it
+	 * with them.
+	 */
+	function settle(ids: Iterable<string>): Promise<void> {
+		const list = [...ids]
+		const busy = () => list.some((id) => saving.has(id))
+		if (!busy()) return Promise.resolve()
+		return new Promise((resolve) => {
+			const stop = watch(busy, (still) => {
+				if (still) return
+				stop()
+				resolve()
+			})
+		})
+	}
+
 	/** Texts the server refused, by answer, shown in place until written. */
 	const failed = computed(() =>
 		Object.fromEntries(
@@ -451,6 +519,19 @@ export function useAnswerEditor(api: AnswerApi) {
 		retry,
 		/** What the page shows for an answer: a refused text first. */
 		valueOf: (id: string, value: string) => failed.value[id] ?? value,
+		/**
+		 * Whether an answer is on the page: filled, open, with a write in
+		 * flight or refused — each holds something to see — or empty when the
+		 * page shows empty answers.
+		 */
+		shows: (id: string, value: string, showEmpty: boolean) =>
+			showEmpty ||
+			(failed.value[id] ?? value).trim() !== '' ||
+			editing.value === id ||
+			saving.has(id) ||
+			id in failed.value,
+		forget,
+		settle,
 		clearDropped: () => {
 			dropped.value = []
 		},

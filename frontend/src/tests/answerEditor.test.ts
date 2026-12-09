@@ -1074,3 +1074,137 @@ describe('an undo older than the answer’s state', () => {
 		expect(await third).toBe(true)
 	})
 })
+
+describe('a record the student deletes', () => {
+	it('forgets its refused texts, so the deletion is not the agent’s', async () => {
+		api.setCell.mockResolvedValue(null)
+		const e = editor()
+		e.open(STEP)
+		e.draft.value = 'Мой текст'
+		await e.save()
+		expect(e.failed.value[STEP]).toBe('Мой текст')
+		e.forget([STEP, answerId('handoffs', 'A1', 'fix')])
+		expect(e.failed.value).toEqual({})
+		api.document.value = read([STEP_ROWS[1]])
+		await nextTick()
+		expect(e.dropped.value).toEqual([])
+	})
+
+	it('puts them back when the deletion was refused', async () => {
+		api.setCell.mockResolvedValue(null)
+		const e = editor()
+		e.open(STEP)
+		e.draft.value = 'Мой текст'
+		await e.save()
+		const end = e.forget([STEP])
+		expect(e.failed.value).toEqual({})
+		end(false)
+		expect(e.failed.value[STEP]).toBe('Мой текст')
+	})
+
+	it('hands them over as lost when the agent deleted the record meanwhile', async () => {
+		api.setCell.mockResolvedValue(null)
+		const e = editor()
+		e.open(STEP)
+		e.draft.value = 'Мой текст'
+		await e.save()
+		const end = e.forget([STEP])
+		api.document.value = read([STEP_ROWS[1]])
+		await nextTick()
+		end(false)
+		expect(e.dropped.value).toEqual([{ id: STEP, text: 'Мой текст' }])
+	})
+
+	it('keeps them while the document is not read, for the next read to judge', async () => {
+		api.setCell.mockResolvedValue(null)
+		const e = editor()
+		e.open(STEP)
+		e.draft.value = 'Мой текст'
+		await e.save()
+		const end = e.forget([STEP])
+		api.document.value = null
+		await nextTick()
+		end(false)
+		expect(e.failed.value[STEP]).toBe('Мой текст')
+		api.document.value = read()
+		await nextTick()
+		expect(e.failed.value[STEP]).toBe('Мой текст')
+		expect(e.dropped.value).toEqual([])
+	})
+
+	it('does not open its answers until the deletion has ended', async () => {
+		api.setCell.mockResolvedValue(null)
+		const e = editor()
+		e.open(STEP)
+		e.draft.value = 'Мой текст'
+		const undo = e.cancel()!
+		const end = e.forget([STEP])
+		// Opened meanwhile (the gaps panel, an undo), the field would hold
+		// the server's text while the refused one waits to come back.
+		expect(e.open(STEP)).toBe(false)
+		expect(undo.undo()).toBe(false)
+		end(false)
+		expect(e.open(STEP)).toBe(true)
+	})
+
+	it('keeps them closed once the deletion is taken', () => {
+		const e = editor()
+		const end = e.forget([STEP])
+		end(true)
+		// The read back may have failed and left the row on the page; the
+		// server has none to write to.
+		expect(e.open(STEP)).toBe(false)
+	})
+
+	it('settles once the writes of its answers have landed', async () => {
+		let land = (_answer: Write) => {}
+		api.setCell.mockImplementation(
+			() => new Promise<Write>((resolve) => (land = resolve))
+		)
+		const e = editor()
+		const done = vi.fn()
+		await e.settle([STEP]).then(done)
+		expect(done).toHaveBeenCalledTimes(1)
+		e.open(STEP)
+		e.draft.value = 'Мой текст'
+		void e.save()
+		const settled = vi.fn()
+		void e.settle([STEP, FIX2]).then(settled)
+		await flushPromises()
+		expect(settled).not.toHaveBeenCalled()
+		land(taken)
+		await flushPromises()
+		expect(settled).toHaveBeenCalledTimes(1)
+	})
+})
+
+describe('whether an answer shows', () => {
+	it('shows a filled, open, saving or refused answer; an empty one on demand', async () => {
+		let land = (_answer: Write) => {}
+		api.setCell.mockImplementation(
+			() => new Promise<Write>((resolve) => (land = resolve))
+		)
+		const e = editor()
+		expect(e.shows(STEP, 'Замер', false)).toBe(true)
+		expect(e.shows(FIX2, '', false)).toBe(false)
+		expect(e.shows(FIX2, '', true)).toBe(true)
+		e.open(FIX2)
+		expect(e.shows(FIX2, '', false)).toBe(true)
+		e.draft.value = 'Мера'
+		void e.save()
+		expect(e.shows(FIX2, '', false)).toBe(true)
+		land(null)
+		await flushPromises()
+		expect(e.shows(FIX2, '', false)).toBe(true)
+	})
+
+	it('shows a refused clearing, empty as it is: it holds «Try again»', async () => {
+		api.setCell.mockResolvedValue(null)
+		const e = editor()
+		e.open(STEP)
+		e.draft.value = ''
+		await e.save()
+		expect(e.failed.value[STEP]).toBe('')
+		expect(e.shows(STEP, '', false)).toBe(true)
+	})
+})

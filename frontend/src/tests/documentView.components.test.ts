@@ -92,6 +92,52 @@ let api: {
 let editor: AnswerEditor
 const mounted: VueWrapper[] = []
 
+/**
+ * As `useDocument`'s deletion: its read back, done before it resolves, no
+ * longer has the row — so the record leaves the page before the deletion's
+ * answer comes.
+ */
+function withoutRow(key: string, id: string) {
+	const doc = api.document.value!
+	api.document.value = {
+		...doc,
+		blocks: doc.blocks.map((b) =>
+			b.key === key && b.rows === 'many'
+				? { ...b, items: b.items.filter((r) => r.id !== id) }
+				: b
+		),
+	}
+	return taken
+}
+
+/** As `useDocument`'s `setCell`: the row shows the text at once. */
+function optimisticCells(answer: () => Write | Promise<Write> = () => taken) {
+	api.setCell.mockImplementation(
+		(key: string, row: { id: string }, column: string, text: string) => {
+			const block = api.document.value!.blocks.find(
+				(b) => b.key === key
+			) as ManyBlock
+			block.items.find((r) => r.id === row.id)![column] = text
+			return Promise.resolve(answer())
+		}
+	)
+}
+
+/** Every element focused from now on, in order. */
+function focusSpy(onFocus: (el: HTMLElement) => void = () => {}) {
+	const focused: HTMLElement[] = []
+	const focus = HTMLElement.prototype.focus
+	vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+		this: HTMLElement,
+		options?: FocusOptions
+	) {
+		focused.push(this)
+		onFocus(this)
+		return focus.call(this, options)
+	})
+	return focused
+}
+
 beforeEach(() => {
 	vi.stubGlobal('__', __)
 	// jsdom's `hasFocus` is false while the focus moves between elements; a
@@ -103,7 +149,7 @@ beforeEach(() => {
 		showsOpened: ref(true),
 		setField: vi.fn(async () => taken),
 		setCell: vi.fn(async () => taken),
-		deleteRow: vi.fn(async () => taken),
+		deleteRow: vi.fn(async (key: string, id: string) => withoutRow(key, id)),
 	}
 	editor = scope.run(() => useAnswerEditor(api as unknown as AnswerApi))!
 })
@@ -822,6 +868,7 @@ function record(
 ) {
 	const removed = vi.fn()
 	const key = props.block ?? 'handoffs'
+	const showEmpty = ref(props.showEmpty ?? false)
 	const Host = defineComponent({
 		setup: () => () => {
 			const block = api.document.value!.blocks.find((b) => b.key === key)!
@@ -830,7 +877,7 @@ function record(
 				? h(DocRecord, {
 						block,
 						record: found,
-						showEmpty: props.showEmpty ?? false,
+						showEmpty: showEmpty.value,
 						alone: props.alone ?? false,
 						editor,
 						api,
@@ -844,7 +891,7 @@ function record(
 		global: { mocks: { __ } },
 	})
 	mounted.push(view)
-	return { view, removed }
+	return { view, removed, showEmpty }
 }
 
 describe('DocRecord', () => {
@@ -899,10 +946,14 @@ describe('DocRecord', () => {
 
 	it('opens itself for one of its answers opened from elsewhere', async () => {
 		const { view } = record('A2')
+		// A hidden field takes no focus: the card shows before it is focused.
+		const shownAtFocus: boolean[] = []
+		focusSpy(() => shownAtFocus.push(body(view).isVisible()))
 		editor.open(answerId('handoffs', 'A2', 'what'))
 		await flushPromises()
 		expect(toggle(view).attributes('aria-expanded')).toBe('true')
 		expect(document.activeElement).toBe(field(view))
+		expect(shownAtFocus).toEqual([true])
 	})
 
 	it('saves its open answer as it collapses', async () => {
@@ -993,6 +1044,7 @@ describe('DocRecord', () => {
 		await button(view, 'Delete record').trigger('click')
 		await flushPromises()
 		expect(api.deleteRow).toHaveBeenCalledWith('handoffs', 'A1')
+		expect(view.find('h3').exists()).toBe(false)
 		expect(removed).toHaveBeenCalledTimes(1)
 		const [entry] = removed.mock.calls[0]
 		expect(entry.title).toBe('Марина')
@@ -1020,12 +1072,8 @@ describe('DocRecord', () => {
 
 	it('deletes once the row’s write in flight has landed', async () => {
 		let land = () => {}
-		api.setCell.mockImplementation(
-			(_block: string, row: { id: string }, column: string, text: string) => {
-				const items = (api.document.value!.blocks[0] as ManyBlock).items
-				items.find((r) => r.id === row.id)![column] = text
-				return new Promise<Write>((resolve) => (land = () => resolve(taken)))
-			}
+		optimisticCells(
+			() => new Promise<Write>((resolve) => (land = () => resolve(taken)))
 		)
 		const { view, removed } = record('A1')
 		editor.open(answerId('handoffs', 'A1', 'note'))
@@ -1107,19 +1155,7 @@ describe('DocRecord', () => {
 	})
 
 	it('keeps a new row’s questions while it is filled, till it collapses', async () => {
-		api.setCell.mockImplementation(
-			async (
-				_block: string,
-				row: { id: string },
-				column: string,
-				text: string
-			) => {
-				// As `useDocument`'s: the row shows the text at once.
-				const items = (api.document.value!.blocks[0] as ManyBlock).items
-				items.find((r) => r.id === row.id)![column] = text
-				return taken
-			}
-		)
+		optimisticCells()
 		const { view } = record('A3')
 		const empties = () =>
 			view.findAll('button').filter((b) => b.text().startsWith('Add an answer'))
@@ -1153,18 +1189,7 @@ describe('DocRecord', () => {
 	})
 
 	it('keeps them for a blank row opened again, as it is filled', async () => {
-		api.setCell.mockImplementation(
-			async (
-				_block: string,
-				row: { id: string },
-				column: string,
-				text: string
-			) => {
-				const items = (api.document.value!.blocks[0] as ManyBlock).items
-				items.find((r) => r.id === row.id)![column] = text
-				return taken
-			}
-		)
+		optimisticCells()
 		const { view } = record('A3')
 		await toggle(view).trigger('click')
 		await toggle(view).trigger('click')
@@ -1232,11 +1257,12 @@ describe('DocRecord', () => {
 	})
 
 	it('takes no edits on a deleted row still on the page', async () => {
+		// The read back failed: the row is gone from the server, not the page.
+		api.deleteRow.mockResolvedValue(taken)
 		const { view } = record('A1')
 		await button(view, 'Delete record').trigger('click')
 		await flushPromises()
-		// The read back failed: the row is gone from the server, not the page.
-		expect(view.find('[inert]').exists()).toBe(true)
+		expect(body(view).find('[inert]').exists()).toBe(true)
 	})
 
 	it('takes no edits on a row while it is being deleted', async () => {
@@ -1247,13 +1273,231 @@ describe('DocRecord', () => {
 		const { view } = record('A1')
 		await button(view, 'Delete record').trigger('click')
 		await flushPromises()
-		const answers = view.get(
-			`#${toggle(view).attributes('aria-controls')} > [inert]`
-		)
+		const answers = body(view).get('[inert]')
 		expect(answers.text()).toContain('Марина')
 		done(null)
 		await flushPromises()
 		expect(view.find('[inert]').exists()).toBe(false)
+	})
+
+	it('hands the focus back once as an answer closes from inside', async () => {
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		const focused = focusSpy()
+		await key(field(view), { key: 'Enter', ctrlKey: true })
+		await flushPromises()
+		// The answer, still on the page, takes it; the line and the title do
+		// not take it first.
+		const answer = view.findAll('button').find((b) => b.text() === 'Звонит')!
+		expect(focused).toEqual([answer.element])
+	})
+
+	it('keeps the focus on «Delete record» as it saves an open answer', async () => {
+		let done = (_answer: Write) => {}
+		api.deleteRow.mockImplementation(
+			() => new Promise<Write>((resolve) => (done = resolve))
+		)
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		const remove = button(view, 'Delete record')
+		await remove.trigger('click')
+		await flushPromises()
+		expect(api.setCell).toHaveBeenCalledWith(
+			'handoffs',
+			expect.objectContaining({ id: 'A1' }),
+			'note',
+			'Пишет'
+		)
+		expect(api.deleteRow).toHaveBeenCalledTimes(1)
+		expect(document.activeElement).toBe(remove.element)
+		done(null)
+		await flushPromises()
+	})
+
+	it('forgets a refused text it deletes, and returns it with the record', async () => {
+		api.setCell.mockResolvedValueOnce(null)
+		const { view, removed } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		await editor.save()
+		await flushPromises()
+		expect(view.text()).toContain('Not saved. Your text is still here.')
+		await button(view, 'Delete record').trigger('click')
+		await flushPromises()
+		expect(api.deleteRow).toHaveBeenCalledTimes(1)
+		// The student deleted it, not the agent: nothing to hand over as lost.
+		expect(editor.dropped.value).toEqual([])
+		expect(removed.mock.calls[0][0].values.note).toBe('Пишет')
+	})
+
+	it('keeps a refused text when the deletion is refused too', async () => {
+		api.setCell.mockResolvedValueOnce(null)
+		api.deleteRow.mockResolvedValue(null)
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		await editor.save()
+		await flushPromises()
+		await button(view, 'Delete record').trigger('click')
+		await flushPromises()
+		expect(editor.failed.value).toEqual({
+			[answerId('handoffs', 'A1', 'note')]: 'Пишет',
+		})
+		expect(view.text()).toContain('Not saved. Your text is still here.')
+	})
+
+	it('deletes once for a double click', async () => {
+		let done = (_answer: Write) => {}
+		api.deleteRow.mockImplementation(
+			() => new Promise<Write>((resolve) => (done = resolve))
+		)
+		const { view } = record('A1')
+		const remove = button(view, 'Delete record')
+		await remove.trigger('click')
+		await remove.trigger('click')
+		await flushPromises()
+		expect(api.deleteRow).toHaveBeenCalledTimes(1)
+		done(null)
+		await flushPromises()
+	})
+
+	it('deletes nothing once it left the page while it waited', async () => {
+		let land = (_answer: Write) => {}
+		api.setCell.mockImplementation(
+			() => new Promise<Write>((resolve) => (land = resolve))
+		)
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		void editor.save()
+		await button(view, 'Delete record').trigger('click')
+		view.unmount()
+		mounted.splice(mounted.indexOf(view), 1)
+		land(taken)
+		await flushPromises()
+		expect(api.deleteRow).not.toHaveBeenCalled()
+	})
+
+	it('neither deletes nor collapses over an answer in conflict', async () => {
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.draft.value = 'Пишет'
+		// The agent writes the same answer meanwhile.
+		;(api.document.value!.blocks[0] as ManyBlock).items[0].note = 'Агент'
+		await flushPromises()
+		expect(editor.conflict.value).toBe('Агент')
+		await button(view, 'Delete record').trigger('click')
+		await flushPromises()
+		expect(api.deleteRow).not.toHaveBeenCalled()
+		await toggle(view).trigger('click')
+		expect(toggle(view).attributes('aria-expanded')).toBe('true')
+		expect(editor.editing.value).toBe(answerId('handoffs', 'A1', 'note'))
+	})
+
+	it('does not collapse while it is being deleted', async () => {
+		let done = (_answer: Write) => {}
+		api.deleteRow.mockImplementation(
+			() => new Promise<Write>((resolve) => (done = resolve))
+		)
+		const { view } = record('A1')
+		await button(view, 'Delete record').trigger('click')
+		expect(toggle(view).attributes('aria-disabled')).toBe('true')
+		await toggle(view).trigger('click')
+		expect(toggle(view).attributes('aria-expanded')).toBe('true')
+		done(null)
+		await flushPromises()
+	})
+
+	it('takes the focus when the section hands it on', async () => {
+		const card = record('A2').view
+		card.findComponent(DocRecord).vm.focus()
+		expect(document.activeElement).toBe(toggle(card).element)
+		const one = record(ONE_RECORD, { block: 'deal' }).view
+		one.findComponent(DocRecord).vm.focus()
+		expect(document.activeElement).toBe(one.get('button').element)
+	})
+
+	it('hides a new row’s questions again when empty answers are switched', async () => {
+		optimisticCells()
+		const { view, showEmpty } = record('A3')
+		const empties = () =>
+			view.findAll('button').filter((b) => b.text().startsWith('Add an answer'))
+		editor.open(answerId('handoffs', 'A3', 'who'))
+		await flushPromises()
+		editor.draft.value = 'Нина'
+		await editor.save()
+		await flushPromises()
+		expect(empties()).toHaveLength(HANDOFF_COLUMNS.length - 1)
+		showEmpty.value = true
+		await flushPromises()
+		showEmpty.value = false
+		await flushPromises()
+		expect(empties()).toHaveLength(0)
+	})
+
+	it('hides a new «one»’s questions once the student moves on', async () => {
+		withSections(handoffs(), deal({ owner: '', kind: '', cause: '' }))
+		api.setField.mockImplementation(
+			async (_block: string, key: string, text: string) => {
+				const one = api.document.value!.blocks[1] as OneBlock
+				one.values = { ...one.values, [key]: text }
+				return taken
+			}
+		)
+		const { view } = record(ONE_RECORD, { block: 'deal' })
+		const empties = () =>
+			view.findAll('button').filter((b) => b.text().startsWith('Add an answer'))
+		editor.open(answerId('deal', ONE_RECORD, 'owner'))
+		await flushPromises()
+		editor.draft.value = 'Нина'
+		await editor.save()
+		await flushPromises()
+		expect(empties()).toHaveLength(2)
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		expect(empties()).toHaveLength(0)
+	})
+
+	it('keeps a blank «one»’s questions once it is started after all', async () => {
+		withSections(handoffs(), deal({ owner: '', kind: '', cause: '' }))
+		api.setField.mockImplementation(
+			async (_block: string, key: string, text: string) => {
+				const one = api.document.value!.blocks[1] as OneBlock
+				one.values = { ...one.values, [key]: text }
+				return taken
+			}
+		)
+		const { view } = record(ONE_RECORD, { block: 'deal' })
+		const empties = () =>
+			view.findAll('button').filter((b) => b.text().startsWith('Add an answer'))
+		// Elsewhere first, then back to start the section.
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		editor.open(answerId('deal', ONE_RECORD, 'owner'))
+		await flushPromises()
+		editor.draft.value = 'Нина'
+		await editor.save()
+		await flushPromises()
+		expect(empties()).toHaveLength(2)
+	})
+
+	it('takes the focus to its title when it collapses over an open answer', async () => {
+		const { view } = record('A1')
+		editor.open(answerId('handoffs', 'A1', 'note'))
+		await flushPromises()
+		// Activated with the focus still in the field (a script, a voice
+		// command): the field goes, and the whole body with it.
+		await toggle(view).trigger('click')
+		await flushPromises()
+		expect(toggle(view).attributes('aria-expanded')).toBe('false')
+		expect(document.activeElement).toBe(toggle(view).element)
 	})
 
 	it('heads its groups of answers when there is more than one', async () => {

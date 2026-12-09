@@ -198,14 +198,10 @@ const shown = computed(() => props.editor.valueOf(props.id, props.value))
 const filled = computed(() => shown.value.trim() !== '')
 const missing = computed(() => props.required && !filled.value)
 // An empty answer with a write in flight or refused still shows: it holds
-// «Saving…» or «Try again».
-const visible = computed(
-	() =>
-		props.showEmpty ||
-		filled.value ||
-		editing.value ||
-		saving.value ||
-		failed.value
+// «Saving…» or «Try again». The rule is the editor's, so the record around
+// the answer reads it the same.
+const visible = computed(() =>
+	props.editor.shows(props.id, props.value, props.showEmpty)
 )
 
 const note = computed(() =>
@@ -312,7 +308,9 @@ function onFocusOut(event: FocusEvent) {
 // The focus goes into the field when it opens, and back to the answer when it
 // closes from inside — a key or one of its buttons. Closed because the
 // student moved elsewhere, it leaves the focus where they went; nor does it
-// take the focus from another answer opened in its place. Whether the focus
+// take the focus from another answer opened in its place, nor from what the
+// page around it focused meanwhile (a record being deleted keeps it on its
+// «Delete record», the answers there being inert). Whether the focus
 // was inside is read as the editor closes, before the field leaves the page;
 // the focus moves once the page shows the new state.
 let returnFocus = false
@@ -330,7 +328,8 @@ watch(
 		if (open) focusField()
 		else if (returnFocus) {
 			returnFocus = false
-			if (props.editor.editing.value === null) answer.value?.focus()
+			if (props.editor.editing.value === null && focusLost())
+				answer.value?.focus()
 		}
 	},
 	{ flush: 'post' }

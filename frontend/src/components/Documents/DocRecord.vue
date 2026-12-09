@@ -16,6 +16,7 @@
 						class="doc-record-toggle"
 						:aria-expanded="open"
 						:aria-controls="bodyId"
+						:aria-disabled="removing || undefined"
 						@click="toggle"
 					>
 						<span
@@ -45,8 +46,14 @@
 
 		<!-- Hidden rather than unmounted: an answer opened from elsewhere (the
 			gaps panel) opens the card, and the answer, mounted, moves the focus
-			into its field once the card shows. -->
-		<div v-show="open" :id="bodyId" :class="many ? 'pt-1 sm:ps-7' : ''">
+			into its field once the card shows. `hidden`, not `v-show`: the
+			attribute goes with the render, `v-show` after the answer has tried
+			to focus a field still hidden. -->
+		<div
+			:id="bodyId"
+			:hidden="!open || undefined"
+			:class="many ? 'pt-1 sm:ps-7' : ''"
+		>
 			<!-- A row on its way out takes no edits: a write racing the deletion
 				could land after the row is gone, or miss «Return». -->
 			<div :inert="removing || undefined" :class="{ 'opacity-60': removing }">
@@ -105,6 +112,7 @@
 
 			<div v-if="many" class="mt-4 border-t border-outline-gray-1 pt-1.5">
 				<button
+					ref="deleteButton"
 					type="button"
 					class="doc-record-delete text-ink-gray-7 hover:bg-surface-gray-2"
 					:aria-disabled="removing || undefined"
@@ -200,7 +208,12 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-	/** Sent as the deletion goes out; see `RemovedRecord.deleted`. */
+	/**
+	 * Sent as the deletion goes out; see `RemovedRecord.deleted`. The focus
+	 * stays on «Delete record» until the card leaves the page; then it is the
+	 * section's to move — to the next card, else the one before, else «Add …»
+	 * — and after «Return», onto the restored card (its `focus()`).
+	 */
 	removed: [entry: RemovedRecord]
 	/** An answer's draft given up, passed on from `DocAnswer`. */
 	discarded: [handle: { undo: () => boolean }]
@@ -222,6 +235,12 @@ const gapQuestionId = useId()
 const root = ref<HTMLElement | null>(null)
 const toggleButton = ref<HTMLButtonElement | null>(null)
 const gapButton = ref<HTMLButtonElement | null>(null)
+const deleteButton = ref<HTMLButtonElement | null>(null)
+
+const focusLost = () => {
+	const at = document.activeElement
+	return !at || at === document.body
+}
 
 const many = computed(() => isMany(props.block))
 const values = computed(() => props.record.values)
@@ -268,15 +287,11 @@ const groups = computed(() => {
 const headed = computed(() => groups.value.length > 1)
 
 /**
- * Whether `DocAnswer` renders the answer, as it decides: a group heading
- * over no answers would read as a gap.
+ * Whether `DocAnswer` renders the answer, by the editor's rule it renders
+ * by: a group heading over no answers would read as a gap.
  */
 const shows = (answer: Answer) =>
-	showsEmpty.value ||
-	props.editor.valueOf(answer.id, answer.value).trim() !== '' ||
-	props.editor.editing.value === answer.id ||
-	props.editor.isSaving(answer.id) ||
-	isRefused(answer.id)
+	props.editor.shows(answer.id, answer.value, showsEmpty.value)
 
 const missing = computed(() => missingOf(props.block, props.record))
 const written = computed(() =>
@@ -286,17 +301,29 @@ const title = computed(() => recordTitle(props.block, props.record))
 
 // A record with nothing written has nothing to read: hidden, its empty
 // answers would leave a card with no way to start it. It shows its questions,
-// and goes on showing them while it is filled — the first answer saved writes
-// the row at once, and the questions after it must not vanish under the
-// student. They hide again once the card collapses: the student has left it.
-// Opened again blank, it keeps them through its filling as before.
-// A «one» never collapses, so its questions stay for as long as it is on the
-// page.
+// and goes on showing them while it is filled (`fresh`) — the first answer
+// saved writes the row at once, and the questions after it must not vanish
+// under the student. They hide once the student leaves the record or says
+// otherwise:
+//
+//   blank at mount, or emptied while open  → fresh
+//   opened again still blank               → fresh
+//   one of its answers opened, still blank → fresh
+//   collapsed                              → not fresh
+//   «Show unfilled» switched either way    → not fresh (the student's word)
+//   a «one» (it never collapses): another
+//   record's answer opened                 → not fresh
+//
+// Blank, it shows its questions whatever `fresh` says.
 const fresh = ref(!written.value)
-// Emptied while open; emptied out of sight, it waits to be opened.
+// Emptied out of sight, it waits to be opened.
 watch(written, (now) => {
 	if (!now && open.value) fresh.value = true
 })
+watch(
+	() => props.showEmpty,
+	() => (fresh.value = false)
+)
 const showsEmpty = computed(
 	() => props.showEmpty || fresh.value || !written.value
 )
@@ -347,6 +374,16 @@ watch(open, (shown) => {
 	fresh.value = shown && (fresh.value || !written.value)
 })
 
+watch(
+	() => props.editor.editing.value,
+	(id) => {
+		if (id === null) return
+		// Started while blank: a new record being filled.
+		if (ids.value.has(id)) fresh.value ||= !written.value
+		else if (!many.value) fresh.value = false
+	}
+)
+
 // A write refused shows its text and «Try again» in the card: one saved as
 // the card collapsed must not be refused out of sight.
 watch(refusedIds, (now, before) => {
@@ -354,6 +391,9 @@ watch(refusedIds, (now, before) => {
 })
 
 function toggle() {
+	// A card on its way out stays as it is: its answers take no edits, and
+	// collapsed it would hide what «Return» brings back.
+	if (removing.value) return
 	if (!open.value) {
 		open.value = true
 		return
@@ -377,10 +417,13 @@ function answerGap() {
 		props.editor.open(answerId(props.block.key, props.record.id, first.key))
 }
 
-// A gap opened from the line and closed empty goes from the page: the focus
-// would fall to the top of it. It comes back to the line, or with no gap left,
-// to the card's title. Only when it was inside the record as the answer
-// closed: one closed by the student moving elsewhere leaves it there.
+// An answer closed from inside takes the focus back itself, while it is on
+// the page. One that goes with it — a gap opened from the line and closed
+// empty — would leave the focus at the top of the page: it comes back to the
+// line, or with no gap left, to the card's title. On a card being deleted
+// it stays on «Delete record», the control the student pressed: the answers
+// are inert. Only when it was inside the record as the answer closed: one
+// closed by the student moving elsewhere leaves it there.
 let returnFocus = false
 watch(
 	() => props.editor.editing.value,
@@ -395,32 +438,38 @@ watch(
 )
 watch(
 	() => props.editor.editing.value,
-	() => {
+	(_now, before) => {
 		if (!returnFocus) return
 		returnFocus = false
-		const at = document.activeElement
-		if (at && at !== document.body) return
-		;(gapButton.value ?? toggleButton.value)?.focus()
+		if (removing.value) {
+			if (focusLost()) deleteButton.value?.focus()
+			return
+		}
+		const closed = answers.value.find((a) => a.id === before)
+		// Still on the page, the answer takes it back itself; with the card
+		// collapsed it is hidden, and the title takes it.
+		if (closed && shows(closed) && open.value) return
+		if (!focusLost()) return
+		const line = open.value ? gapButton.value : null
+		;(line ?? toggleButton.value)?.focus()
 	},
 	{ flush: 'post' }
 )
 
+/**
+ * For the section to hand the focus on, after a deletion or a «Return»: the
+ * card's title, or a «one»'s first control.
+ */
+function focus() {
+	const target =
+		toggleButton.value ??
+		root.value?.querySelector<HTMLElement>('button, textarea')
+	target?.focus()
+}
+defineExpose({ focus })
+
 let alive = true
 onBeforeUnmount(() => (alive = false))
-
-const busy = () => answers.value.some((a) => props.editor.isSaving(a.id))
-
-/** Resolves once none of the record's answers has a write in flight. */
-function settled(): Promise<void> {
-	if (!busy()) return Promise.resolve()
-	return new Promise((resolve) => {
-		const stop = watch(busy, (still) => {
-			if (still) return
-			stop()
-			resolve()
-		})
-	})
-}
 
 const removing = ref(false)
 
@@ -434,16 +483,22 @@ const removing = ref(false)
  */
 async function remove() {
 	if (removing.value) return
-	if (holds.value) void props.editor.save()
-	// In conflict with the agent: the student chooses first.
-	if (holds.value) return
+	if (holds.value) {
+		// In conflict with the agent: the student chooses first.
+		if (props.editor.conflict.value !== null) return
+		void props.editor.save()
+		// Still open with no conflict: the document is not read (a refused
+		// read), and the draft waits for it. So does the deletion; the
+		// header says the document could not be loaded.
+		if (holds.value) return
+	}
 	removing.value = true
 	let gone = false
 	// As the student clicked: a retry still in flight is waited for like any
 	// write, and judged by how it ends.
 	const refused = new Set(refusedIds())
 	try {
-		await settled()
+		await props.editor.settle(ids.value)
 		if (!alive) return
 		// A write it waited for was refused: the card shows the text with its
 		// «Try again», and the student decides with that in view.
@@ -451,13 +506,20 @@ async function remove() {
 		// One of its answers opened meanwhile, from outside the card (the gaps
 		// panel): the student is writing in it.
 		if (holds.value) return
+		// What the student sees, a refused text included: «Return» brings
+		// back the record as it was on the page.
+		const kept = answers.value
+			.map((a): [string, string] => [
+				a.column.key,
+				props.editor.valueOf(a.id, a.value),
+			])
+			.filter(([, text]) => !isBlank(text))
+		// Deleted by the student, its refused texts go with it rather than
+		// being handed over as lost to the agent; back if the server refuses.
+		const end = props.editor.forget(ids.value)
 		const entry = {
 			title: title.value,
-			values: Object.fromEntries(
-				props.block.columns
-					.filter((c) => !isBlank(values.value[c.key]))
-					.map((c) => [c.key, String(values.value[c.key])])
-			),
+			values: Object.fromEntries(kept),
 			deleted: props.api
 				.deleteRow(props.block.key, props.record.id)
 				.then((answer) => answer !== null)
@@ -465,6 +527,7 @@ async function remove() {
 		}
 		emit('removed', entry)
 		gone = await entry.deleted
+		end(gone)
 	} finally {
 		// Deleted, the row leaves with the read back. If that read failed,
 		// the card stays until the next one, and still takes no edits.
