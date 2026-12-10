@@ -56,7 +56,7 @@
 					</button>
 					<button
 						type="button"
-						class="doc-answer-control bg-surface-blue-6 text-ink-blue-1 hover:bg-surface-blue-7"
+						class="doc-answer-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
 						@mousedown.prevent
 						@click="editor.keepMine()"
 					>
@@ -68,7 +68,7 @@
 			<div v-else class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
 				<button
 					type="button"
-					class="doc-answer-control bg-surface-blue-6 text-ink-blue-1 hover:bg-surface-blue-7"
+					class="doc-answer-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
 					@mousedown.prevent
 					@click="editor.save()"
 				>
@@ -109,7 +109,7 @@
 			>
 			<span
 				v-else
-				class="doc-answer-pen lucide-pencil mt-1.5 size-4 shrink-0 text-ink-blue-7"
+				class="doc-answer-pen lucide-pencil mt-1.5 size-4 shrink-0 text-ink-blue-8"
 				aria-hidden="true"
 			/>
 		</button>
@@ -133,6 +133,11 @@
 				>· {{ note }}</span
 			>
 		</button>
+		<!-- The filled answer is named by its text; this says what it does,
+			as the pencil does on screen. -->
+		<span v-if="filled && !editing && !saving" :id="editId" class="sr-only">{{
+			__('Change')
+		}}</span>
 
 		<!-- Mounted anew on each refusal, so each one is announced. -->
 		<p
@@ -192,6 +197,7 @@ const noteId = useId()
 const newId = useId()
 const emptyId = useId()
 const clarifyId = useId()
+const editId = useId()
 const root = ref<HTMLElement | null>(null)
 const field = ref<HTMLElement | null>(null)
 const input = ref<HTMLTextAreaElement | null>(null)
@@ -224,7 +230,12 @@ const note = computed(() =>
 )
 
 const describedBy = computed(() =>
-	[labelId, props.isNew && newId, clarify.value && clarifyId]
+	[
+		!saving.value && editId,
+		labelId,
+		props.isNew && newId,
+		clarify.value && clarifyId,
+	]
 		.filter(Boolean)
 		.join(' ')
 )

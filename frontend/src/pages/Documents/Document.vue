@@ -499,7 +499,9 @@ function onDiscarded(handle: { undo: () => boolean }) {
 }
 
 // A text typed into a record deleted meanwhile — from another tab, or by the
-// agent — has nowhere to be written: the student is given it to keep. As a
+// agent — has nowhere to be written: the student is given it to keep. The
+// toast is the only place the text is left, so it stays until the student
+// closes it; a long text scrolls within it, the close button in view. As a
 // node, not a string: a string toast is read as HTML.
 watch(
 	() => editor.dropped.value.length,
@@ -510,11 +512,15 @@ watch(
 				toast.error(
 					h(
 						'span',
+						{
+							class:
+								'block max-h-[40vh] overflow-y-auto whitespace-pre-line break-words',
+						},
 						__(
 							'This record was deleted while you were writing. Your text: “{0}”'
 						).format(text)
 					),
-					{ duration: 20000 }
+					{ duration: Infinity, closeButton: true }
 				)
 		editor.clearDropped()
 	}

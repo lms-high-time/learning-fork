@@ -99,7 +99,7 @@
 						:id="gapButtonId"
 						ref="gapButton"
 						type="button"
-						class="doc-record-link text-ink-blue-7"
+						class="doc-record-link text-ink-blue-8 hover:text-ink-blue-9"
 						:aria-labelledby="`${gapButtonId} ${gapQuestionId}`"
 						:aria-describedby="gapId"
 						@click="answerGap"

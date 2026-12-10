@@ -382,12 +382,19 @@ function blurOnRemoval() {
 }
 
 describe('DocAnswer', () => {
-	it('reads as a button with the answer, described by its question', () => {
+	it('reads as a button with the answer, described by what it does and its question', () => {
 		const { view } = answer()
 		const label = labelOf(view)
 		const button = answerButton(view)
 		expect(label.attributes('id')).toBeTruthy()
-		expect(button.attributes('aria-describedby')).toBe(label.attributes('id'))
+		// The pencil is hidden from a screen reader: the words say it edits.
+		const description = ids(button, 'aria-describedby').map((id) =>
+			view.get(`#${id}`).text()
+		)
+		expect(description).toEqual(['Change', 'Кто отвечает'])
+		expect(
+			view.get(`#${ids(button, 'aria-describedby')[0]}`).classes()
+		).toContain('sr-only')
 		const text = button.findAll('span').find((s) => s.text() !== '')!
 		expect(text.text()).toBe('Марина\nи Олег')
 		expect(text.classes()).toContain('whitespace-pre-line')

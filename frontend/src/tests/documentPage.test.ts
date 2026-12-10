@@ -655,10 +655,18 @@ describe('the save status', () => {
 		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
 		await flushPromises()
 		expect(toast.error).toHaveBeenCalledTimes(1)
-		const [message] = toast.error.mock.calls[0] as [{ children: string }]
+		const [message, options] = toast.error.mock.calls[0] as [
+			{ children: string; props: { class: string } },
+			{ duration: number; closeButton: boolean }
+		]
 		expect(message.children).toBe(
 			'This record was deleted while you were writing. Your text: “Замеры цеху”'
 		)
+		// The toast is the only place the text is left: it waits to be closed.
+		expect(options).toEqual({ duration: Infinity, closeButton: true })
+		// A long text scrolls within it rather than push the close button out.
+		expect(message.props.class).toContain('max-h-[40vh]')
+		expect(message.props.class).toContain('overflow-y-auto')
 	})
 
 	it('reads nothing for a guest, and asks them to log in', async () => {

@@ -56,7 +56,7 @@
 			<div v-if="next" class="flex flex-wrap gap-2">
 				<button
 					type="button"
-					class="doc-section-control bg-surface-blue-6 text-ink-blue-1 hover:bg-surface-blue-7"
+					class="doc-section-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
 					@click="askAgent"
 				>
 					{{ __('Fill in with the agent') }}
@@ -73,7 +73,7 @@
 			<button
 				v-else
 				type="button"
-				class="doc-section-link text-ink-blue-7"
+				class="doc-section-link text-ink-blue-8 hover:text-ink-blue-9"
 				:aria-disabled="busy || undefined"
 				@click="start"
 			>

@@ -71,8 +71,12 @@ export function leavePrompt(editor: LeaveEditor, api: LeaveApi) {
 		)
 	}
 
-	/** Whether closing the tab now would lose a text. */
-	const holdsUnload = () => editor.unsaved.value || api.saving.value
+	/**
+	 * Whether closing the tab now would lose a text: one not saved, or one
+	 * still on its way — a write, or a deletion that brings its refused texts
+	 * back if it is refused.
+	 */
+	const holdsUnload = () => editor.unsaved.value || busy()
 
 	return { mayLeave, holdsUnload }
 }

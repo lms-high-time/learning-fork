@@ -251,6 +251,10 @@ describe('the prompt before leaving', () => {
 		editor.unsaved.value = false
 		api.saving.value = true
 		expect(holdsUnload()).toBe(true)
+		api.saving.value = false
+		// A deletion whose refused texts come back if it is refused.
+		editor.settling.value = true
+		expect(holdsUnload()).toBe(true)
 	})
 })
 

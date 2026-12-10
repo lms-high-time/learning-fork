@@ -205,10 +205,11 @@ export const routes = [
 	},
 	{
 		// `view` — a block of the document by its key, and nothing else
-		// (learning-services#515); without it, or with one the document lacks
-		// (an old `table`, `report` or `canvas` link, #360), the document opens
-		// where the student is (#342). The old report's own address redirects
-		// below; it has four segments, so it takes no block's key.
+		// (learning-services#515): the document opens at that section. Without
+		// it, or with one the document lacks (an old `table`, `report` or
+		// `canvas` link, #360), it opens at the top, unless the fragment names
+		// a section or a record. The old report's own address redirects below;
+		// it has four segments, so it takes no block's key.
 		path: '/documents/:courseName/:artifact/:view?',
 		name: 'Document',
 		component: () => import('@/pages/Documents/Document.vue'),
