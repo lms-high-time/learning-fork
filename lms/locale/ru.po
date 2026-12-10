@@ -12101,6 +12101,14 @@ msgstr "Без ответа {0} вопроса"
 msgid "Delete record"
 msgstr "Удалить запись"
 
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "Step {0}"
+msgstr "Шаг {0}"
+
+#: frontend/src/components/Documents/ChainStrip.vue
+msgid "Chain of steps"
+msgstr "Цепочка шагов"
+
 #: frontend/src/components/Documents/DocSection.vue
 #: frontend/src/components/Documents/DocOutline.vue
 msgid "draft"

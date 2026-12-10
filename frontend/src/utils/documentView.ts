@@ -51,6 +51,69 @@ export const shortLabel = (column: DocColumn): string =>
 	column.title.split(/:(?:\s|$)/)[0].trim() ||
 	column.title
 
+/** A run of a record's questions under one group, as the card heads them. */
+export interface QuestionGroup {
+	/** The heading; null for questions the card shows unheaded. */
+	group: string | null
+	columns: DocColumn[]
+}
+
+/**
+ * A record's questions in their groups (design §5.1): neighbours under the
+ * same group make one run, in column order. The order is the course's — a
+ * group that comes back after another is a run of its own, not pulled up to
+ * its first: the questions are asked in that order. Questions outside any
+ * group run unheaded where they stand. With fewer than two groups there is
+ * nothing to tell apart, and one unheaded run holds them all — one named
+ * group beside unnamed questions too (the compiler leaves out a derived name
+ * over 60 characters): questions after a heading but outside its group would
+ * read as its own.
+ */
+export function questionGroups(columns: DocColumn[]): QuestionGroup[] {
+	const runs: QuestionGroup[] = []
+	for (const column of columns) {
+		const group = column.group?.trim() || null
+		const last = runs[runs.length - 1]
+		if (last && last.group === group) last.columns.push(column)
+		else runs.push({ group, columns: [column] })
+	}
+	const named = new Set(runs.map((run) => run.group).filter(Boolean))
+	if (named.size >= 2) return runs
+	return columns.length ? [{ group: null, columns: [...columns] }] : []
+}
+
+/** A step of a chain section's strip: who acts, and the record it is. */
+export interface ChainStep {
+	id: string
+	/** From 1, in record order: the card's «Step N». */
+	number: number
+	/** The record's value in the chain's `who` column; null when none. */
+	role: string | null
+	title: string
+}
+
+/**
+ * The steps of a section the course marks as a chain (design §5.4), one a
+ * record in record order; none for a section not marked. A role that only
+ * repeats the title — the course names the record by who acts — is left
+ * out.
+ */
+export function chainSteps(block: DocBlock): ChainStep[] {
+	if (!isMany(block) || !block.chain?.who) return []
+	const who = block.chain.who
+	return recordsOf(block).map((record, i) => {
+		const title = recordTitle(block, record)
+		const value = record.values[who]
+		const role = isBlank(value) ? null : String(value).trim()
+		return {
+			id: record.id,
+			number: i + 1,
+			role: role === title ? null : role,
+			title,
+		}
+	})
+}
+
 /** Whether anything is written in the record. */
 const isWritten = (block: DocBlock, record: DocRecord): boolean =>
 	block.columns.some((column) => !isBlank(record.values[column.key]))

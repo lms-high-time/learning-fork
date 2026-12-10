@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readRuPo } from './helpers/po'
-import type { DocBlock, ManyBlock, OneBlock } from '@/utils/documentTable'
+import type {
+	DocBlock,
+	DocColumn,
+	ManyBlock,
+	OneBlock,
+} from '@/utils/documentTable'
 import {
+	chainSteps,
 	documentGaps,
 	documentProgress,
 	doneText,
@@ -10,6 +16,7 @@ import {
 	type Gap,
 	missingOf,
 	nextEmptySection,
+	questionGroups,
 	recordsOf,
 	sectionState,
 	shortLabel,
@@ -117,6 +124,123 @@ describe('short labels', () => {
 		expect(shortLabel({ key: 'x', title: ': странно', required: true })).toBe(
 			': странно'
 		)
+	})
+})
+
+describe('question groups', () => {
+	const column = (key: string, group?: string | null): DocColumn => ({
+		key,
+		title: key,
+		required: false,
+		...(group === undefined ? {} : { group }),
+	})
+	const runs = (columns: DocColumn[]) =>
+		questionGroups(columns).map((run) => [
+			run.group,
+			run.columns.map((c) => c.key),
+		])
+
+	it('heads each run of neighbours that share a group', () => {
+		expect(
+			runs([
+				column('a', 'Передача'),
+				column('b', 'Передача'),
+				column('c', 'Сбой'),
+			])
+		).toEqual([
+			['Передача', ['a', 'b']],
+			['Сбой', ['c']],
+		])
+	})
+
+	it('keeps a group that comes back apart from its first run', () => {
+		expect(
+			runs([
+				column('a', 'Передача'),
+				column('b', 'Сбой'),
+				column('c', 'Передача'),
+			])
+		).toEqual([
+			['Передача', ['a']],
+			['Сбой', ['b']],
+			['Передача', ['c']],
+		])
+	})
+
+	it('leaves the answers outside any group unheaded, in their place', () => {
+		expect(
+			runs([
+				column('a'),
+				column('b', 'Передача'),
+				column('c', null),
+				column('d', '  '),
+				column('e', 'Сбой'),
+			])
+		).toEqual([
+			[null, ['a']],
+			['Передача', ['b']],
+			[null, ['c', 'd']],
+			['Сбой', ['e']],
+		])
+	})
+
+	it('trims the group’s name, so a stray space starts no new run', () => {
+		expect(
+			runs([column('a', 'Сбой '), column('b', 'Сбой'), column('c', 'Мера')])
+		).toEqual([
+			['Сбой', ['a', 'b']],
+			['Мера', ['c']],
+		])
+	})
+
+	it('heads nothing with fewer than two groups', () => {
+		expect(runs([column('a', 'Передача'), column('b', 'Передача')])).toEqual([
+			[null, ['a', 'b']],
+		])
+		expect(
+			runs([column('a', 'Передача'), column('b'), column('c', 'Передача')])
+		).toEqual([[null, ['a', 'b', 'c']]])
+		expect(runs([column('a'), column('b')])).toEqual([[null, ['a', 'b']]])
+		expect(runs([])).toEqual([])
+	})
+})
+
+describe('the chain of steps', () => {
+	const chained = (
+		items: ManyBlock['items'],
+		chain: ManyBlock['chain'] = { who: 'handoff_owner' }
+	): ManyBlock => ({ ...handoffs(items), chain })
+
+	it('names each record by its role and title, in record order', () => {
+		const block = chained([
+			{ id: 'h1', handoff_step: 'Замеры менеджеру', handoff_owner: 'Замерщик' },
+			{ id: 'h2', handoff_step: 'Счёт бухгалтерии', handoff_owner: ' Ольга ' },
+		])
+		expect(chainSteps(block)).toEqual([
+			{ id: 'h1', number: 1, role: 'Замерщик', title: 'Замеры менеджеру' },
+			{ id: 'h2', number: 2, role: 'Ольга', title: 'Счёт бухгалтерии' },
+		])
+	})
+
+	it('leaves the role out when the record has none, or it is the title', () => {
+		const block = chained(
+			[
+				{ id: 'h1', handoff_step: 'Замеры менеджеру' },
+				{ id: 'h2', handoff_step: 'Счёт', handoff_owner: '   ' },
+			],
+			{ who: 'handoff_owner' }
+		)
+		expect(chainSteps(block).map((s) => s.role)).toEqual([null, null])
+		const self = chained([{ id: 'h1', handoff_step: 'Замеры' }], {
+			who: 'handoff_step',
+		})
+		expect(chainSteps(self)[0]).toMatchObject({ role: null, title: 'Замеры' })
+	})
+
+	it('is no chain without the course’s mark, or in a «one»', () => {
+		expect(chainSteps(handoffs([doneHandoff]))).toEqual([])
+		expect(chainSteps(chained([doneHandoff], null))).toEqual([])
+		expect(chainSteps(agreement({}))).toEqual([])
 	})
 })
 
