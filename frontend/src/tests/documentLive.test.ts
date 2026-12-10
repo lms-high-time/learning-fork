@@ -540,6 +540,16 @@ describe('writing a block', () => {
 		expect(toast.error).not.toHaveBeenCalledWith('Could not save')
 	})
 
+	it('counts the reads it puts on screen, not a read back that failed', async () => {
+		const { api } = await host(socketStub())
+		const before = api().reads.value
+		await api().addRow('agreements')
+		expect(api().reads.value).toBe(before + 1)
+		reload.mockRejectedValueOnce(new Error('offline'))
+		await api().addRow('agreements')
+		expect(api().reads.value).toBe(before + 1)
+	})
+
 	it('writes a cell as a row by its ID', async () => {
 		const { api } = await host(socketStub())
 		await api().setCell('agreements', { id: 'A1' }, 'topic', '')

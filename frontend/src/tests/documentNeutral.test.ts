@@ -10,10 +10,12 @@ import { describe, expect, it } from 'vitest'
 const sources = import.meta.glob(
 	[
 		'../utils/documentTable.ts',
+		'../utils/documentView.ts',
 		'../components/Documents/*.vue',
 		'../pages/Documents/Document.vue',
 		'../components/CourseDocumentCard.vue',
 		'../composables/useDocument.ts',
+		'../composables/useAnswerEditor.ts',
 	],
 	{ query: '?raw', import: 'default', eager: true }
 ) as Record<string, string>
@@ -48,7 +50,7 @@ describe('the documents code knows no course', () => {
 	it('reads the documents code', () => {
 		expect(files.length).toBeGreaterThan(10)
 		expect(Object.keys(sources)).toContain(
-			'../components/Documents/DocTableEditor.vue'
+			'../components/Documents/DocSection.vue'
 		)
 	})
 

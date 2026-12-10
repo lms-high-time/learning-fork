@@ -170,7 +170,8 @@ export const QUEUE_STATUSES: HomeworkStatus[] = [
 ]
 
 type Query = Record<string, unknown>
-const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+const text = (value: unknown): string =>
+	typeof value === 'string' ? value : ''
 
 /** The filters the address holds; the queue opens on what awaits review. */
 export const queueFilters = (query: Query): QueueFilters => {
@@ -207,7 +208,7 @@ export function statusLabel(status: HomeworkStatus | null | undefined): string {
 	return status ? __(STATUS[status]) : __('Not submitted')
 }
 
-// The badge colours, the way StateBadge colours a document.
+// The badge colours: a homework's status as a tinted pill.
 export const STATUS_CLASSES: Record<HomeworkStatus | 'none', string> = {
 	Assigned: 'bg-surface-blue-1 text-ink-blue-7',
 	Submitted: 'bg-surface-amber-2 text-ink-amber-8',
@@ -288,9 +289,7 @@ export const lastEvent = (
  * acceptance — both send the homework back (learning-services#452), and the
  * server's `last_comment` reads them the same way.
  */
-export const lastComment = (
-	history: readonly HomeworkEvent[]
-): string | null =>
+export const lastComment = (history: readonly HomeworkEvent[]): string | null =>
 	[...history]
 		.reverse()
 		.find((row) => row.event === 'returned' || row.event === 'reopened')
@@ -325,7 +324,8 @@ export const formatMoment = (iso: string | null): string => {
 
 export const formatSize = (bytes: number | null): string => {
 	if (!bytes) return ''
-	if (bytes < 1024 * 1024) return __('{0} KB').format(Math.max(1, Math.round(bytes / 1024)))
+	if (bytes < 1024 * 1024)
+		return __('{0} KB').format(Math.max(1, Math.round(bytes / 1024)))
 	return __('{0} MB').format((bytes / 1024 / 1024).toFixed(1))
 }
 

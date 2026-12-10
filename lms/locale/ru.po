@@ -10107,24 +10107,12 @@ msgid "{0} sections"
 msgstr "{0} раздела"
 
 #: frontend/src/pages/Documents/Document.vue
-msgid "Add a row"
-msgstr "Добавить строку"
-
-#: frontend/src/pages/Documents/Document.vue
 msgid "All documents"
 msgstr "Все документы"
 
 #: frontend/src/pages/Documents/Document.vue
 msgid "Could not save"
 msgstr "Не удалось сохранить"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Delete {0}"
-msgstr "Удалить {0}"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Delete {0} “{1}”?"
-msgstr "Удалить {0} «{1}»?"
 
 #: frontend/src/pages/Documents/Document.vue
 msgid "Document contents"
@@ -10137,10 +10125,6 @@ msgstr "Готово"
 #: frontend/src/pages/Documents/Document.vue
 msgid "Download"
 msgstr "Скачать"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Empty"
-msgstr "Пусто"
 
 #: frontend/src/pages/Documents/Document.vue
 msgid "Excel workbook (.xlsx)"
@@ -10171,32 +10155,17 @@ msgid "No"
 msgstr "Нет"
 
 #: frontend/src/pages/Documents/Document.vue
-msgid "No rows match the filter"
-msgstr "Под фильтр ничего не подходит"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "No rows yet"
-msgstr "Строк пока нет"
-
-#: frontend/src/pages/Documents/Document.vue
 msgid "Report"
 msgstr "Отчёт"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Required"
-msgstr "Обязательно"
 
 #: frontend/src/pages/Documents/Document.vue
 msgid "Row actions"
 msgstr "Действия со строкой"
 
 #: frontend/src/pages/Documents/Document.vue
+#: frontend/src/components/Documents/DocAnswer.vue
 msgid "Saving…"
-msgstr "Сохраняю…"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Search the table"
-msgstr "Поиск по таблице"
+msgstr "Сохраняется…"
 
 #: frontend/src/pages/Documents/Document.vue
 msgid "This document is not available: the course is not yours or the document is gone."
@@ -10221,14 +10190,6 @@ msgstr "пусто"
 #: frontend/src/pages/Documents/Document.vue
 msgid "none"
 msgstr "нет"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "{0} of {1} rows"
-msgstr "{0} из {1} строк"
-
-#: frontend/src/utils/documentTable.ts
-msgid "{0} of {1} row"
-msgstr "{0} из {1} строки"
 
 #: frontend/src/components/CourseDocumentCard.vue
 msgid "Into the document:"
@@ -10271,32 +10232,12 @@ msgid "Show unfilled"
 msgstr "Показать незаполненное"
 
 #: frontend/src/pages/Documents/Document.vue
-msgid "Not filled"
-msgstr "Не заполнено"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Lesson {0} · {1}"
-msgstr "Урок {0} · {1}"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Other documents"
-msgstr "Другие документы"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Started"
-msgstr "Начат"
-
-#: frontend/src/pages/Documents/Document.vue
 msgid "now"
 msgstr "сейчас"
 
 #: frontend/src/pages/Documents/Document.vue
 msgid "done"
 msgstr "готово"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "started"
-msgstr "начат"
 
 #: frontend/src/pages/Documents/Document.vue
 msgid "template"
@@ -10306,10 +10247,6 @@ msgstr "заготовка"
 msgid "Saved at {0}"
 msgstr "Сохранено в {0}"
 
-#: frontend/src/pages/Documents/Document.vue
-msgid "Changed {0} · version {1}"
-msgstr "Изменён {0} · версия {1}"
-
 #: frontend/src/components/Documents/TablePanel.vue
 msgid "Table"
 msgstr "Таблица"
@@ -10317,10 +10254,6 @@ msgstr "Таблица"
 #: frontend/src/components/Documents/TablePanel.vue
 msgid "Any"
 msgstr "Любое"
-
-#: frontend/src/components/Documents/TablePanel.vue
-msgid "Open {0}"
-msgstr "Открыть {0}"
 
 #: frontend/src/components/Documents/ReportPanel.vue
 msgid "Copied"
@@ -10359,10 +10292,6 @@ msgstr "Не удалось переключить пространство"
 #: frontend/src/pages/Lesson.vue
 msgid "Could not enroll"
 msgstr "Не удалось записаться"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Updated at {0}"
-msgstr "Обновлено в {0}"
 
 #: frontend/src/pages/Team/Team.vue
 #: frontend/src/components/Sidebar/SpaceSwitcher.vue
@@ -11589,19 +11518,6 @@ msgstr "Это безопасно?"
 msgid "The assistant never sees your password: you sign in on this site, and the assistant gets access only to your studies here. You can disconnect it at any time in the assistant settings."
 msgstr "Ассистент не видит ваш пароль: вы входите на этом сайте, а ассистент получает доступ только к вашей учёбе здесь. Отключить его можно в любой момент в настройках ассистента."
 
-#: frontend/src/components/Documents/BlockFields.vue
-#: frontend/src/components/Documents/DocTableEditor.vue
-msgid "Required when “{0}” is filled"
-msgstr "Обязательно, если заполнено «{0}»"
-
-#: frontend/src/components/Documents/LessonDocument.vue
-msgid "Delete every row of this document?"
-msgstr "Удалить все строки этого документа?"
-
-#: frontend/src/components/Documents/LessonDocument.vue
-msgid "Clear every field of this document?"
-msgstr "Очистить все поля этого документа?"
-
 #: frontend/src/components/CourseProgram/LessonSlide.vue
 #: frontend/src/components/CourseProgram/ProgramMap.vue
 msgid "Chapter passed"
@@ -12088,3 +12004,220 @@ msgstr "Не сохранено"
 #: frontend/src/composables/useDocument.ts
 msgid "Could not load the document"
 msgstr "Не удалось загрузить документ"
+
+#: frontend/src/utils/documentView.ts
+msgid "“{0}”"
+msgstr "«{0}»"
+
+#: frontend/src/utils/documentView.ts
+msgid "“{0}” and “{1}”"
+msgstr "«{0}» и «{1}»"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} unanswered question"
+msgstr "без ответа {0} вопрос"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} unanswered questions [few]"
+msgstr "без ответа {0} вопроса"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} unanswered questions [many]"
+msgstr "без ответа {0} вопросов"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} unanswered questions"
+msgstr "без ответа {0} вопроса"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} → {1}"
+msgstr "{0} → {1}"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} — {1}"
+msgstr "{0} — {1}"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "new from the agent"
+msgstr "новое от агента"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "While you were writing, the agent changed this answer"
+msgstr "Пока вы писали, агент изменил этот ответ"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Take the agent's version"
+msgstr "Взять версию агента"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Keep mine"
+msgstr "Оставить мою"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Saved when you leave the field · Ctrl+Enter to save"
+msgstr "Сохранится и при уходе из поля · Ctrl+Enter — сохранить"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Add an answer"
+msgstr "Ответить"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "needed since “{0}” is filled"
+msgstr "нужен, раз указан «{0}»"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "required"
+msgstr "обязательный"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "Not saved. Your text is still here."
+msgstr "Не сохранилось. Ваш текст на месте."
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "unanswered: {0}"
+msgstr "без ответа: {0}"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0}: {1}"
+msgstr "{0}: {1}"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0} question unanswered"
+msgstr "Без ответа {0} вопрос"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0} questions unanswered [few]"
+msgstr "Без ответа {0} вопроса"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0} questions unanswered [many]"
+msgstr "Без ответа {0} вопросов"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "{0} questions unanswered"
+msgstr "Без ответа {0} вопроса"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "Delete record"
+msgstr "Удалить запись"
+
+#: frontend/src/components/Documents/DocSection.vue
+#: frontend/src/components/Documents/DocOutline.vue
+msgid "draft"
+msgstr "черновик"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Lesson {0} · “{1}”"
+msgstr "Урок {0} · «{1}»"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Now in the course · {0}"
+msgstr "Сейчас в курсе · {0}"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Filled in lesson {0} of the course."
+msgstr "Заполняется в уроке {0} курса."
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Nothing is written here yet."
+msgstr "Здесь пока ничего не записано."
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Fill in with the agent"
+msgstr "Заполнить с агентом"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "By hand"
+msgstr "Вручную"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Start early"
+msgstr "Начать раньше"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Add record"
+msgstr "Добавить запись"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Let's fill in the section “{0}” of the document “{1}”. Ask me one question at a time and write the answers into the document."
+msgstr "Давай заполним раздел «{0}» документа «{1}». Задавай вопросы по одному и записывай ответы в документ."
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Request copied. Paste it into the chat with your agent."
+msgstr "Запрос скопирован — вставьте его в чат с агентом."
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Could not copy. Tell your agent: “{0}”"
+msgstr "Скопировать не удалось. Напишите агенту: «{0}»"
+
+#: frontend/src/components/Documents/GapsPanel.vue
+msgid "What is left to fill in"
+msgstr "Что осталось заполнить"
+
+#: frontend/src/components/Documents/GapsPanel.vue
+msgid "Everything required is filled in."
+msgstr "Всё обязательное заполнено."
+
+#: frontend/src/components/Documents/GapsPanel.vue
+msgid "Nothing required is missing so far."
+msgstr "Пока обязательных пробелов нет."
+
+#: frontend/src/components/Documents/DocOutline.vue
+msgid "Contents"
+msgstr "Содержание"
+
+#: frontend/src/components/Documents/DocOutline.vue
+msgid "Close contents"
+msgstr "Закрыть содержание"
+
+#: frontend/src/utils/documentView.ts
+msgid "Done {0} of {1} section"
+msgstr "Готово {0} из {1} раздела"
+
+#: frontend/src/utils/documentView.ts
+msgid "Done {0} of {1} sections [few]"
+msgstr "Готово {0} из {1} разделов"
+
+#: frontend/src/utils/documentView.ts
+msgid "Done {0} of {1} sections [many]"
+msgstr "Готово {0} из {1} разделов"
+
+#: frontend/src/utils/documentView.ts
+msgid "Done {0} of {1} sections"
+msgstr "Готово {0} из {1} раздела"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Unfilled"
+msgstr "Пустые"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "The agent wrote at {0}"
+msgstr "Агент дописал в {0}"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Record “{0}” deleted"
+msgstr "Запись «{0}» удалена"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Record “{0}” did not come back"
+msgstr "Запись «{0}» не вернулась"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Edit discarded"
+msgstr "Правка отменена"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "This record was deleted while you were writing. Your text: “{0}”"
+msgstr "Пока вы писали, запись удалили. Ваш текст: «{0}»"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Some of your text is not saved. Leave the page anyway?"
+msgstr "Часть текста не сохранена. Всё равно уйти со страницы?"
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "to clarify"
+msgstr "уточнить"
+
+#: frontend/src/components/Documents/DocUndoToast.vue
+msgid "To return it, press {0}"
+msgstr "Чтобы вернуть, нажмите {0}"

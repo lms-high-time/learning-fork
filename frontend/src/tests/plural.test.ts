@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { LESSONS, pluralMessage, plural, STUDENTS } from '@/utils/plural'
-import { ROWS_OF } from '@/utils/documentTable'
+import { DONE_OF } from '@/utils/documentView'
 import { BLOCKS_OF, TEAM_LIMIT } from '@/utils/team'
 import { pageLang } from '@/utils/lang'
 
@@ -41,7 +41,10 @@ describe('plural', () => {
 		vi.stubGlobal('translatedMessages', RU)
 		vi.stubGlobal('__', (message: string) => ({
 			format: (value: string) =>
-				((RU as Record<string, string>)[message] ?? message).replace('{0}', value),
+				((RU as Record<string, string>)[message] ?? message).replace(
+					'{0}',
+					value
+				),
 		}))
 		document.documentElement.lang = 'ru'
 	})
@@ -72,8 +75,8 @@ describe('the fork counts', () => {
 		expect(pluralMessage(25, TEAM_LIMIT, 'en')).toBe(
 			'A team holds up to {0} members.'
 		)
-		expect(pluralMessage(1, ROWS_OF, 'en')).toBe('{0} of {1} row')
-		expect(pluralMessage(4, ROWS_OF, 'en')).toBe('{0} of {1} rows')
+		expect(pluralMessage(1, DONE_OF, 'en')).toBe('Done {0} of {1} section')
+		expect(pluralMessage(4, DONE_OF, 'en')).toBe('Done {0} of {1} sections')
 		expect(pluralMessage(1, BLOCKS_OF, 'en')).toBe('{0} of {1} block')
 		expect(pluralMessage(4, BLOCKS_OF, 'en')).toBe('{0} of {1} blocks')
 	})
@@ -82,7 +85,7 @@ describe('the fork counts', () => {
 		expect(pluralMessage(21, TEAM_LIMIT, 'ru')).toBe(
 			'A team holds up to {0} member.'
 		)
-		expect(pluralMessage(3, ROWS_OF, 'ru')).toBe('{0} of {1} rows')
+		expect(pluralMessage(3, DONE_OF, 'ru')).toBe('Done {0} of {1} sections')
 	})
 })
 

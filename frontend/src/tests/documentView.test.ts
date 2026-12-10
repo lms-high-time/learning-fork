@@ -1,0 +1,456 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readRuPo } from './helpers/po'
+import type { DocBlock, ManyBlock, OneBlock } from '@/utils/documentTable'
+import {
+	documentGaps,
+	documentProgress,
+	doneText,
+	gapCount,
+	gapText,
+	type Gap,
+	missingOf,
+	nextEmptySection,
+	recordsOf,
+	sectionState,
+	shortLabel,
+} from '@/utils/documentView'
+
+// Modelled on the handoffs course: a «many» of handoffs, one of whose columns
+// is required only once a failure was seen, and a «one» agreement.
+const handoffs = (items: ManyBlock['items']): ManyBlock => ({
+	key: 'handoffs',
+	title: 'Передачи и сбои',
+	lesson: 'L3',
+	rows: 'many',
+	columns: [
+		{ key: 'handoff_step', title: 'Передача: кто кому и что', required: true },
+		{ key: 'handoff_seen', title: 'Что видели: признак сбоя', required: false },
+		{
+			key: 'handoff_failure_kind',
+			title: 'Вид сбоя',
+			required: { if_column: 'handoff_seen' },
+		},
+		{ key: 'handoff_fix', title: 'Мера: что меняем', required: true },
+		{ key: 'handoff_owner', title: 'Кто отвечает за меру', required: true },
+		{ key: 'handoff_check', title: 'Как проверим', required: true },
+	],
+	items,
+})
+
+const agreement = (values: OneBlock['values'], filled = false): OneBlock => ({
+	key: 'deal',
+	title: 'Договорённость',
+	lesson: 'L4',
+	rows: 'one',
+	columns: [
+		{ key: 'deal_owner', title: 'Кто отвечает', required: true },
+		{ key: 'deal_with', title: 'С кем договорились', required: true },
+		{ key: 'deal_when', title: 'Когда сверяемся', required: false },
+	],
+	values,
+	filled,
+})
+
+const doneHandoff = {
+	id: 'h2',
+	handoff_step: 'Счёт бухгалтерии',
+	handoff_fix: 'Шаблон письма',
+	handoff_owner: 'Ольга',
+	handoff_check: 'Сверка в пятницу',
+}
+
+// Seen a failure, named nothing else: the failure kind becomes required too.
+const brokenHandoff = {
+	id: 'h1',
+	handoff_step: 'Замеры менеджеру',
+	handoff_seen: 'Менеджер ждал два дня',
+}
+
+const section = (key: string, written: boolean): OneBlock => ({
+	key,
+	title: key,
+	lesson: null,
+	rows: 'one',
+	columns: [{ key: 'text', title: 'Текст', required: true }],
+	values: written ? { text: 'есть' } : {},
+})
+
+describe('short labels', () => {
+	it('takes the part before the colon', () => {
+		expect(
+			shortLabel({
+				key: 'fire',
+				title: 'Что случилось: срыв, когда и чем обернулся',
+				required: true,
+			})
+		).toBe('Что случилось')
+	})
+
+	it('keeps a title without a colon whole', () => {
+		expect(
+			shortLabel({ key: 'deal_owner', title: 'Кто отвечает', required: true })
+		).toBe('Кто отвечает')
+	})
+
+	it('prefers the course’s own short label', () => {
+		expect(
+			shortLabel({
+				key: 'x',
+				title: 'Мера: устная…',
+				required: true,
+				short: 'Мера',
+			})
+		).toBe('Мера')
+	})
+
+	it('cuts at a colon only when a space follows it', () => {
+		const label = (title: string) =>
+			shortLabel({ key: 'x', title, required: true })
+		expect(label('Созвон в 10:00: кто ведёт')).toBe('Созвон в 10:00')
+		expect(label('Ссылка на https://example.com/brief')).toBe(
+			'Ссылка на https://example.com/brief'
+		)
+		expect(label('Что случилось:')).toBe('Что случилось')
+	})
+
+	it('falls back to the whole title when nothing precedes the colon', () => {
+		expect(shortLabel({ key: 'x', title: ': странно', required: true })).toBe(
+			': странно'
+		)
+	})
+})
+
+describe('what is missing', () => {
+	it('counts a conditional column only once its condition is filled', () => {
+		const block = handoffs([])
+		const keys = (values: Record<string, string>) =>
+			missingOf(block, { id: 'h', values }).map((c) => c.key)
+
+		expect(keys({ handoff_step: 'Замеры менеджеру' })).toEqual([
+			'handoff_fix',
+			'handoff_owner',
+			'handoff_check',
+		])
+		expect(
+			keys({ handoff_step: 'Замеры менеджеру', handoff_seen: 'Ждал два дня' })
+		).toEqual([
+			'handoff_failure_kind',
+			'handoff_fix',
+			'handoff_owner',
+			'handoff_check',
+		])
+	})
+
+	it('misses nothing in a row added and left blank, as the server', () => {
+		// The page adds a blank row and fills it cell by cell; the server counts
+		// neither its gaps nor its filling until something is written.
+		const block = handoffs([])
+		expect(missingOf(block, { id: 'h3', values: { id: 'h3' } })).toEqual([])
+		expect(
+			missingOf(block, { id: 'h3', values: { id: 'h3', handoff_step: ' ' } })
+		).toEqual([])
+		expect(
+			gapCount(documentGaps([handoffs([doneHandoff, { id: 'h3' }])]))
+		).toBe(0)
+	})
+
+	it('still misses the required fields of an empty «one» section', () => {
+		expect(missingOf(agreement({}), { id: 'one', values: {} })).toHaveLength(2)
+	})
+
+	it('treats a «one» section as one record', () => {
+		const values = { deal_owner: 'Марина' }
+		expect(recordsOf(agreement(values))).toEqual([{ id: 'one', values }])
+	})
+
+	it('treats each row of a «many» section as a record', () => {
+		expect(
+			recordsOf(handoffs([brokenHandoff, doneHandoff])).map((r) => r.id)
+		).toEqual(['h1', 'h2'])
+	})
+
+	it('reads a «many» section the server sent without items as empty', () => {
+		const block = { ...handoffs([]), items: undefined } as unknown as DocBlock
+		expect(recordsOf(block)).toEqual([])
+		expect(sectionState(block)).toBe('empty')
+		expect(documentGaps([block])).toEqual([])
+	})
+
+	it('reads a «one» section the server sent without values as empty', () => {
+		const block = { ...agreement({}), values: undefined } as unknown as DocBlock
+		expect(recordsOf(block)).toEqual([{ id: 'one', values: {} }])
+	})
+})
+
+describe('section state', () => {
+	it('is done when the server says filled', () => {
+		// The server's word stands even where the client would count a gap.
+		expect(sectionState(agreement({}, true))).toBe('done')
+	})
+
+	it('is a draft when something is written and something required is not', () => {
+		expect(sectionState(agreement({ deal_when: 'По пятницам' }))).toBe('draft')
+		expect(sectionState(handoffs([brokenHandoff]))).toBe('draft')
+	})
+
+	it('is empty when nothing is written', () => {
+		expect(sectionState(agreement({}))).toBe('empty')
+		expect(sectionState(agreement({ deal_owner: '  ' }))).toBe('empty')
+		expect(sectionState(handoffs([]))).toBe('empty')
+		// An added row with nothing in it is not writing yet.
+		expect(sectionState(handoffs([{ id: 'h3' }]))).toBe('empty')
+	})
+})
+
+// The head's «Done 3 of 6 sections» and its segments; «My documents» takes
+// the same count and words later (design §8).
+describe('document progress', () => {
+	it('counts the sections the server calls filled, a segment per section', () => {
+		const progress = documentProgress([
+			agreement({}, true),
+			handoffs([brokenHandoff]),
+			section('later', false),
+		])
+		expect(progress).toEqual({
+			done: 1,
+			total: 3,
+			segments: [
+				{ key: 'deal', title: 'Договорённость', state: 'done' },
+				{ key: 'handoffs', title: 'Передачи и сбои', state: 'draft' },
+				{ key: 'later', title: 'later', state: 'empty' },
+			],
+		})
+	})
+
+	it('has nothing done in a document with no sections', () => {
+		expect(documentProgress([])).toEqual({ done: 0, total: 0, segments: [] })
+	})
+
+	it('says it on an English page with the noun after the total', () => {
+		expect(doneText({ done: 1, total: 1, segments: [] })).toBe(
+			'Done 1 of 1 section'
+		)
+		expect(doneText({ done: 2, total: 6, segments: [] })).toBe(
+			'Done 2 of 6 sections'
+		)
+	})
+})
+
+describe('gaps', () => {
+	const blocks = (): DocBlock[] => [
+		handoffs([brokenHandoff, doneHandoff]),
+		agreement({ deal_when: 'По пятницам' }),
+	]
+
+	it('lists each record with an empty required answer', () => {
+		const gaps = documentGaps(blocks())
+		expect(
+			gaps.map((g) => ({ ...g, missing: g.missing.map((c) => c.key) }))
+		).toEqual([
+			{
+				blockKey: 'handoffs',
+				sectionTitle: 'Передачи и сбои',
+				recordId: 'h1',
+				title: 'Замеры менеджеру',
+				many: true,
+				missing: [
+					'handoff_failure_kind',
+					'handoff_fix',
+					'handoff_owner',
+					'handoff_check',
+				],
+			},
+			{
+				blockKey: 'deal',
+				sectionTitle: 'Договорённость',
+				recordId: 'one',
+				title: 'Договорённость',
+				many: false,
+				missing: ['deal_owner', 'deal_with'],
+			},
+		])
+	})
+
+	it('lists nothing for a fresh document', () => {
+		// A section not started reads as «filled in lesson N», not as debts:
+		// an empty «one» would otherwise list every required field.
+		expect(documentGaps([handoffs([]), agreement({})])).toEqual([])
+		expect(documentGaps([handoffs([{ id: 'h3' }]), agreement({})])).toEqual([])
+	})
+
+	it('lists a started «one» section by its empty required fields', () => {
+		const [gap] = documentGaps([agreement({ deal_when: 'По пятницам' })])
+		expect(gap.missing.map((c) => c.key)).toEqual(['deal_owner', 'deal_with'])
+	})
+
+	it('names a row with nothing in its title column as untitled', () => {
+		const [gap] = documentGaps([
+			handoffs([{ id: 'h4', handoff_fix: 'Чек-лист' }]),
+		])
+		expect(gap.title).toBe('Untitled')
+	})
+
+	it('names a row by its first always-required column, as the table does', () => {
+		const block = handoffs([
+			{ id: 'h6', handoff_seen: 'Ждал два дня', handoff_step: 'Замеры' },
+		])
+		// An optional first column does not name the row.
+		block.columns = [
+			block.columns[1],
+			block.columns[0],
+			...block.columns.slice(2),
+		]
+		expect(documentGaps([block])[0].title).toBe('Замеры')
+	})
+
+	it('counts all empty required answers for the switch', () => {
+		expect(gapCount(documentGaps(blocks()))).toBe(6)
+		expect(gapCount(documentGaps([handoffs([doneHandoff])]))).toBe(0)
+		expect(gapCount([])).toBe(0)
+	})
+
+	it('finds the next empty section after the last written one', () => {
+		const keys = (written: boolean[]) =>
+			nextEmptySection(written.map((w, i) => section(`s${i + 1}`, w)))
+
+		expect(keys([true, false, false])).toBe('s2')
+		expect(keys([false, true, false])).toBe('s3')
+		expect(keys([false, false, false])).toBe('s1')
+		// Nothing empty after the last written one: the skipped one is next.
+		expect(keys([false, true, true])).toBe('s1')
+		expect(keys([true, true])).toBeNull()
+		expect(nextEmptySection([])).toBeNull()
+	})
+
+	it('counts a draft as written when looking for the next empty one', () => {
+		expect(
+			nextEmptySection([
+				agreement({ deal_when: 'По пятницам' }),
+				section('s2', false),
+			])
+		).toBe('s2')
+	})
+
+	it('counts a done section as written when looking for the next empty one', () => {
+		expect(
+			nextEmptySection([
+				section('s1', false),
+				agreement({}, true),
+				section('s3', false),
+			])
+		).toBe('s3')
+		expect(nextEmptySection([section('s1', false), agreement({}, true)])).toBe(
+			's1'
+		)
+	})
+
+	it('counts a «many» holding only a blank row as empty', () => {
+		expect(
+			nextEmptySection([section('s1', true), handoffs([{ id: 'h3' }])])
+		).toBe('handoffs')
+	})
+})
+
+const lines = (blocks: DocBlock[]) => documentGaps(blocks).map(gapText)
+
+const gap = (missing: Gap['missing']): Gap => ({
+	blockKey: 'deal',
+	sectionTitle: 'Договорённость',
+	recordId: 'one',
+	title: 'Договорённость',
+	many: false,
+	missing,
+})
+
+// setup.ts's `__`: the message itself, as on an English page.
+describe('gap text on an English page', () => {
+	it('names up to two empty answers and counts more', () => {
+		expect(
+			lines([
+				agreement({ deal_when: 'По пятницам' }),
+				handoffs([brokenHandoff]),
+			])
+		).toEqual([
+			'Договорённость — “Кто отвечает” and “С кем договорились”',
+			'Передачи и сбои → Замеры менеджеру — 4 unanswered questions',
+		])
+	})
+
+	it('names the place alone when nothing is missing', () => {
+		expect(gapText(gap([]))).toBe('Договорённость')
+	})
+})
+
+// The panel's lines as a Russian page shows them, read through ru.po itself:
+// the word forms and quotes are the catalogue's, not this file's.
+describe('gap text on a Russian page', () => {
+	const catalogue = Object.fromEntries(readRuPo())
+	const english = globalThis.__
+
+	beforeEach(() => {
+		document.documentElement.lang = 'ru'
+		vi.stubGlobal('translatedMessages', catalogue)
+		// As setup.ts's stub, translated: a string without placeholders, an
+		// object with `format` with them.
+		vi.stubGlobal('__', (message: string) => {
+			const text = catalogue[message] || message
+			if (!/{\d+}/.test(text)) return text
+			return {
+				format: (...args: unknown[]) =>
+					text.replace(/{(\d+)}/g, (match, i) =>
+						args[Number(i)] === undefined ? match : String(args[Number(i)])
+					),
+			}
+		})
+	})
+	afterEach(() => {
+		document.documentElement.lang = ''
+		vi.stubGlobal('translatedMessages', undefined)
+		vi.stubGlobal('__', english)
+	})
+
+	it('names up to two empty answers', () => {
+		expect(lines([agreement({ deal_when: 'По пятницам' })])).toEqual([
+			'Договорённость — «Кто отвечает» и «С кем договорились»',
+		])
+		expect(lines([agreement({ deal_with: 'Склад' })])).toEqual([
+			'Договорённость — «Кто отвечает»',
+		])
+	})
+
+	it('names them by their short labels', () => {
+		const [line] = lines([
+			handoffs([{ ...doneHandoff, handoff_fix: '', handoff_owner: '' }]),
+		])
+		expect(line).toBe(
+			'Передачи и сбои → Счёт бухгалтерии — «Мера» и «Кто отвечает за меру»'
+		)
+	})
+
+	it('counts the rest instead of naming them', () => {
+		expect(lines([handoffs([brokenHandoff])])).toEqual([
+			'Передачи и сбои → Замеры менеджеру — без ответа 4 вопроса',
+		])
+		expect(lines([handoffs([{ id: 'h5', handoff_seen: 'Сбой' }])])).toEqual([
+			'Передачи и сбои → Без названия — без ответа 5 вопросов',
+		])
+	})
+
+	it('says how much is done with the noun after the total', () => {
+		expect(doneText({ done: 3, total: 6, segments: [] })).toBe(
+			'Готово 3 из 6 разделов'
+		)
+		expect(doneText({ done: 0, total: 21, segments: [] })).toBe(
+			'Готово 0 из 21 раздела'
+		)
+		expect(doneText({ done: 1, total: 3, segments: [] })).toBe(
+			'Готово 1 из 3 разделов'
+		)
+	})
+
+	it('counts from exactly three', () => {
+		expect(
+			lines([handoffs([{ id: 'h7', handoff_step: 'Замеры менеджеру' }])])
+		).toEqual(['Передачи и сбои → Замеры менеджеру — без ответа 3 вопроса'])
+	})
+})
