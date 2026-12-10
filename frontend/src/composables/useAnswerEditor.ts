@@ -129,6 +129,8 @@ export function useAnswerEditor(api: AnswerApi) {
 	// The text of each answer whose save reads the document before it
 	// writes: shown meanwhile, as the write itself shows it.
 	const reading = reactive(new Map<string, string>())
+	// Each such save's way to stop waiting for its read (`hurry`).
+	const hurries = new Set<() => void>()
 	// Answers of a record the student is deleting: they do not open until
 	// the deletion ends (`forget`).
 	const forgotten = new Set<string>()
@@ -319,8 +321,8 @@ export function useAnswerEditor(api: AnswerApi) {
 	 * nothing is written, and the answer opens again in conflict with the
 	 * agent's text. If another answer is open by then, the text is kept
 	 * instead, as a refused one: its «Try again» opens the conflict. A read
-	 * that fails, or takes longer than `FRESH_READ_WAIT_MS`, does not hold
-	 * the text back: it is measured against the document as the page last
+	 * that fails, takes longer than `FRESH_READ_WAIT_MS` or is cut short by
+	 * `hurry`, does not hold the text back: it is measured against the document as the page last
 	 * read it, as without the read. A read the server refuses leaves no
 	 * document to measure against: the text waits as when the save began
 	 * with none.
@@ -333,17 +335,21 @@ export function useAnswerEditor(api: AnswerApi) {
 		const started = round
 		saving.add(id)
 		reading.set(id, text)
-		let timer: ReturnType<typeof setTimeout> | undefined
+		let cut!: () => void
+		const waited = new Promise<boolean>((resolve) => {
+			cut = () => resolve(false)
+		})
+		const timer = setTimeout(cut, FRESH_READ_WAIT_MS)
+		hurries.add(cut)
 		const read = await Promise.race([
 			api.reread().then(
 				() => true,
 				() => false
 			),
-			new Promise<boolean>((resolve) => {
-				timer = setTimeout(() => resolve(false), FRESH_READ_WAIT_MS)
-			}),
+			waited,
 		])
 		clearTimeout(timer)
+		hurries.delete(cut)
 		if (round !== started) return false
 		reading.delete(id)
 		const holdBack = () => {
@@ -690,6 +696,14 @@ export function useAnswerEditor(api: AnswerApi) {
 			id in failed.value,
 		forget,
 		settle,
+		/**
+		 * Saves waiting for their read of the document write now, measured
+		 * against the page: for a page that may not be there when the reads
+		 * come back.
+		 */
+		hurry: () => {
+			for (const cut of [...hurries]) cut()
+		},
 		clearDropped: () => {
 			dropped.value = []
 		},

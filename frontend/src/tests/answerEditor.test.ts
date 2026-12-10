@@ -594,6 +594,19 @@ describe('a save that cannot wait', () => {
 		expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
 	})
 
+	it('a save waiting for its read writes once hurried', async () => {
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		api.reread.mockReturnValueOnce(new Promise(() => {}))
+		const saved = e.save()
+		await flushPromises()
+		expect(api.setField).not.toHaveBeenCalled()
+		e.hurry()
+		expect(await saved).toBe(true)
+		expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
+	})
+
 	it('still writes nothing over a conflict on the page', async () => {
 		const e = editor()
 		e.open(OWNER)

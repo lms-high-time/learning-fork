@@ -24,7 +24,7 @@ import type { AnswerEditor } from '@/composables/useAnswerEditor'
 /** The save and the writes in flight, waited for no longer than this. */
 export const LEAVE_WAIT_MS = 8000
 
-type LeaveEditor = Pick<AnswerEditor, 'save'> & {
+type LeaveEditor = Pick<AnswerEditor, 'save' | 'hurry'> & {
 	editing: Readonly<Ref<string | null>>
 	conflict: Readonly<Ref<string | null>>
 	draftChanged: Readonly<Ref<boolean>>
@@ -91,9 +91,11 @@ export function leavePrompt(editor: LeaveEditor, api: LeaveApi) {
 	 * the agent's text (design §3.4), and the field waits for the student's
 	 * return. Nor untouched: it stays open as the student left it. The
 	 * write leaves at once, without the read before it: a phone may freeze
-	 * or end a hidden page before that read comes back.
+	 * or end a hidden page before that read comes back. So do the saves
+	 * already waiting for such a read.
 	 */
 	function saveHidden() {
+		editor.hurry()
 		if (editor.editing.value === null) return
 		if (editor.conflict.value !== null || !editor.draftChanged.value) return
 		void editor.save({ now: true })
@@ -125,6 +127,7 @@ export function useLeavePrompt(editor: LeaveEditor, api: LeaveApi) {
 	// is written over the agent's text (design §3.4). A refused text waiting
 	// for «Try again» does not survive the swap.
 	onBeforeUnmount(() => {
+		editor.hurry()
 		if (editor.editing.value !== null) void editor.save({ now: true })
 	})
 	useEventListener(window.document, 'visibilitychange', () => {

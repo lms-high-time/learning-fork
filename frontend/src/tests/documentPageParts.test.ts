@@ -153,6 +153,7 @@ describe('the prompt before leaving', () => {
 			editing: ref<string | null>(state.editing ?? null),
 			conflict: ref<string | null>(null),
 			draftChanged: ref(false),
+			hurry: vi.fn(),
 			unsaved: ref(state.unsaved ?? false),
 			settling: ref(false),
 			save: vi.fn(async () => {
@@ -173,6 +174,13 @@ describe('the prompt before leaving', () => {
 		expect(editor.save).toHaveBeenCalledTimes(1)
 		// At once: a hidden page may be frozen before a read comes back.
 		expect(editor.save).toHaveBeenCalledWith({ now: true })
+	})
+
+	it('hurries the saves waiting for a read when the page is hidden', () => {
+		const { editor, saveHidden } = prompt()
+		saveHidden()
+		expect(editor.hurry).toHaveBeenCalledTimes(1)
+		expect(editor.save).not.toHaveBeenCalled()
 	})
 
 	it('leaves an untouched answer, one in conflict, or none, as they are', () => {
