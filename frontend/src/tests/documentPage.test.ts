@@ -100,7 +100,11 @@ vi.mock('frappe-ui', async () => {
 			props: { options: Array, button: Object },
 			setup: (props) => () =>
 				h('div', { 'data-testid': 'downloads' }, [
-					h('button', { type: 'button' }, String(props.button?.label)),
+					h(
+						'button',
+						{ type: 'button', 'data-icon': props.button?.icon },
+						String(props.button?.label)
+					),
 					...(props.options as { label: string; onClick: () => void }[]).map(
 						(option) =>
 							h(
@@ -373,6 +377,17 @@ describe('the course document page', () => {
 				(h2) => h2.textContent!.replace(/\s+/g, ' ').trim()
 			)
 		).toEqual(['1 Договорённость', '2 Передачи и сбои', '3 Итог', '4 Потом'])
+	})
+
+	// Drawn, not typed: a typed «·» would open the line when the course and
+	// the date wrap on a phone.
+	it('lists the course and the date with no separator in the text', async () => {
+		await openPage()
+		const meta = document.querySelector('[data-testid="document-meta"]')!
+		expect(
+			Array.from(meta.children).map((item) => item.textContent!.trim())
+		).toEqual(['Передача работы', expect.stringMatching(/^Changed .*2026/)])
+		expect(meta.textContent).not.toContain('·')
 	})
 
 	it('heads the document with its title, purpose, progress and course', async () => {
@@ -694,6 +709,98 @@ describe('the header', () => {
 		expect(items).toEqual(['Excel workbook (.xlsx)', 'Markdown (.md)'])
 	})
 
+	// The page's `.sr-only` words are positioned: with no positioned box up
+	// to the app's scrolling `main`, they hang off the root, the whole app
+	// grows taller and wider than the window and scrolls with the page —
+	// the sidebar and the sticky header with it.
+	it('holds what it positions inside itself', async () => {
+		await openPage()
+		expect(
+			document.querySelector('[data-testid="document-page"]')!.classList
+		).toContain('relative')
+	})
+
+	describe('in the room the page has', () => {
+		// The width the page is given, as a ResizeObserver reports it.
+		const jsdomOwn = globalThis.ResizeObserver
+		function pageWidth(width: number) {
+			globalThis.ResizeObserver = class {
+				constructor(private report: ResizeObserverCallback) {}
+				observe(target: Element) {
+					this.report(
+						[{ target, contentRect: { width } } as ResizeObserverEntry],
+						this as unknown as ResizeObserver
+					)
+				}
+				unobserve() {}
+				disconnect() {}
+			} as unknown as typeof ResizeObserver
+		}
+		afterEach(() => {
+			if (jsdomOwn) globalThis.ResizeObserver = jsdomOwn
+			else Reflect.deleteProperty(globalThis, 'ResizeObserver')
+		})
+
+		async function saved() {
+			answerOf('Кто отвечает')!.click()
+			await flushPromises()
+			const field = document.querySelector('textarea')!
+			field.value = 'Олег'
+			field.dispatchEvent(new Event('input'))
+			await flushPromises()
+			byText('button', 'Save')!.click()
+			await flushPromises()
+		}
+		const words = () =>
+			document.querySelector('[data-testid="save-status"] span:last-child')!
+
+		it('keeps the header short beside the sidebar on a tablet', async () => {
+			// 768px less the 224px sidebar.
+			pageWidth(544)
+			await openPage()
+			await saved()
+			expect(toggle().textContent).toContain('Unfilled')
+			expect(toggle().textContent).not.toContain('Show unfilled')
+			expect(
+				document
+					.querySelector('[data-testid="downloads"] button')!
+					.getAttribute('data-icon')
+			).toBe('download')
+			expect(
+				document.querySelector('[data-testid="save-status"] .rounded-full')
+			).not.toBeNull()
+			expect(words().classList).toContain('sr-only')
+		})
+
+		it('marks «Not saved» by its sign, not by colour alone', async () => {
+			pageWidth(544)
+			call.mockResolvedValue({ ok: false, error: { message: 'Нельзя' } })
+			await openPage()
+			await saved()
+			expect(status()).toBe('Not saved')
+			const box = document.querySelector('[data-testid="save-status"]')!
+			expect(box.querySelector('.rounded-full')).toBeNull()
+			expect(box.querySelector('.lucide-circle-alert')).not.toBeNull()
+			expect(box.getAttribute('title')).toBe('Not saved')
+		})
+
+		it('says it all where there is room', async () => {
+			pageWidth(1056)
+			await openPage()
+			await saved()
+			expect(toggle().textContent).toContain('Show unfilled')
+			expect(
+				document
+					.querySelector('[data-testid="downloads"] button')!
+					.hasAttribute('data-icon')
+			).toBe(false)
+			expect(
+				document.querySelector('[data-testid="save-status"] .rounded-full')
+			).toBeNull()
+			expect(words().classList).not.toContain('sr-only')
+		})
+	})
+
 	it('names the document in the breadcrumbs', async () => {
 		await openPage()
 		expect(document.querySelector('header nav')!.textContent).toBe(
@@ -704,6 +811,24 @@ describe('the header', () => {
 
 describe('«Return»', () => {
 	const toastBox = () => document.querySelector('[data-testid="undo-toast"]')
+
+	it('brings a discarded edit back by Ctrl+Z', async () => {
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		byText('button', 'Discard')!.click()
+		await flushPromises()
+		document.body.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })
+		)
+		await flushPromises()
+		expect(document.querySelector('textarea')!.value).toBe('Олег')
+		expect(toastBox()).toBeNull()
+	})
 
 	it('offers a deleted record back once the server took the deletion', async () => {
 		let deleted!: () => void
@@ -958,6 +1083,112 @@ describe('DocUndoToast', () => {
 	}
 	const box = () =>
 		document.querySelector<HTMLElement>('[data-testid="undo-toast"]')!
+	const press = (
+		on: EventTarget,
+		keys: Partial<KeyboardEventInit> = { ctrlKey: true }
+	) => {
+		const event = new KeyboardEvent('keydown', {
+			key: 'z',
+			bubbles: true,
+			cancelable: true,
+			...keys,
+		})
+		on.dispatchEvent(event)
+		return event
+	}
+
+	describe('Ctrl+Z', () => {
+		it('returns the offer', async () => {
+			const { view, onReturn } = offered()
+			const event = press(document.body)
+			expect(onReturn).toHaveBeenCalledOnce()
+			expect(view.emitted('close')).toHaveLength(1)
+			expect(event.defaultPrevented).toBe(true)
+		})
+
+		it('returns it by ⌘Z as well', () => {
+			const { onReturn } = offered()
+			press(document.body, { metaKey: true })
+			expect(onReturn).toHaveBeenCalledOnce()
+		})
+
+		it('leaves a text field its own undo', () => {
+			const { onReturn } = offered()
+			for (const tag of ['textarea', 'input']) {
+				const field = document.body.appendChild(document.createElement(tag))
+				expect(press(field).defaultPrevented).toBe(false)
+			}
+			const editable = document.body.appendChild(document.createElement('div'))
+			editable.setAttribute('contenteditable', 'true')
+			press(editable)
+			expect(onReturn).not.toHaveBeenCalled()
+		})
+
+		it('does nothing with no offer', async () => {
+			const { view, onReturn } = offered()
+			await view.setProps({ offer: null })
+			expect(press(document.body).defaultPrevented).toBe(false)
+			expect(onReturn).not.toHaveBeenCalled()
+		})
+
+		it('does nothing under another dialog, the command palette say', () => {
+			const { onReturn } = offered()
+			const dialog = document.body.appendChild(document.createElement('div'))
+			// As frappe-ui's dialog has it: no `aria-modal`, the focus inside.
+			dialog.setAttribute('role', 'dialog')
+			const result = dialog.appendChild(document.createElement('button'))
+			expect(press(result).defaultPrevented).toBe(false)
+			dialog.setAttribute('aria-modal', 'true')
+			expect(press(document.body).defaultPrevented).toBe(false)
+			expect(onReturn).not.toHaveBeenCalled()
+		})
+
+		it('does nothing while a modal is over it', async () => {
+			const { view, onReturn } = offered()
+			await view.setProps({ blocked: true })
+			press(document.body)
+			expect(onReturn).not.toHaveBeenCalled()
+		})
+
+		it('takes the Z key on a Russian layout as well', () => {
+			const { onReturn } = offered()
+			press(document.body, { ctrlKey: true, key: 'я', code: 'KeyZ' })
+			expect(onReturn).toHaveBeenCalledOnce()
+		})
+
+		it('does nothing from inside an open menu, the downloads say', () => {
+			const { onReturn } = offered()
+			const menu = document.body.appendChild(document.createElement('div'))
+			menu.setAttribute('role', 'menu')
+			menu.setAttribute('data-dismissable-layer', '')
+			const item = menu.appendChild(document.createElement('button'))
+			item.focus()
+			expect(press(item).defaultPrevented).toBe(false)
+			expect(onReturn).not.toHaveBeenCalled()
+		})
+
+		it('is not fooled by a hidden dialog, the assistant closed', () => {
+			const { onReturn } = offered()
+			const panel = document.body.appendChild(document.createElement('div'))
+			panel.setAttribute('aria-modal', 'true')
+			panel.style.display = 'none'
+			press(document.body)
+			expect(onReturn).toHaveBeenCalledOnce()
+		})
+
+		it('is not Ctrl+Shift+Z, the redo', () => {
+			const { onReturn } = offered()
+			press(document.body, { ctrlKey: true, shiftKey: true, key: 'Z' })
+			expect(onReturn).not.toHaveBeenCalled()
+		})
+
+		it('is said on the offer, and read out with it', () => {
+			offered()
+			expect(box().querySelector('kbd')!.textContent).toBe('Ctrl+Z')
+			const region = box().closest('[role="status"]')!
+			expect(region.textContent).toContain('To return it, press Ctrl+Z')
+		})
+	})
 
 	it('goes after eight seconds of being left alone', async () => {
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

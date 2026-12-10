@@ -1,6 +1,9 @@
 <template>
-	<div ref="page" data-testid="document-page">
-		<PageHeader :breadcrumbs="breadcrumbs">
+	<!-- Positioned: its `.sr-only` words are, and with no positioned box up
+		to the app's scrolling main they would hang off the root and scroll
+		the whole app — the sidebar and this header with it. -->
+	<div ref="page" data-testid="document-page" class="relative">
+		<PageHeader class="doc-page-header" :breadcrumbs="breadcrumbs">
 			<template #actions>
 				<button
 					v-if="drawer && shown"
@@ -14,8 +17,10 @@
 					<span class="lucide-list size-4 shrink-0" aria-hidden="true" />
 					<span class="sr-only">{{ __('Contents') }}</span>
 				</button>
-				<!-- Always on the page, so each new word is announced. On a phone
-					a dot says it; the words stay for a screen reader. -->
+				<!-- Always on the page, so each new word is announced. In a short
+					header a sign says it, the words stay for a screen reader and a
+					hover: a dot, and for «Not saved» a mark of another shape, so
+					the failure is not told by colour alone. -->
 				<span
 					role="status"
 					data-testid="save-status"
@@ -23,14 +28,22 @@
 					:class="
 						status?.tone === 'failed' ? 'text-ink-red-7' : 'text-ink-gray-6'
 					"
+					:title="compact ? status?.text : undefined"
 				>
-					<span
-						v-if="status"
-						class="size-2 shrink-0 rounded-full sm:hidden"
-						:class="STATUS_DOT[status.tone]"
-						aria-hidden="true"
-					/>
-					<span v-if="status" class="sr-only truncate sm:not-sr-only">{{
+					<template v-if="status && compact">
+						<span
+							v-if="status.tone === 'failed'"
+							class="lucide-circle-alert size-4 shrink-0"
+							aria-hidden="true"
+						/>
+						<span
+							v-else
+							class="size-2 shrink-0 rounded-full"
+							:class="STATUS_DOT[status.tone]"
+							aria-hidden="true"
+						/>
+					</template>
+					<span v-if="status" :class="compact ? 'sr-only' : 'truncate'">{{
 						status.text
 					}}</span>
 				</span>
@@ -46,8 +59,8 @@
 						<span class="doc-page-track" aria-hidden="true">
 							<span class="doc-page-thumb" />
 						</span>
-						<span class="hidden sm:inline">{{ __('Show unfilled') }}</span>
-						<span class="sm:hidden">{{ __('Unfilled') }}</span>
+						<span v-if="compact">{{ __('Unfilled') }}</span>
+						<span v-else>{{ __('Show unfilled') }}</span>
 						<span
 							v-if="gapCountValue"
 							class="rounded-full bg-surface-amber-2 px-1.5 text-p-xs font-medium text-ink-amber-9"
@@ -131,22 +144,21 @@
 							/>
 						</div>
 					</div>
-					<p
-						class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-p-sm text-ink-gray-6"
-					>
-						<router-link
-							:to="{ name: 'CourseDetail', params: { courseName } }"
-							class="doc-page-link text-ink-gray-7"
-							>{{ courseTitle }}</router-link
-						>
-						<template v-if="changed">
-							<span aria-hidden="true">·</span>
-							<span>{{ changed }}</span>
-						</template>
-						<template v-if="readers">
-							<span aria-hidden="true">·</span>
+					<div class="doc-page-meta text-p-sm text-ink-gray-6">
+						<p data-testid="document-meta" class="doc-page-meta-line">
+							<span class="doc-page-meta-item">
+								<router-link
+									:to="{ name: 'CourseDetail', params: { courseName } }"
+									class="doc-page-link text-ink-gray-7"
+									>{{ courseTitle }}</router-link
+								>
+							</span>
+							<span v-if="changed" class="doc-page-meta-item">{{
+								changed
+							}}</span>
 							<span
-								class="flex items-center gap-1"
+								v-if="readers"
+								class="doc-page-meta-item flex items-center gap-1"
 								data-testid="document-readers"
 							>
 								<span
@@ -154,8 +166,8 @@
 									aria-hidden="true"
 								/>{{ readers }}
 							</span>
-						</template>
-					</p>
+						</p>
+					</div>
 				</header>
 
 				<GapsPanel
@@ -195,6 +207,7 @@
 
 <script setup lang="ts">
 import { computed, h, nextTick, ref, toRef, useId, watch } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { reachAnchor } from '@/utils/reachAnchor'
 import {
@@ -224,7 +237,6 @@ import { useSpace, type Space } from '@/stores/space'
 import { documentReaders, withSpace } from '@/utils/space'
 // @ts-expect-error stores/session.js has no type declarations yet
 import { sessionStore } from '@/stores/session'
-import { useScreenSize } from '@/utils/composables'
 import { plural } from '@/utils/plural'
 import { changedAt } from '@/utils/documentList'
 import { isMany, type DocBlock } from '@/utils/documentTable'
@@ -248,6 +260,9 @@ import {
 // address may name a section (`view`, `#section-…`, `#block-…`) or a record
 // (`#record-…`): the page opens there.
 
+/** Narrower than this, the header says it short (px of the page's width). */
+const COMPACT_BELOW = 800
+
 const props = defineProps<{
 	courseName: string
 	artifact: string
@@ -255,7 +270,6 @@ const props = defineProps<{
 }>()
 
 const session = sessionStore()
-const { isMobile } = useScreenSize()
 const drawer = useContentsDrawer()
 const route = useRoute()
 const api = useDocument(toRef(props, 'courseName'), toRef(props, 'artifact'))
@@ -392,10 +406,19 @@ const downloads = computed(() => [
 		onClick: () => (window.location.href = api.downloadUrl('md')),
 	},
 ])
-// On a phone the header holds the contents, the status and the switch too:
-// the icon alone, named by its label.
+// The header says it short — «Unfilled», the status as a dot, the download
+// as its icon named by its label — when the page is narrow, not the window:
+// beside the sidebar a tablet leaves the page some 540px, and the long words
+// pushed the breadcrumbs under the buttons. Measured before the first paint;
+// unmeasured, as with no ResizeObserver, it says it all.
+const page = ref<HTMLElement | null>(null)
+const pageWidth = ref(Infinity)
+useResizeObserver(page, ([entry]) => {
+	pageWidth.value = entry.contentRect.width
+})
+const compact = computed(() => pageWidth.value < COMPACT_BELOW)
 const downloadButton = computed(() =>
-	isMobile.value
+	compact.value
 		? { icon: 'download', label: __('Download'), variant: 'subtle' }
 		: { label: __('Download'), iconLeft: 'download', variant: 'subtle' }
 )
@@ -524,8 +547,6 @@ function fromFragment(): HTMLElement | null {
 	return null
 }
 
-const page = ref<HTMLElement | null>(null)
-
 async function land() {
 	const target = addressed()
 	// The page is kept from one address to the next: with no place named,
@@ -595,6 +616,39 @@ usePageMeta(() => ({
 	color: var(--ink-gray-9);
 }
 
+/* The «·» between the course, the date and the readers is drawn before each
+   item, in the gap the item opens with. The line is pulled back by that gap
+   and its box clips what falls out: the separator of an item that opens a
+   line is out of view, so none hangs at a line's start. The clip leaves the
+   width of a focus ring all round. */
+.doc-page-meta {
+	margin: calc(1rem - 4px) -4px -4px;
+	padding: 4px;
+	overflow: hidden;
+}
+
+.doc-page-meta-line {
+	display: flex;
+	flex-wrap: wrap;
+	row-gap: 0.25rem;
+	align-items: center;
+	margin-inline-start: -1.25rem;
+}
+
+.doc-page-meta-item {
+	position: relative;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	padding-inline-start: 1.25rem;
+}
+
+.doc-page-meta-item::before {
+	position: absolute;
+	inset-inline-start: 0.5rem;
+	content: '·';
+	content: '·' / '';
+}
+
 .doc-page-control {
 	display: inline-flex;
 	gap: 0.5rem;
@@ -649,5 +703,21 @@ usePageMeta(() => ({
 .doc-page-link:focus-visible {
 	outline: 2px solid var(--outline-blue-6);
 	outline-offset: 2px;
+}
+</style>
+
+<style>
+/* frappe-ui's breadcrumbs let only the last crumb shrink: in a short header
+   the first ran under the buttons and the document's title went. Each crumb
+   ends in «…» instead. Here and not in PageHeader, shared by other pages. */
+.doc-page-header > div:first-child :is(a, button),
+.doc-page-header > div:first-child :is(a, button) > span {
+	min-width: 0;
+}
+
+.doc-page-header > div:first-child :is(a, button) > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 </style>

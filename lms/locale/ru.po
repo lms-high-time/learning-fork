@@ -12213,3 +12213,7 @@ msgstr "Часть текста не сохранена. Всё равно уй�
 #: frontend/src/components/Documents/DocAnswer.vue
 msgid "to clarify"
 msgstr "уточнить"
+
+#: frontend/src/components/Documents/DocUndoToast.vue
+msgid "To return it, press {0}"
+msgstr "Чтобы вернуть, нажмите {0}"

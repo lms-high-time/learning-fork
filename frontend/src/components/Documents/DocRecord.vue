@@ -600,6 +600,15 @@ async function remove() {
 	line-height: 1.3;
 }
 
+/* On a phone, the size of an answer: at 1.25rem a card's title ran to four
+   lines. */
+@media (max-width: 639px) {
+	.doc-record-title {
+		font-size: 1.0625rem;
+		line-height: 1.4;
+	}
+}
+
 .doc-record-chevron {
 	transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
