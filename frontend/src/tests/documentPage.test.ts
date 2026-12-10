@@ -865,6 +865,40 @@ describe('«Return»', () => {
 		expect(toastBox()).toBeNull()
 	})
 
+	it('offers the return again when the record did not come back', async () => {
+		await openPage()
+		const card = document.querySelector('#record-handoffs-A1')!
+		Array.from(card.querySelectorAll('button'))
+			.find((b) => b.textContent!.trim() === 'Delete record')!
+			.click()
+		await flushPromises()
+		const take = (label: string) =>
+			Array.from(toastBox()!.querySelectorAll('button'))
+				.find((b) => b.textContent!.trim() === label)!
+				.click()
+		call.mockImplementationOnce(async () => ({
+			ok: false,
+			error: { message: 'Нет связи' },
+		}))
+		take('Return')
+		await flushPromises()
+		expect(toastBox()!.textContent).toContain(
+			'Record “Замеры менеджеру” did not come back'
+		)
+		take('Try again')
+		await flushPromises()
+		expect(call).toHaveBeenLastCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({
+				key: 'handoffs',
+				rows: [{ step: 'Замеры менеджеру' }],
+			})
+		)
+		expect(document.querySelector('#record-handoffs-A1')).toBeNull()
+		expect(document.body.textContent).toContain('Замеры менеджеру')
+		expect(toastBox()).toBeNull()
+	})
+
 	it('offers a discarded edit back, and brings the draft', async () => {
 		await openPage()
 		answerOf('Кто отвечает')!.click()

@@ -36,7 +36,7 @@
 					:aria-keyshortcuts="isMac ? 'Meta+Z' : 'Control+Z'"
 					@click="take"
 				>
-					{{ __('Return') }}
+					{{ offer.action ?? __('Return') }}
 				</button>
 				<button
 					type="button"
@@ -65,6 +65,8 @@ export interface UndoOffer {
 	 * False keeps the offer: the return is held back for now, not refused.
 	 */
 	onReturn: () => boolean | void
+	/** The button's word, «Return» unless said: «Try again» after a failure. */
+	action?: string
 }
 </script>
 

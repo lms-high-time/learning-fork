@@ -12199,6 +12199,10 @@ msgid "Record “{0}” deleted"
 msgstr "Запись «{0}» удалена"
 
 #: frontend/src/pages/Documents/Document.vue
+msgid "Record “{0}” did not come back"
+msgstr "Запись «{0}» не вернулась"
+
+#: frontend/src/pages/Documents/Document.vue
 msgid "Edit discarded"
 msgstr "Правка отменена"
 

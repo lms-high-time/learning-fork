@@ -444,8 +444,12 @@ watch(
 	{ flush: 'sync' }
 )
 
-function offerBack(message: string, onReturn: UndoOffer['onReturn']) {
-	offer.value = { id: ++offers, message, onReturn }
+function offerBack(
+	message: string,
+	onReturn: UndoOffer['onReturn'],
+	action?: string
+) {
+	offer.value = { id: ++offers, message, onReturn, action }
 }
 
 /** Offered only once the server took the deletion: before it, nothing is gone. */
@@ -453,10 +457,32 @@ function onRemoved(entry: SectionRemoved) {
 	const begun = round
 	void entry.deleted.then((gone) => {
 		if (!gone || begun !== round) return
-		offerBack(__('Record “{0}” deleted').format(entry.title), () => {
-			void entry.restore()
-		})
+		offerReturn(entry, __('Record “{0}” deleted').format(entry.title))
 	})
+}
+
+/**
+ * The offer goes as it is taken, and the return may fail on its way (the
+ * row refused, no connection): the record is offered again, its values kept,
+ * for as long as the section it was deleted from is on the page. The news is
+ * newer than any offer made meanwhile, so it takes that one's place.
+ */
+function offerReturn(entry: SectionRemoved, message: string, action?: string) {
+	offerBack(
+		message,
+		() => {
+			const begun = round
+			void entry.restore().then((back) => {
+				if (back || begun !== round || !entry.retryable()) return
+				offerReturn(
+					entry,
+					__('Record “{0}” did not come back').format(entry.title),
+					__('Try again')
+				)
+			})
+		},
+		action
+	)
 }
 
 /**

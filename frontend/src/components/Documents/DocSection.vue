@@ -128,13 +128,20 @@ export interface SectionRemoved extends RemovedRecord {
 	/**
 	 * «Return»: adds the record back as a new row with the same answers, then
 	 * puts the focus on its card. Once only — a second call gets the first
-	 * one's outcome. False when the server did not take the deletion (there
+	 * one's outcome, unless the server refused the row: the next call tries
+	 * again, the values still here. False when the server did not take the deletion (there
 	 * is nothing to return), refused the new row (its toast has said so), or
 	 * the page has since opened another document or dropped the section: the
 	 * row would land where the record never was. The page may still drop the
 	 * toast on leaving; this only makes a late click harmless.
 	 */
 	restore: () => Promise<boolean>
+	/**
+	 * Whether a «Return» that failed may be tried: the row was refused, and
+	 * the section is still the one the record was deleted from, in the
+	 * document the page showed then.
+	 */
+	retryable: () => boolean
 }
 </script>
 
@@ -463,10 +470,17 @@ function onRemoved(id: string, entry: RemovedRecord) {
 			// still be on its way, and they may move on meanwhile.
 			const from = document.activeElement
 			const editing = props.editor.editing.value
-			return (restored ??= entry.deleted.then((gone) =>
-				gone && still(begun) ? restore(entry.values, from, editing) : false
-			))
+			return (restored ??= entry.deleted
+				.then((gone) =>
+					gone && still(begun) ? restore(entry.values, from, editing) : false
+				)
+				.then((back) => {
+					// Refused on the way back: the record is still to return.
+					if (!back && still(begun)) restored = null
+					return back
+				}))
 		},
+		retryable: () => restored === null && still(begun),
 	})
 	const present = () => records.value.some((r) => r.id === id)
 	// Once the card has left the page, if the focus went with it: moved

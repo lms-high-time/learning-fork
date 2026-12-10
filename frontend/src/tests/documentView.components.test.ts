@@ -2583,6 +2583,32 @@ describe('DocSection', () => {
 			api.addRow.mockResolvedValue(null)
 			await expect(removed.mock.calls[0][0].restore()).resolves.toBe(false)
 		})
+
+		it('tries again on the next call after the row was refused', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			const [entry] = removed.mock.calls[0]
+			api.addRow.mockResolvedValueOnce(null)
+			await expect(entry.restore()).resolves.toBe(false)
+			expect(entry.retryable()).toBe(true)
+			await expect(entry.restore()).resolves.toBe(true)
+			expect(api.addRow).toHaveBeenCalledTimes(2)
+		})
+
+		it('has nothing to try again once the section left the page', async () => {
+			const { view, removed } = section('handoffs')
+			const first = view.findAllComponents(DocRecord)[0]
+			await button(first, 'Delete record').trigger('click')
+			await flushPromises()
+			const [entry] = removed.mock.calls[0]
+			api.addRow.mockResolvedValueOnce(null)
+			await expect(entry.restore()).resolves.toBe(false)
+			view.unmount()
+			mounted.splice(mounted.indexOf(view), 1)
+			expect(entry.retryable()).toBe(false)
+		})
 	})
 })
 
