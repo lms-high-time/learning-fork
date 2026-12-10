@@ -84,7 +84,11 @@ vi.mock('frappe-ui', async () => {
 })
 
 import { useDocument } from '@/composables/useDocument'
-import { answerId, useAnswerEditor } from '@/composables/useAnswerEditor'
+import {
+	answerId,
+	FRESH_READ_WAIT_MS,
+	useAnswerEditor,
+} from '@/composables/useAnswerEditor'
 
 const OWNER = answerId('deal', ONE_RECORD, 'owner')
 const WITH = answerId('deal', ONE_RECORD, 'with')
@@ -163,7 +167,7 @@ describe('the answer editor on the real document', () => {
 		editor.draft.value = 'Олег'
 		const saving = editor.save()
 		// Shown at once, the answer locked until its write is read back.
-		expect(shown()).toBe('Олег')
+		expect(editor.valueOf(OWNER, shown() ?? '')).toBe('Олег')
 		expect(editor.isSaving(OWNER)).toBe(true)
 		expect(editor.open(OWNER)).toBe(false)
 		expect(await saving).toBe(true)
@@ -171,7 +175,10 @@ describe('the answer editor on the real document', () => {
 			'lms_frappe_app.api.student.update_artifact',
 			expect.objectContaining({ key: 'deal', fields: { owner: 'Олег' } })
 		)
-		expect(reload).toHaveBeenCalledTimes(1)
+		expect(call).toHaveBeenCalledTimes(1)
+		// One read before the write, for what the agent wrote meanwhile; one
+		// after it.
+		expect(reload).toHaveBeenCalledTimes(2)
 		expect(server.values.owner).toBe('Олег')
 		expect(shown()).toBe('Олег')
 		expect(editor.isSaving(OWNER)).toBe(false)
@@ -193,6 +200,99 @@ describe('the answer editor on the real document', () => {
 		expect(editor.editing.value).toBeNull()
 	})
 
+	// The socket's event may come late, or not at all: the save reads the
+	// document once more before it writes.
+	it('the agent wrote the open answer with no event: save shows the conflict, writes nothing', async () => {
+		const { editor, shown } = await page()
+		editor.open(OWNER)
+		editor.draft.value = 'Олег'
+		server.values.owner = 'Агент'
+		server.version++
+		expect(await editor.save()).toBe(false)
+		expect(call).not.toHaveBeenCalled()
+		expect(server.values.owner).toBe('Агент')
+		// Open again, both versions on screen for the student to choose.
+		expect(editor.editing.value).toBe(OWNER)
+		expect(editor.draft.value).toBe('Олег')
+		expect(editor.conflict.value).toBe('Агент')
+		expect(shown()).toBe('Агент')
+		expect(await editor.keepMine()).toBe(true)
+		expect(server.values.owner).toBe('Олег')
+	})
+
+	it('«keep mine» reads again too: the agent’s newer text is a conflict again', async () => {
+		const { editor, agentWrites } = await page()
+		editor.open(OWNER)
+		editor.draft.value = 'Олег'
+		await agentWrites('Агент')
+		expect(editor.conflict.value).toBe('Агент')
+		// The agent writes once more; the event has not come.
+		server.values.owner = 'Агент 2'
+		server.version++
+		expect(await editor.keepMine()).toBe(false)
+		expect(call).not.toHaveBeenCalled()
+		expect(editor.editing.value).toBe(OWNER)
+		expect(editor.conflict.value).toBe('Агент 2')
+		expect(await editor.keepMine()).toBe(true)
+		expect(call).toHaveBeenCalledTimes(1)
+		expect(server.values.owner).toBe('Олег')
+	})
+
+	it('the agent wrote while another answer opened: the text is kept to try again', async () => {
+		const { editor } = await page()
+		editor.open(OWNER)
+		editor.draft.value = 'Олег'
+		server.values.owner = 'Агент'
+		server.version++
+		// The student opens the next answer: the first one saves as it goes.
+		expect(editor.open(WITH)).toBe(true)
+		await flushPromises()
+		expect(call).not.toHaveBeenCalled()
+		expect(editor.editing.value).toBe(WITH)
+		expect(editor.failed.value).toEqual({ [OWNER]: 'Олег' })
+		// «Try again» opens it in conflict with the agent's text.
+		editor.cancel()
+		expect(await editor.retry(OWNER)).toBe(false)
+		expect(editor.editing.value).toBe(OWNER)
+		expect(editor.conflict.value).toBe('Агент')
+	})
+
+	it('a read before the save that hangs holds the write only so long', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		try {
+			const { editor } = await page()
+			editor.open(OWNER)
+			editor.draft.value = 'Олег'
+			reload.mockReturnValueOnce(new Promise(() => {}))
+			const saving = editor.save()
+			await vi.advanceTimersByTimeAsync(FRESH_READ_WAIT_MS - 1)
+			expect(call).not.toHaveBeenCalled()
+			await vi.advanceTimersByTimeAsync(1)
+			expect(call).toHaveBeenCalledTimes(1)
+			expect(server.values.owner).toBe('Олег')
+			// The write's own read back waits behind the hung one: «Saving…»
+			// stays, but the server has the text.
+			expect(editor.isSaving(OWNER)).toBe(true)
+			void saving
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('a read before the save that fails does not hold the save: it writes as before', async () => {
+		const { editor, shown } = await page()
+		editor.open(OWNER)
+		editor.draft.value = 'Олег'
+		reload.mockRejectedValueOnce(new Error('offline'))
+		const saving = editor.save()
+		// The student's text, not the old one, while the save is on its way.
+		expect(editor.valueOf(OWNER, shown() ?? '')).toBe('Олег')
+		expect(editor.isSaving(OWNER)).toBe(true)
+		expect(await saving).toBe(true)
+		expect(call).toHaveBeenCalledTimes(1)
+		expect(server.values.owner).toBe('Олег')
+	})
+
 	it('a refused write keeps the student’s text over the rolled-back answer', async () => {
 		const { editor, shown } = await page()
 		server.refuse = true
@@ -211,7 +311,8 @@ describe('the answer editor on the real document', () => {
 	it('a refused write whose roll-back fails: the refused text is written, not taken as saved', async () => {
 		const { editor, shown } = await page()
 		server.refuse = true
-		// Both reads of the roll-back fail.
+		// The read before the write lands; both reads of the roll-back fail.
+		reload.mockResolvedValueOnce(undefined)
 		reload.mockRejectedValueOnce(new Error('offline'))
 		reload.mockRejectedValueOnce(new Error('offline'))
 		editor.open(OWNER)
@@ -254,6 +355,8 @@ describe('the answer editor on the real document', () => {
 	it('a second answer’s write lands while the first one’s read back waits', async () => {
 		const { editor, shown } = await page()
 		let readDone!: () => void
+		// The read before the first write lands; its read back waits.
+		reload.mockResolvedValueOnce(undefined)
 		reload.mockReturnValueOnce(new Promise<void>((r) => (readDone = r)))
 		editor.open(OWNER)
 		editor.draft.value = 'Олег'
@@ -266,9 +369,10 @@ describe('the answer editor on the real document', () => {
 		editor.draft.value = 'Цех'
 		const second = editor.save()
 		await flushPromises()
-		// Taken too; its read waits behind the first one's.
-		expect(server.values.with).toBe('Цех')
+		// Its read before the write waits behind the first one's read back.
+		expect(server.values.with).toBe('')
 		expect(editor.isSaving(WITH)).toBe(true)
+		expect(editor.valueOf(WITH, '')).toBe('Цех')
 		readDone()
 		expect(await first).toBe(true)
 		expect(await second).toBe(true)

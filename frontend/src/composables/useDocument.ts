@@ -372,6 +372,12 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		reads: readonly(reads),
 		refusal,
 		saving: computed(() => saving.value > 0),
+		/**
+		 * Reads the document again, after any read in flight: what the
+		 * server holds now, the agent's writes the socket has not told of
+		 * included. Fails when the read does (its toast is `onError`'s).
+		 */
+		reread: readAgain,
 		write,
 		setCell,
 		setField,

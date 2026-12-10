@@ -15,15 +15,22 @@ import type { DocumentApi } from '@/composables/useDocument'
  * behind. The document itself, its optimistic writes and its reads are
  * `useDocument`'s; this only decides what to write and when not to.
  *
- * An answer has one write at a time: while its write and the read back after
- * it are in flight, it does not open. A second save racing the first would
- * leave which text the server keeps to the order the requests land in.
+ * An answer has one write at a time: while its write and the reads before
+ * and after it are in flight, it does not open. A second save racing the
+ * first would leave which text the server keeps to the order the requests
+ * land in.
+ *
+ * A save reads the document once more before it writes: the socket's event
+ * of the agent's write may come late or not at all, and a save measured only
+ * against the screen would write over the agent's text unseen. What remains
+ * is the agent writing between that read and the write; the server does not
+ * check the text it replaces.
  */
 
 /** What the editor needs of `useDocument`. */
 export type AnswerApi = Pick<
 	DocumentApi,
-	'document' | 'showsOpened' | 'setField' | 'setCell'
+	'document' | 'showsOpened' | 'setField' | 'setCell' | 'reread'
 >
 
 export interface AnswerAddress {
@@ -93,6 +100,19 @@ interface Kept {
 
 const same = (a: string, b: string) => a.trim() === b.trim()
 
+/**
+ * How long a save waits for its read of the document before it writes
+ * without it: a read that hangs must not hold the student's text back.
+ */
+export const FRESH_READ_WAIT_MS = 4000
+
+/**
+ * Whether the stored text `now` is the agent's: none of the text the student
+ * started from, their text being written, their refused text.
+ */
+const theAgents = (now: string, from: string, text: string, own?: string) =>
+	!same(now, from) && !same(now, text) && !(own !== undefined && same(now, own))
+
 export function useAnswerEditor(api: AnswerApi) {
 	const editing = ref<string | null>(null)
 	const draft = ref('')
@@ -104,8 +124,11 @@ export function useAnswerEditor(api: AnswerApi) {
 	const base = ref('')
 	const kept = ref<Record<string, Kept>>({})
 	const dropped = ref<DroppedAnswer[]>([])
-	// Answers whose write, and the read back after it, are in flight.
+	// Answers whose write, and the reads before and after it, are in flight.
 	const saving = reactive(new Set<string>())
+	// The text of each answer whose save reads the document before it
+	// writes: shown meanwhile, as the write itself shows it.
+	const reading = reactive(new Map<string, string>())
 	// Answers of a record the student is deleting: they do not open until
 	// the deletion ends (`forget`).
 	const forgotten = new Set<string>()
@@ -184,12 +207,9 @@ export function useAnswerEditor(api: AnswerApi) {
 		if (id === null) return null
 		const now = stored(id)
 		if (now === undefined) return null
-		const own = kept.value[id]?.text
-		const known =
-			same(now, base.value) ||
-			same(now, draft.value) ||
-			(own !== undefined && same(now, own))
-		return known ? null : now
+		return theAgents(now, base.value, draft.value, kept.value[id]?.text)
+			? now
+			: null
 	})
 
 	function close() {
@@ -252,6 +272,7 @@ export function useAnswerEditor(api: AnswerApi) {
 			kept.value = {}
 			dropped.value = []
 			saving.clear()
+			reading.clear()
 			writes.clear()
 			forgotten.clear()
 			forgetting.value = 0
@@ -292,6 +313,64 @@ export function useAnswerEditor(api: AnswerApi) {
 		return ok
 	}
 
+	/**
+	 * Reads the document, then writes the answer's text over `before` —
+	 * unless the document then shows the agent changed the answer since:
+	 * nothing is written, and the answer opens again in conflict with the
+	 * agent's text. If another answer is open by then, the text is kept
+	 * instead, as a refused one: its «Try again» opens the conflict. A read
+	 * that fails, or takes longer than `FRESH_READ_WAIT_MS`, does not hold
+	 * the text back: it is measured against the document as the page last
+	 * read it, as without the read. A read the server refuses leaves no
+	 * document to measure against: the text waits as when the save began
+	 * with none.
+	 */
+	async function writeFresh(
+		id: string,
+		text: string,
+		before: string
+	): Promise<boolean> {
+		const started = round
+		saving.add(id)
+		reading.set(id, text)
+		let timer: ReturnType<typeof setTimeout> | undefined
+		const read = await Promise.race([
+			api.reread().then(
+				() => true,
+				() => false
+			),
+			new Promise<boolean>((resolve) => {
+				timer = setTimeout(() => resolve(false), FRESH_READ_WAIT_MS)
+			}),
+		])
+		clearTimeout(timer)
+		if (round !== started) return false
+		reading.delete(id)
+		const holdBack = () => {
+			saving.delete(id)
+			if (editing.value === null) openWith(id, text, before)
+			else keep(id, { before, text, shown: true })
+			return false
+		}
+		if (api.document.value === null) return holdBack()
+		if (gone(id)) {
+			saving.delete(id)
+			dropped.value = [...dropped.value, { id, text }]
+			release(id)
+			return false
+		}
+		const now = stored(id)!
+		if (theAgents(now, before, text, kept.value[id]?.text)) return holdBack()
+		// The server holds the text already: as read just now, or as last
+		// read if that read confirms it (`unconfirmed`).
+		if (same(now, text) && (read || !unconfirmed(id))) {
+			saving.delete(id)
+			release(id)
+			return true
+		}
+		return write(id, text, before)
+	}
+
 	function openWith(id: string, text: string, opened: string) {
 		const record = kept.value[id]
 		if (record) keep(id, { ...record, shown: false })
@@ -328,13 +407,16 @@ export function useAnswerEditor(api: AnswerApi) {
 
 	/**
 	 * Saves the open answer: writes the draft unless it is what the server
-	 * holds — then it only closes.
+	 * holds — then it only closes. It closes at once; the write waits for a
+	 * read of the document (`writeFresh`).
 	 *
 	 * True: closed, and nothing needed writing or the write was taken.
 	 * False, still open: in conflict with the agent, or the document is not
 	 * read (a refused read; the draft waits for it).
+	 * False, open again: the read before the write found the agent's text.
 	 * False, closed: the write was refused (the text is kept, see `failed`),
-	 * or the agent deleted the row (the text is in `dropped`).
+	 * the agent changed the answer while another one opened (kept the same
+	 * way), or the agent deleted the row (the text is in `dropped`).
 	 */
 	function save(): Promise<boolean> {
 		const id = editing.value
@@ -353,7 +435,7 @@ export function useAnswerEditor(api: AnswerApi) {
 			return Promise.resolve(true)
 		}
 		close()
-		return write(id, text, before)
+		return writeFresh(id, text, before)
 	}
 
 	/**
@@ -419,7 +501,11 @@ export function useAnswerEditor(api: AnswerApi) {
 		close()
 	}
 
-	/** The student's version is written over the agent's. */
+	/**
+	 * The student's version is written over the agent's — the one on screen:
+	 * if the read before the write finds a newer one, the answer opens again
+	 * in conflict with that.
+	 */
 	function keepMine(): Promise<boolean> {
 		const id = editing.value
 		if (id === null) return Promise.resolve(true)
@@ -435,7 +521,7 @@ export function useAnswerEditor(api: AnswerApi) {
 			return Promise.resolve(true)
 		}
 		close()
-		return write(id, text, now)
+		return writeFresh(id, text, now)
 	}
 
 	/**
@@ -457,7 +543,7 @@ export function useAnswerEditor(api: AnswerApi) {
 			open(id)
 			return Promise.resolve(false)
 		}
-		return write(id, record.text, record.before)
+		return writeFresh(id, record.text, record.before)
 	}
 
 	/**
@@ -578,8 +664,12 @@ export function useAnswerEditor(api: AnswerApi) {
 		takeAgent,
 		keepMine,
 		retry,
-		/** What the page shows for an answer: a refused text first. */
-		valueOf: (id: string, value: string) => failed.value[id] ?? value,
+		/**
+		 * What the page shows for an answer: a refused text first, then one
+		 * whose save is reading the document before it writes.
+		 */
+		valueOf: (id: string, value: string) =>
+			failed.value[id] ?? reading.get(id) ?? value,
 		/**
 		 * Whether an answer is on the page: filled, open, with a write in
 		 * flight or refused — each holds something to see — or empty when the
@@ -587,7 +677,7 @@ export function useAnswerEditor(api: AnswerApi) {
 		 */
 		shows: (id: string, value: string, showEmpty: boolean) =>
 			showEmpty ||
-			(failed.value[id] ?? value).trim() !== '' ||
+			(failed.value[id] ?? reading.get(id) ?? value).trim() !== '' ||
 			editing.value === id ||
 			saving.has(id) ||
 			id in failed.value,

@@ -71,6 +71,7 @@ let api: {
 	showsOpened: ReturnType<typeof ref<boolean>>
 	setField: ReturnType<typeof vi.fn>
 	setCell: ReturnType<typeof vi.fn>
+	reread: ReturnType<typeof vi.fn>
 }
 
 function editor() {
@@ -84,6 +85,8 @@ beforeEach(() => {
 		showsOpened: ref(true),
 		setField: vi.fn(async () => taken),
 		setCell: vi.fn(async () => taken),
+		// The read before a write: the document as it is.
+		reread: vi.fn(async () => {}),
 	}
 })
 
@@ -210,6 +213,7 @@ describe('one write per answer at a time', () => {
 		expect(e.editing.value).toBeNull()
 		// Another answer opens meanwhile.
 		expect(e.open(STEP)).toBe(true)
+		await flushPromises()
 		answers[0](true)
 		await saving
 		expect(e.isSaving(OWNER)).toBe(false)
@@ -223,6 +227,7 @@ describe('one write per answer at a time', () => {
 		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const saving = e.save()
+		await flushPromises()
 		answers[0](false)
 		await saving
 		expect(e.isSaving(OWNER)).toBe(false)
@@ -239,7 +244,9 @@ describe('one write per answer at a time', () => {
 		const answers = optimisticOwner()
 		const first = e.retry(OWNER)
 		expect(await e.retry(OWNER)).toBe(false)
+		await flushPromises()
 		expect(api.setField).toHaveBeenCalledTimes(2)
+		await flushPromises()
 		answers[0](true)
 		expect(await first).toBe(true)
 	})
@@ -339,6 +346,7 @@ describe('a refused write', () => {
 		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const first = e.save()
+		await flushPromises()
 		answers[0](false)
 		await first
 		e.open(OWNER)
@@ -348,15 +356,18 @@ describe('a refused write', () => {
 
 describe('a refused write whose read back failed too', () => {
 	// The page still shows the refused «Олег» as the answer; the server
-	// holds «Марина».
+	// holds «Марина». The connection is down: the reads before the next
+	// writes fail as well.
 	async function refusedShown() {
 		const answers = optimisticOwner()
 		const e = editor()
 		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const first = e.save()
+		await flushPromises()
 		answers[0](false, false)
 		expect(await first).toBe(false)
+		api.reread.mockRejectedValue(new Error('offline'))
 		return { answers, e }
 	}
 
@@ -365,7 +376,9 @@ describe('a refused write whose read back failed too', () => {
 		e.open(OWNER)
 		expect(e.conflict.value).toBeNull()
 		const second = e.save()
+		await flushPromises()
 		expect(api.setField).toHaveBeenCalledTimes(2)
+		await flushPromises()
 		answers[1](true)
 		expect(await second).toBe(true)
 	})
@@ -375,6 +388,7 @@ describe('a refused write whose read back failed too', () => {
 		e.open(OWNER)
 		e.draft.value = 'Марина'
 		e.save()
+		await flushPromises()
 		expect(api.setField).toHaveBeenLastCalledWith('deal', 'owner', 'Марина')
 	})
 
@@ -384,6 +398,7 @@ describe('a refused write whose read back failed too', () => {
 		e.cancel()
 		e.open(OWNER)
 		e.save()
+		await flushPromises()
 		expect(api.setField).toHaveBeenCalledTimes(2)
 	})
 
@@ -517,12 +532,66 @@ describe('the agent writes while the answer is open', () => {
 	})
 })
 
+describe('the read before a write', () => {
+	it('fails, but a read before it brought the agent’s text: no write, the conflict', async () => {
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		// A read the socket started lands; the save's own read fails.
+		api.reread.mockImplementationOnce(async () => {
+			api.document.value = read(undefined, { owner: 'Агент', with: '' })
+			throw new Error('offline')
+		})
+		expect(await e.save()).toBe(false)
+		expect(api.setField).not.toHaveBeenCalled()
+		expect(e.editing.value).toBe(OWNER)
+		expect(e.draft.value).toBe('Олег')
+		expect(e.conflict.value).toBe('Агент')
+	})
+
+	it('refused by the server: nothing is written, the draft is open again', async () => {
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		api.reread.mockImplementationOnce(async () => {
+			api.document.value = null
+		})
+		expect(await e.save()).toBe(false)
+		expect(api.setField).not.toHaveBeenCalled()
+		expect(e.isSaving(OWNER)).toBe(false)
+		expect(e.editing.value).toBe(OWNER)
+		expect(e.draft.value).toBe('Олег')
+	})
+
+	it('finds the server holding a refused text already: no second write', async () => {
+		// Taken by the server, but the answer never came and the read back
+		// failed: the page holds the text as refused, shown as the server's.
+		const answers = optimisticOwner()
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		const first = e.save()
+		await flushPromises()
+		answers[0](false, false)
+		await first
+		expect(e.failed.value).toEqual({ [OWNER]: 'Олег' })
+		api.reread.mockImplementationOnce(async () => {
+			api.document.value = read(undefined, { owner: 'Олег', with: '' })
+		})
+		expect(await e.retry(OWNER)).toBe(true)
+		expect(api.setField).toHaveBeenCalledTimes(1)
+		expect(e.failed.value).toEqual({})
+	})
+})
+
 describe('opening another answer', () => {
 	it('saves the open one first', async () => {
 		const e = editor()
 		e.open(STEP)
 		e.draft.value = 'Замер → технолог'
 		expect(e.open(OWNER)).toBe(true)
+		// Written once the read before the write is in.
+		await flushPromises()
 		expect(api.setCell).toHaveBeenCalledWith(
 			'handoffs',
 			expect.objectContaining({ id: 'A1' }),
@@ -688,6 +757,19 @@ describe('the agent deletes the row', () => {
 		expect(e.dropped.value).toEqual([{ id: FIX2, text: 'Звонок' }])
 	})
 
+	it('found by the read before the write: nothing is written, the text is handed over', async () => {
+		const e = editor()
+		e.open(FIX2)
+		e.draft.value = 'Звонок'
+		api.reread.mockImplementationOnce(async () => {
+			api.document.value = read([STEP_ROWS[0]])
+		})
+		expect(await e.save()).toBe(false)
+		expect(api.setCell).not.toHaveBeenCalled()
+		expect(e.isSaving(FIX2)).toBe(false)
+		expect(e.dropped.value).toEqual([{ id: FIX2, text: 'Звонок' }])
+	})
+
 	it('during a write refused, hands its text over', async () => {
 		let refuse!: (v: null) => void
 		api.setCell.mockImplementationOnce(
@@ -697,6 +779,7 @@ describe('the agent deletes the row', () => {
 		e.open(FIX2)
 		e.draft.value = 'Звонок'
 		const first = e.save()
+		await flushPromises()
 		api.document.value = read([{ id: 'A1', step: '', fix: '' }])
 		refuse(null)
 		await first
@@ -811,6 +894,7 @@ describe('another document opened', () => {
 		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const first = e.save()
+		await flushPromises()
 		api.showsOpened.value = false
 		api.document.value = null
 		expect(e.isSaving(OWNER)).toBe(false)
@@ -907,6 +991,7 @@ describe('a retry and the row deleted at once', () => {
 			() => new Promise((resolve) => (refuse = resolve))
 		)
 		const retried = e.retry(FIX2)
+		await flushPromises()
 		api.document.value = read([STEP_ROWS[0]])
 		await nextTick()
 		refuse(null)
@@ -932,6 +1017,7 @@ describe('a retry and the row deleted at once', () => {
 			() => new Promise((resolve) => (take = resolve))
 		)
 		const retried = e.retry(FIX2)
+		await flushPromises()
 		api.document.value = read([STEP_ROWS[0]])
 		await nextTick()
 		take(taken)
@@ -982,8 +1068,11 @@ describe('a refused text shown as the server’s, then cancelled', () => {
 		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const first = e.save()
+		await flushPromises()
 		answers[0](false, false)
 		await first
+		// The connection is down: the reads before the next writes fail too.
+		api.reread.mockRejectedValue(new Error('offline'))
 		e.open(OWNER)
 		expect(e.cancel()).not.toBeNull()
 		return { answers, e }
@@ -993,7 +1082,9 @@ describe('a refused text shown as the server’s, then cancelled', () => {
 		const { answers, e } = await cancelled()
 		expect(e.failed.value).toEqual({ [OWNER]: 'Олег' })
 		const retried = e.retry(OWNER)
+		await flushPromises()
 		expect(api.setField).toHaveBeenLastCalledWith('deal', 'owner', 'Олег')
+		await flushPromises()
 		answers[1](true)
 		expect(await retried).toBe(true)
 		expect(e.failed.value).toEqual({})
@@ -1061,6 +1152,7 @@ describe('an undo older than the answer’s state', () => {
 		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const first = e.save()
+		await flushPromises()
 		answers[0](false)
 		await first
 		e.open(OWNER)
@@ -1068,8 +1160,11 @@ describe('an undo older than the answer’s state', () => {
 		e.open(OWNER)
 		e.draft.value = 'Цех'
 		const second = e.save()
+		await flushPromises()
 		answers[1](false, false)
 		await second
+		// The connection is down: the read before the next write fails too.
+		api.reread.mockRejectedValue(new Error('offline'))
 		e.open(OWNER)
 		e.cancel()
 		// «Цех» is still on screen, unconfirmed: the older undo must not
@@ -1080,6 +1175,7 @@ describe('an undo older than the answer’s state', () => {
 		expect(e.conflict.value).toBeNull()
 		const third = e.save()
 		expect(api.setField).toHaveBeenLastCalledWith('deal', 'owner', 'Цех')
+		await flushPromises()
 		answers[2](true)
 		expect(await third).toBe(true)
 	})
@@ -1245,6 +1341,7 @@ describe('unsaved', () => {
 		e.draft.value = 'Олег'
 		const saved = e.save()
 		expect(e.unsaved.value).toBe(true)
+		await flushPromises()
 		answers[0](true)
 		await saved
 		expect(e.unsaved.value).toBe(false)
@@ -1256,6 +1353,7 @@ describe('unsaved', () => {
 		e.open(OWNER)
 		e.draft.value = 'Олег'
 		const saved = e.save()
+		await flushPromises()
 		answers[0](false)
 		await saved
 		expect(e.editing.value).toBeNull()
@@ -1273,6 +1371,7 @@ describe('settling', () => {
 		e.draft.value = 'Олег'
 		const saved = e.save()
 		expect(e.settling.value).toBe(true)
+		await flushPromises()
 		answers[0](true)
 		await saved
 		expect(e.settling.value).toBe(false)

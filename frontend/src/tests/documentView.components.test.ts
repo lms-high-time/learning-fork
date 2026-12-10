@@ -131,6 +131,7 @@ let api: {
 	showsOpened: ReturnType<typeof ref<boolean>>
 	setField: ReturnType<typeof vi.fn>
 	setCell: ReturnType<typeof vi.fn>
+	reread: ReturnType<typeof vi.fn>
 	addRow: ReturnType<typeof vi.fn>
 	deleteRow: ReturnType<typeof vi.fn>
 	reads: ReturnType<typeof ref<number>>
@@ -217,6 +218,8 @@ beforeEach(() => {
 		showsOpened: ref(true),
 		setField: vi.fn(async () => taken),
 		setCell: vi.fn(async () => taken),
+		// The read before a write: the document as it is.
+		reread: vi.fn(async () => {}),
 		addRow: vi.fn(async (key: string, values: Record<string, string>) =>
 			withRow(key, values)
 		),
