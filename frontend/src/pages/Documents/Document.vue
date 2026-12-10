@@ -600,7 +600,7 @@ usePageMeta(() => ({
 
 .doc-page-title {
 	font-family: 'Literata', Georgia, serif;
-	font-size: clamp(1.875rem, 1.5rem + 1.5vw, 2.5rem);
+	font-size: clamp(1.5rem, 1.3rem + 0.6vw, 1.875rem);
 	font-weight: 500;
 	line-height: 1.15;
 	text-wrap: balance;

@@ -546,9 +546,15 @@ async function restore(
 
 .doc-section-title {
 	font-family: 'Literata', Georgia, serif;
-	font-size: 1.6875rem;
+	font-size: 1.3125rem;
 	font-weight: 500;
-	line-height: 1.25;
+	line-height: 1.3;
+}
+
+@media (max-width: 639px) {
+	.doc-section-title {
+		font-size: 1.1875rem;
+	}
 }
 
 .doc-section-lesson {

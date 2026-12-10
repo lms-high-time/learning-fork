@@ -595,18 +595,9 @@ async function remove() {
 
 .doc-record-title {
 	font-family: 'Literata', Georgia, serif;
-	font-size: 1.25rem;
-	font-weight: 500;
-	line-height: 1.3;
-}
-
-/* On a phone, the size of an answer: at 1.25rem a card's title ran to four
-   lines. */
-@media (max-width: 639px) {
-	.doc-record-title {
-		font-size: 1.0625rem;
-		line-height: 1.4;
-	}
+	font-size: 1.0625rem;
+	font-weight: 560;
+	line-height: 1.4;
 }
 
 .doc-record-chevron {

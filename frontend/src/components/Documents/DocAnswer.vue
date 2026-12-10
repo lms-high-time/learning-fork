@@ -407,11 +407,14 @@ onMounted(() => {
 /* The document's font: an answer reads as a paragraph of it (design §1). */
 .doc-answer-serif {
 	font-family: 'Literata', Georgia, serif;
+	/* The app's 420 is tuned for Inter; on Literata it reads as bold and an
+	   answer outweighed the heading above it. */
+	font-weight: 400;
 }
 
 .doc-answer-text {
-	font-size: 1.0625rem;
-	line-height: 1.6;
+	font-size: 1rem;
+	line-height: 1.65;
 }
 
 /* The answer reads as text, not as a control: no button chrome, just a
