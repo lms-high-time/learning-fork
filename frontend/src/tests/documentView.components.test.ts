@@ -600,6 +600,171 @@ describe('DocAnswer', () => {
 		expect(document.activeElement).toBe(field(cause))
 	})
 
+	describe('a press of the mouse outside the field', () => {
+		// A mousedown blurs the field before the mouseup: saved at once, the
+		// field would close and the page move up under the pointer, and the
+		// click would land on whatever came under it — or on nothing.
+		const press = (target: Element) =>
+			target.dispatchEvent(
+				new MouseEvent('pointerdown', { bubbles: true, button: 0 })
+			)
+		const release = (target: Element) =>
+			target.dispatchEvent(
+				new MouseEvent('pointerup', { bubbles: true, button: 0 })
+			)
+		const clickOn = (target: Element) =>
+			target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+		function twoAnswers() {
+			const { view: owner } = answer()
+			const { view: cause } = answer({
+				id: CAUSE,
+				condition: 'Вид сбоя',
+				showEmpty: true,
+			})
+			return { owner, cause }
+		}
+
+		it('keeps the field open until the click, then saves it and the click lands', async () => {
+			const { owner, cause } = twoAnswers()
+			await openAnswer(owner)
+			await owner.get('textarea').setValue('Олег')
+			const target = answerButton(cause, CAUSE).element as HTMLElement
+			press(target)
+			target.focus()
+			await flushPromises()
+			// Pressed: the field stays as it was, the target where it was.
+			expect(editor.editing.value).toBe(OWNER)
+			expect(owner.find('textarea').exists()).toBe(true)
+			expect(api.setField).not.toHaveBeenCalled()
+			release(target)
+			clickOn(target)
+			await flushPromises()
+			// Saved once, before the click opened the other answer.
+			expect(api.setField).toHaveBeenCalledTimes(1)
+			expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
+			expect(editor.editing.value).toBe(CAUSE)
+		})
+
+		it('saves after the release when no click follows', async () => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+			try {
+				const { view } = answer()
+				const elsewhere = document.createElement('p')
+				document.body.appendChild(elsewhere)
+				await openAnswer(view)
+				await view.get('textarea').setValue('Олег')
+				press(elsewhere)
+				;(document.activeElement as HTMLElement).blur()
+				await flushPromises()
+				expect(api.setField).not.toHaveBeenCalled()
+				// A drag that ends elsewhere: a release, no click.
+				release(document.body)
+				expect(api.setField).not.toHaveBeenCalled()
+				await vi.advanceTimersByTimeAsync(0)
+				expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
+				expect(editor.editing.value).toBeNull()
+			} finally {
+				vi.useRealTimers()
+			}
+		})
+
+		it('does not save when the press comes back into the field', async () => {
+			const { view } = answer()
+			const elsewhere = document.createElement('button')
+			document.body.appendChild(elsewhere)
+			await openAnswer(view)
+			await view.get('textarea').setValue('Олег')
+			press(elsewhere)
+			elsewhere.focus()
+			field(view).focus()
+			release(elsewhere)
+			clickOn(elsewhere)
+			await flushPromises()
+			expect(api.setField).not.toHaveBeenCalled()
+			expect(editor.editing.value).toBe(OWNER)
+		})
+
+		it('still saves at once when the focus leaves by key', async () => {
+			const { view } = answer()
+			const elsewhere = document.createElement('button')
+			document.body.appendChild(elsewhere)
+			// A press and its click done before: no press is held now.
+			press(elsewhere)
+			release(elsewhere)
+			clickOn(elsewhere)
+			await openAnswer(view)
+			await view.get('textarea').setValue('Олег')
+			elsewhere.focus()
+			await flushPromises()
+			expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
+			expect(editor.editing.value).toBeNull()
+		})
+
+		it('a finger lifted while the mouse is held does not end the press', async () => {
+			const { view } = answer()
+			const elsewhere = document.createElement('button')
+			document.body.appendChild(elsewhere)
+			const event = (type: string, pointerId: number) => {
+				const e = new MouseEvent(type, { bubbles: true, button: 0 })
+				Object.defineProperty(e, 'pointerId', { value: pointerId })
+				return e
+			}
+			await openAnswer(view)
+			await view.get('textarea').setValue('Олег')
+			elsewhere.dispatchEvent(event('pointerdown', 1))
+			elsewhere.focus()
+			elsewhere.dispatchEvent(event('pointercancel', 2))
+			// A tap while the mouse is held: its own press, release and click.
+			elsewhere.dispatchEvent(event('pointerdown', 2))
+			elsewhere.dispatchEvent(event('pointerup', 2))
+			elsewhere.dispatchEvent(event('click', 2))
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			await flushPromises()
+			expect(api.setField).not.toHaveBeenCalled()
+			elsewhere.dispatchEvent(event('pointerup', 1))
+			elsewhere.dispatchEvent(event('click', 1))
+			await flushPromises()
+			expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
+		})
+
+		it('saves once the window is back when it lost the focus mid-press', async () => {
+			const { view } = answer()
+			const elsewhere = document.createElement('button')
+			document.body.appendChild(elsewhere)
+			await openAnswer(view)
+			await view.get('textarea').setValue('Олег')
+			press(elsewhere)
+			elsewhere.focus()
+			// Another window takes the focus before the release.
+			vi.mocked(document.hasFocus).mockReturnValue(false)
+			window.dispatchEvent(new FocusEvent('blur'))
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			await flushPromises()
+			expect(api.setField).not.toHaveBeenCalled()
+			expect(editor.editing.value).toBe(OWNER)
+			vi.mocked(document.hasFocus).mockReturnValue(true)
+			window.dispatchEvent(new FocusEvent('focus'))
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			await flushPromises()
+			expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
+		})
+
+		it('a right-button press does not hold the save', async () => {
+			const { view } = answer()
+			const elsewhere = document.createElement('button')
+			document.body.appendChild(elsewhere)
+			await openAnswer(view)
+			await view.get('textarea').setValue('Олег')
+			elsewhere.dispatchEvent(
+				new MouseEvent('pointerdown', { bubbles: true, button: 2 })
+			)
+			elsewhere.focus()
+			await flushPromises()
+			expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
+		})
+	})
+
 	it('discards on «Discard» without the field saving first', async () => {
 		const { view, discarded } = answer()
 		await openAnswer(view)

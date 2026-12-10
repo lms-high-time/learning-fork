@@ -161,6 +161,7 @@
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { isToClarify, MAX_TEXT } from '@/utils/documentTable'
 import { answerFieldId, type AnswerEditor } from '@/composables/useAnswerEditor'
+import { usePointerPress } from '@/composables/usePointerPress'
 
 // One answer of the course document, edited in place (learning-services#920,
 // design §1–§3). What it may do and when is the editor's: one answer open per
@@ -320,6 +321,8 @@ function onKeydown(event: KeyboardEvent) {
 let swapping = false
 let heldFocus = false
 
+const press = usePointerPress()
+
 /**
  * Leaving the field saves it, unless the focus only moved to its own buttons.
  * In conflict with the agent the editor does not save until the student
@@ -328,12 +331,22 @@ let heldFocus = false
  * back to the field as they left it, and the page saves on leaving. The id
  * check keeps a late focusout, as the closed field leaves the page, from
  * saving another answer opened meanwhile.
+ *
+ * Left by a press of the mouse, it saves as the press ends: closed on the
+ * mousedown, the field would move what was pressed from under the pointer
+ * before the click (`usePointerPress`). Unless the press came back into the
+ * field, or another answer opened meanwhile.
  */
 function onFocusOut(event: FocusEvent) {
 	const next = event.relatedTarget as Node | null
 	if (next && field.value?.contains(next)) return
 	if (!editing.value || swapping || !document.hasFocus()) return
-	void props.editor.save()
+	if (!press.pressed()) return void props.editor.save()
+	press.afterPress(() => {
+		if (!editing.value || !document.hasFocus()) return
+		if (field.value?.contains(document.activeElement)) return
+		void props.editor.save()
+	})
 }
 
 // The focus goes into the field when it opens, and back to the answer when it
