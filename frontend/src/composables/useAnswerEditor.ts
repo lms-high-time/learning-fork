@@ -408,7 +408,10 @@ export function useAnswerEditor(api: AnswerApi) {
 	/**
 	 * Saves the open answer: writes the draft unless it is what the server
 	 * holds — then it only closes. It closes at once; the write waits for a
-	 * read of the document (`writeFresh`).
+	 * read of the document (`writeFresh`). With `now`, the write leaves at
+	 * once, measured against the page alone: for a page that may not be
+	 * there when the read comes back — hidden, which a phone may freeze or
+	 * end, or going.
 	 *
 	 * True: closed, and nothing needed writing or the write was taken.
 	 * False, still open: in conflict with the agent, or the document is not
@@ -418,7 +421,7 @@ export function useAnswerEditor(api: AnswerApi) {
 	 * the agent changed the answer while another one opened (kept the same
 	 * way), or the agent deleted the row (the text is in `dropped`).
 	 */
-	function save(): Promise<boolean> {
+	function save({ now = false }: { now?: boolean } = {}): Promise<boolean> {
 		const id = editing.value
 		if (id === null) return Promise.resolve(true)
 		if (api.document.value === null) return Promise.resolve(false)
@@ -435,7 +438,7 @@ export function useAnswerEditor(api: AnswerApi) {
 			return Promise.resolve(true)
 		}
 		close()
-		return writeFresh(id, text, before)
+		return now ? write(id, text, before) : writeFresh(id, text, before)
 	}
 
 	/**
@@ -650,6 +653,10 @@ export function useAnswerEditor(api: AnswerApi) {
 		 * before it is left.
 		 */
 		unsaved,
+		/** The open answer holds a text of the student's the server does not. */
+		draftChanged: computed(
+			() => editing.value !== null && changed(editing.value)
+		),
 		/**
 		 * A write or a deletion's outcome still to come: until it does,
 		 * `unsaved` may change.

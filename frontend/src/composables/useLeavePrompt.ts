@@ -14,6 +14,11 @@ import type { AnswerEditor } from '@/composables/useAnswerEditor'
  * answer in conflict with the agent, a write that has not come back — is the
  * student's to give up: the page asks. Closing the tab cannot wait for a
  * write, so the browser asks, and only when there is something to lose.
+ *
+ * A page hidden — another app, another tab, the phone locked — saves the
+ * open answer: a phone may end a page in the background with no
+ * `beforeunload` at all. Only hidden: the window losing the focus while the
+ * page stays in view leaves the field as it is (`DocAnswer`).
  */
 
 /** The save and the writes in flight, waited for no longer than this. */
@@ -21,6 +26,8 @@ export const LEAVE_WAIT_MS = 8000
 
 type LeaveEditor = Pick<AnswerEditor, 'save'> & {
 	editing: Readonly<Ref<string | null>>
+	conflict: Readonly<Ref<string | null>>
+	draftChanged: Readonly<Ref<boolean>>
 	unsaved: Readonly<Ref<boolean>>
 	settling: Readonly<Ref<boolean>>
 }
@@ -78,7 +85,21 @@ export function leavePrompt(editor: LeaveEditor, api: LeaveApi) {
 	 */
 	const holdsUnload = () => editor.unsaved.value || busy()
 
-	return { mayLeave, holdsUnload }
+	/**
+	 * The page is hidden: the open answer is saved, if the student changed
+	 * it. Not in conflict with the agent: unchosen, nothing is written over
+	 * the agent's text (design §3.4), and the field waits for the student's
+	 * return. Nor untouched: it stays open as the student left it. The
+	 * write leaves at once, without the read before it: a phone may freeze
+	 * or end a hidden page before that read comes back.
+	 */
+	function saveHidden() {
+		if (editor.editing.value === null) return
+		if (editor.conflict.value !== null || !editor.draftChanged.value) return
+		void editor.save({ now: true })
+	}
+
+	return { mayLeave, holdsUnload, saveHidden }
 }
 
 const sameDocument = (
@@ -104,8 +125,14 @@ export function useLeavePrompt(editor: LeaveEditor, api: LeaveApi) {
 	// is written over the agent's text (design §3.4). A refused text waiting
 	// for «Try again» does not survive the swap.
 	onBeforeUnmount(() => {
-		if (editor.editing.value !== null) void editor.save()
+		if (editor.editing.value !== null) void editor.save({ now: true })
 	})
+	useEventListener(window.document, 'visibilitychange', () => {
+		if (window.document.visibilityState === 'hidden') prompt.saveHidden()
+	})
+	// Where a page goes without being hidden first (some browsers'
+	// back-forward cache); after `visibilitychange` it finds nothing open.
+	useEventListener(window, 'pagehide', () => prompt.saveHidden())
 	useEventListener(window, 'beforeunload', (event: BeforeUnloadEvent) => {
 		if (!prompt.holdsUnload()) return
 		event.preventDefault()

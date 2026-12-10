@@ -151,6 +151,8 @@ describe('the prompt before leaving', () => {
 	) {
 		const editor = {
 			editing: ref<string | null>(state.editing ?? null),
+			conflict: ref<string | null>(null),
+			draftChanged: ref(false),
 			unsaved: ref(state.unsaved ?? false),
 			settling: ref(false),
 			save: vi.fn(async () => {
@@ -160,9 +162,30 @@ describe('the prompt before leaving', () => {
 		}
 		const api = { saving: ref(false) }
 		const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-		const { mayLeave, holdsUnload } = leavePrompt(editor, api)
-		return { editor, api, confirm, mayLeave, holdsUnload }
+		const { mayLeave, holdsUnload, saveHidden } = leavePrompt(editor, api)
+		return { editor, api, confirm, mayLeave, holdsUnload, saveHidden }
 	}
+
+	it('saves a changed open answer when the page is hidden', () => {
+		const { editor, saveHidden } = prompt({ editing: 'a' })
+		editor.draftChanged.value = true
+		saveHidden()
+		expect(editor.save).toHaveBeenCalledTimes(1)
+		// At once: a hidden page may be frozen before a read comes back.
+		expect(editor.save).toHaveBeenCalledWith({ now: true })
+	})
+
+	it('leaves an untouched answer, one in conflict, or none, as they are', () => {
+		const { editor, saveHidden } = prompt({ editing: 'a' })
+		saveHidden()
+		editor.draftChanged.value = true
+		editor.conflict.value = 'Агент'
+		saveHidden()
+		editor.conflict.value = null
+		editor.editing.value = null
+		saveHidden()
+		expect(editor.save).not.toHaveBeenCalled()
+	})
 
 	it('lets the student go when nothing is unsaved', async () => {
 		const { mayLeave, confirm } = prompt()

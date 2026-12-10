@@ -584,6 +584,26 @@ describe('the read before a write', () => {
 	})
 })
 
+describe('a save that cannot wait', () => {
+	it('writes at once, without the read before the write', () => {
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		void e.save({ now: true })
+		expect(api.reread).not.toHaveBeenCalled()
+		expect(api.setField).toHaveBeenCalledWith('deal', 'owner', 'Олег')
+	})
+
+	it('still writes nothing over a conflict on the page', async () => {
+		const e = editor()
+		e.open(OWNER)
+		e.draft.value = 'Олег'
+		api.document.value = read(undefined, { owner: 'Агент', with: '' })
+		expect(await e.save({ now: true })).toBe(false)
+		expect(api.setField).not.toHaveBeenCalled()
+	})
+})
+
 describe('opening another answer', () => {
 	it('saves the open one first', async () => {
 		const e = editor()

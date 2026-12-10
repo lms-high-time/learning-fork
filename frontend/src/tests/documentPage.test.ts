@@ -1099,6 +1099,65 @@ describe('leaving with an open edit', () => {
 		expect(call).not.toHaveBeenCalled()
 	})
 
+	describe('the page hidden', () => {
+		// A phone may end a page in the background without `beforeunload`:
+		// switching apps hides it first.
+		function hide(state: 'hidden' | 'visible' = 'hidden') {
+			vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+			document.dispatchEvent(new Event('visibilitychange'))
+		}
+
+		it('saves the open draft', async () => {
+			await openPage()
+			await typeOwner('Олег')
+			hide()
+			await flushPromises()
+			expect(call).toHaveBeenCalledWith(
+				'lms_frappe_app.api.student.update_artifact',
+				expect.objectContaining({ key: 'deal', fields: { owner: 'Олег' } })
+			)
+		})
+
+		it('saves it on `pagehide` too, once', async () => {
+			await openPage()
+			await typeOwner('Олег')
+			window.dispatchEvent(new Event('pagehide'))
+			hide()
+			await flushPromises()
+			expect(call).toHaveBeenCalledTimes(1)
+		})
+
+		it('leaves an untouched answer open, and one in conflict unwritten', async () => {
+			await openPage()
+			answerOf('Кто отвечает')!.click()
+			await flushPromises()
+			hide()
+			await flushPromises()
+			expect(document.querySelector('textarea')).not.toBeNull()
+			await typeOwner('Олег')
+			if (server.doc.blocks[0].rows === 'one')
+				server.doc.blocks[0].values.owner = 'Агент'
+			server.version++
+			socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+			await flushPromises()
+			hide()
+			await flushPromises()
+			expect(call).not.toHaveBeenCalled()
+			expect(document.querySelector('textarea')!.value).toBe('Олег')
+		})
+
+		it('does not save when the window only loses the focus', async () => {
+			await openPage()
+			await typeOwner('Олег')
+			vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+			window.dispatchEvent(new FocusEvent('blur'))
+			hide('visible')
+			await flushPromises()
+			expect(call).not.toHaveBeenCalled()
+			expect(document.querySelector('textarea')!.value).toBe('Олег')
+		})
+	})
+
 	it('holds the tab from closing only while something is unsaved', async () => {
 		await openPage()
 		const unload = () => {
