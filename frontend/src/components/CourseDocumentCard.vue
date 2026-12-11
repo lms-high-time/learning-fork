@@ -19,13 +19,22 @@
 				/>
 				<span class="text-lg-semibold text-ink-gray-9">{{ doc.title }}</span>
 			</div>
-			<!-- The count and its bar are the document head's (design §8). -->
-			<DocProgress
-				v-if="enrolled && doc.blocks_total"
-				:progress="summaryProgress(doc)"
-				class="max-w-[28rem] pt-1"
-				data-testid="course-document-progress"
-			/>
+			<!-- The count and its bar are the document head's, and what the
+			agent wrote since the student looked (design §8). -->
+			<template v-if="enrolled && doc.blocks_total">
+				<DocProgress
+					:progress="summaryProgress(doc)"
+					class="max-w-[28rem] pt-1"
+					data-testid="course-document-progress"
+				/>
+				<p
+					v-if="doc.new_since_visit"
+					class="text-p-sm text-ink-blue-8"
+					data-testid="course-document-news"
+				>
+					{{ plural(doc.new_since_visit, AGENT_ADDED) }}
+				</p>
+			</template>
 			<p v-else class="text-p-base text-ink-gray-7">
 				{{
 					__(
@@ -107,7 +116,8 @@
 import { Button } from 'frappe-ui'
 import DocProgress from '@/components/Documents/DocProgress.vue'
 import type { ProgramDocument } from '@/utils/courseProgram'
-import { summaryProgress } from '@/utils/documentView'
+import { AGENT_ADDED, summaryProgress } from '@/utils/documentView'
+import { plural } from '@/utils/plural'
 
 // What the course leaves the student with (learning-services#340): for a
 // visitor its promise, for a student the document itself and how far it is.

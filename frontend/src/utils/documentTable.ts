@@ -84,6 +84,19 @@ export interface DocumentData {
 	 * section's first record (design §5.3). For the preview.
 	 */
 	summary?: { label: string; section: string; column: string }[] | null
+	/**
+	 * The answers the agent wrote since the student last marked the document
+	 * seen, in document order (learning-services#953); `row` is null in a
+	 * «one». Absent from an older server.
+	 */
+	new_since_visit?: NewAnswer[]
+}
+
+/** An answer new from the agent: its section, its row, its column. */
+export interface NewAnswer {
+	block: string
+	row: string | null
+	column: string
 }
 
 export const isMany = (block: DocBlock): block is ManyBlock =>

@@ -252,6 +252,35 @@ describe('CourseDocumentCard', () => {
 		expect(states(wrapper)).toEqual(['done', 'draft', 'empty'])
 	})
 
+	it('says how many answers the agent added, where the server says', () => {
+		const card = (extra: Record<string, unknown>) =>
+			mount(CourseDocumentCard, {
+				props: {
+					documents: [
+						{
+							artifact: 'a',
+							title: 'Журнал',
+							blocks_total: 3,
+							blocks_filled: 1,
+							...extra,
+						},
+					],
+					courseName: 'c1',
+					enrolled: true,
+				},
+				global,
+			})
+		expect(
+			card({ new_since_visit: 2 })
+				.get('[data-testid="course-document-news"]')
+				.text()
+		).toBe('The agent added 2 answers')
+		for (const none of [{}, { new_since_visit: 0 }])
+			expect(
+				card(none).find('[data-testid="course-document-news"]').exists()
+			).toBe(false)
+	})
+
 	it('shows a visitor no count', () => {
 		const wrapper = mount(CourseDocumentCard, {
 			props: {

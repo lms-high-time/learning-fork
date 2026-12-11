@@ -15,6 +15,9 @@ export type DocumentSummary = {
 	/** The sections in order with where each stands (learning-services#953);
 	 * absent from a server that does not send them yet. */
 	blocks?: { key: string; title: string; state?: string }[]
+	/** How many answers the agent wrote since the student last looked
+	 * (learning-services#953); absent from an older server. */
+	new_since_visit?: number
 }
 
 export type CourseDocuments = {

@@ -106,6 +106,7 @@
 					:alone="records.length === 1"
 					:step="stepOf.get(record.id) ?? null"
 					:groups="groups"
+					:marked="marked"
 					@removed="(entry) => onRemoved(record.id, entry)"
 					@discarded="(handle) => emit('discarded', handle)"
 				/>
@@ -201,22 +202,27 @@ import { reachAnchor } from '@/utils/reachAnchor'
 // they just added, the «Add record» the focus is on, an answer open or a
 // refused text with its «Try again».
 
-const props = defineProps<{
-	block: DocBlock
-	/** The section's place in the document, from 1. */
-	number: number
-	/** The document's title, for the request to the agent. */
-	documentTitle: string
-	/** The lesson that fills the section, as the page finds it in the course map. */
-	lesson: { number: number; title: string; route: RouteLocationRaw } | null
-	/** The lesson the student is on, by id. */
-	currentLesson?: string | null
-	/** The next section to fill: it offers the agent and the hand. */
-	next: boolean
-	showEmpty: boolean
-	editor: AnswerEditor
-	api: Pick<DocumentApi, 'addRow' | 'deleteRow' | 'showsOpened' | 'reads'>
-}>()
+const props = withDefaults(
+	defineProps<{
+		block: DocBlock
+		/** The section's place in the document, from 1. */
+		number: number
+		/** The document's title, for the request to the agent. */
+		documentTitle: string
+		/** The lesson that fills the section, as the page finds it in the course map. */
+		lesson: { number: number; title: string; route: RouteLocationRaw } | null
+		/** The lesson the student is on, by id. */
+		currentLesson?: string | null
+		/** The next section to fill: it offers the agent and the hand. */
+		next: boolean
+		showEmpty: boolean
+		editor: AnswerEditor
+		api: Pick<DocumentApi, 'addRow' | 'deleteRow' | 'showsOpened' | 'reads'>
+		/** The ids of the answers the agent wrote since the student looked. */
+		marked?: ReadonlySet<string>
+	}>(),
+	{ marked: () => new Set<string>() }
+)
 
 const emit = defineEmits<{
 	/**

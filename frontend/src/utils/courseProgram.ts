@@ -43,6 +43,9 @@ export type ProgramDocument = {
 	/** Every section of the document in order (learning-services#856); absent
 	 * from a server that does not send them yet. */
 	blocks?: ProgramDocumentBlock[]
+	/** How many answers the agent wrote since the student last looked
+	 * (learning-services#953); only where the server sends it. */
+	new_since_visit?: number
 }
 
 /**

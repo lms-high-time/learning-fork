@@ -289,6 +289,25 @@ export const doneText = (progress: DocumentProgress): string =>
 		String(progress.total)
 	)
 
+/**
+ * The document's banner: what the agent wrote since the student last looked
+ * (learning-services#953, design §1).
+ */
+export const AGENT_NEWS: PluralForms = {
+	one: 'Since your last visit, the agent added {0} answer.',
+	few: 'Since your last visit, the agent added {0} answers. [few]',
+	many: 'Since your last visit, the agent added {0} answers. [many]',
+	other: 'Since your last visit, the agent added {0} answers.',
+}
+
+/** The same in «My documents» and on the course page (design §8). */
+export const AGENT_ADDED: PluralForms = {
+	one: 'The agent added {0} answer',
+	few: 'The agent added {0} answers [few]',
+	many: 'The agent added {0} answers [many]',
+	other: 'The agent added {0} answers',
+}
+
 /** A record with required answers still empty: one line of the gaps panel. */
 export interface Gap {
 	blockKey: string

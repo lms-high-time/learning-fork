@@ -291,6 +291,31 @@ describe('DocumentRow', () => {
 		expect(row(doc('summary', 6, 6)).text()).not.toContain('100%')
 	})
 
+	// learning-services#953, design §8: what the agent wrote since the
+	// student looked.
+	it('says how many answers the agent added, only when it did', () => {
+		const wrapper = row(
+			doc('summary', 1, 3, {
+				new_since_visit: 3,
+				modified: '2026-09-28T22:14:42',
+			})
+		)
+		const news = wrapper.get('[data-testid="document-news"]')
+		expect(news.text()).toBe('The agent added 3 answers')
+		expect(wrapper.get('a').attributes('aria-describedby')).toContain(
+			news.attributes('id')
+		)
+		expect(row(doc('summary', 1, 3, { new_since_visit: 1 })).text()).toContain(
+			'The agent added 1 answer'
+		)
+		for (const none of [0, undefined])
+			expect(
+				row(doc('summary', 1, 3, { new_since_visit: none }))
+					.find('[data-testid="document-news"]')
+					.exists()
+			).toBe(false)
+	})
+
 	it('names the link by the title and the count, described by the rest', () => {
 		const wrapper = row(
 			doc('summary', 1, 3, {
@@ -358,6 +383,17 @@ describe('DocumentRow', () => {
 			expect(text(1, 1)).toBe('Готово 1 из 1 раздела')
 			expect(text(2, 3)).toBe('Готово 2 из 3 разделов')
 			expect(text(0, 21)).toBe('Готово 0 из 21 раздела')
+		})
+
+		it('says what the agent added with the noun that goes with it', () => {
+			const news = (count: number) =>
+				row(doc('a', 0, 1, { new_since_visit: count }))
+					.get('[data-testid="document-news"]')
+					.text()
+			expect(news(1)).toBe('Агент дописал 1 ответ')
+			expect(news(3)).toBe('Агент дописал 3 ответа')
+			expect(news(5)).toBe('Агент дописал 5 ответов')
+			expect(news(21)).toBe('Агент дописал 21 ответ')
 		})
 	})
 })

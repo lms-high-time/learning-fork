@@ -135,7 +135,13 @@
 
 			<article class="min-w-0 max-w-[52rem] flex-1 pt-8 sm:pt-10">
 				<header class="mb-2">
-					<h1 class="doc-page-title text-ink-gray-9">{{ doc.title }}</h1>
+					<h1
+						ref="title"
+						tabindex="-1"
+						class="doc-page-title text-ink-gray-9 focus:outline-none"
+					>
+						{{ doc.title }}
+					</h1>
 					<p
 						v-if="doc.purpose"
 						class="mt-2.5 max-w-[68ch] whitespace-pre-line text-p-base text-ink-gray-7"
@@ -169,6 +175,40 @@
 					</div>
 				</header>
 
+				<!-- What the agent wrote since the student last looked (design
+					§1): taken one by one, each loses its mark; «Mark as seen»
+					takes them all. -->
+				<section
+					v-if="news.count.value"
+					class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-lg bg-surface-blue-1 px-4 py-3.5"
+					:aria-labelledby="newsId"
+					data-testid="agent-news"
+				>
+					<p
+						:id="newsId"
+						class="min-w-[15rem] flex-1 text-p-base text-ink-blue-9"
+					>
+						{{ plural(news.count.value, AGENT_NEWS) }}
+					</p>
+					<div class="flex flex-wrap gap-2">
+						<button
+							type="button"
+							class="doc-page-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
+							@click="showNextNew"
+						>
+							{{ __('Show one by one') }}
+						</button>
+						<button
+							type="button"
+							class="doc-page-control border border-outline-blue-2 bg-surface-base text-ink-blue-9 hover:bg-surface-blue-2"
+							:aria-disabled="news.marking.value || undefined"
+							@click="markNewSeen"
+						>
+							{{ __('Mark as seen') }}
+						</button>
+					</div>
+				</section>
+
 				<GapsPanel
 					v-if="showEmpty"
 					class="mt-8"
@@ -190,6 +230,7 @@
 					:show-empty="showEmpty"
 					:editor="editor"
 					:api="api"
+					:marked="news.marked.value"
 					@removed="onRemoved"
 					@discarded="onDiscarded"
 				/>
@@ -229,7 +270,12 @@ import DocUndoToast, {
 import GapsPanel from '@/components/Documents/GapsPanel.vue'
 import DocProgress from '@/components/Documents/DocProgress.vue'
 import { useDocument } from '@/composables/useDocument'
-import { useAnswerEditor } from '@/composables/useAnswerEditor'
+import { useAgentNews } from '@/composables/useAgentNews'
+import {
+	answerBoxId,
+	parseAnswerId,
+	useAnswerEditor,
+} from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { useLeavePrompt } from '@/composables/useLeavePrompt'
 import { useSaveStatus, type SaveTone } from '@/composables/useSaveStatus'
@@ -241,6 +287,7 @@ import { plural } from '@/utils/plural'
 import { changedAt } from '@/utils/documentList'
 import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
+	AGENT_NEWS,
 	documentGaps,
 	documentProgress,
 	gapCount,
@@ -279,6 +326,11 @@ const route = useRoute()
 const api = useDocument(toRef(props, 'courseName'), toRef(props, 'artifact'))
 const editor = useAnswerEditor(api)
 const doc = api.document
+const news = useAgentNews(
+	api,
+	toRef(props, 'courseName'),
+	toRef(props, 'artifact')
+)
 
 // Who else reads this document — said on the document itself, so a learner in
 // a company knows before writing (learning-services#132, #347). Only to someone
@@ -595,6 +647,45 @@ watch(
 	},
 	{ flush: 'post' }
 )
+
+// ---------------------------------------------------------------- news
+//
+// «Show one by one» takes the reader to the next answer the agent wrote, in
+// document order, as the contents and the address do: a collapsed card opens
+// for it, the focus goes to the answer, whose mark goes. After the last one
+// the document is marked seen: the student has been shown all of it.
+// «Mark as seen» leaves the focus on the title: the banner goes with it.
+
+const title = ref<HTMLElement | null>(null)
+const newsId = useId()
+
+async function showNextNew() {
+	const id = news.next()
+	if (!id) return
+	const at = parseAnswerId(id)
+	if (!at) return
+	const block = blocks.value.find((b) => b.key === at.block)
+	const many = !!block && isMany(block)
+	if (many) sectionViews.get(at.block)?.reveal(at.record)
+	await nextTick()
+	const box = document.getElementById(answerBoxId(id))
+	// The answer itself, named by its text: from there Enter changes it.
+	const answer = box?.querySelector<HTMLElement>('button') ?? box
+	reachAnchor(
+		answer ??
+			(many ? recordAnchor(at.block, at.record) : sectionAnchor(at.block)),
+		{ fallback: sectionAnchor(at.block) }
+	)
+	if (news.count.value === 0) void news.markSeen()
+}
+
+async function markNewSeen() {
+	if (!(await news.markSeen())) return
+	await nextTick()
+	if (!title.value?.isConnected) return
+	const at = document.activeElement
+	if (!at || at === document.body) title.value.focus({ preventScroll: true })
+}
 
 // Leaving saves the open answer, and asks before a text would be lost.
 useLeavePrompt(editor, api)

@@ -16,6 +16,7 @@
 						class="doc-record-toggle"
 						:aria-expanded="open"
 						:aria-controls="bodyId"
+						:aria-describedby="newHidden ? newId : undefined"
 						:aria-disabled="removing || undefined"
 						@click="toggle"
 					>
@@ -39,6 +40,15 @@
 						</span>
 					</button>
 				</h3>
+				<!-- The agent's new answers out of sight in the collapsed card:
+					its title says so, to the eye and to the title's button. -->
+				<span
+					v-if="newHidden"
+					:id="newId"
+					class="shrink-0 rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-9"
+					data-testid="record-new"
+					>{{ __('new from the agent') }}</span
+				>
 				<span
 					v-if="missing.length"
 					class="shrink-0 rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-9"
@@ -96,7 +106,7 @@
 								:required="answer.required"
 								:condition="answer.condition"
 								:show-empty="showsEmpty"
-								:is-new="false"
+								:is-new="marked.has(answer.id)"
 								:editor="editor"
 								@discarded="(handle) => emit('discarded', handle)"
 							/>
@@ -230,8 +240,10 @@ const props = withDefaults(
 		 * section's `chainSteps`); null in any other.
 		 */
 		step?: number | null
+		/** The ids of the answers the agent wrote since the student looked. */
+		marked?: ReadonlySet<string>
 	}>(),
-	{ alone: false, step: null }
+	{ alone: false, step: null, marked: () => new Set<string>() }
 )
 
 const emit = defineEmits<{
@@ -256,6 +268,7 @@ interface Answer {
 }
 
 const bodyId = useId()
+const newId = useId()
 const gapId = useId()
 const gapButtonId = useId()
 const gapQuestionId = useId()
@@ -298,6 +311,13 @@ const answers = computed<Answer[]>(() =>
 	})
 )
 const ids = computed(() => new Set(answers.value.map((a) => a.id)))
+// Collapsed, the card hides its answers' marks: its title carries one.
+const newHidden = computed(
+	() =>
+		many.value &&
+		!open.value &&
+		answers.value.some((a) => props.marked.has(a.id))
+)
 
 // The course's groups as runs of neighbours, in column order; fewer than two
 // groups head nothing (design §5.1, `questionGroups`). The section works

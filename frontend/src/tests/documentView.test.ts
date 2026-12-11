@@ -6,7 +6,9 @@ import type {
 	ManyBlock,
 	OneBlock,
 } from '@/utils/documentTable'
+import { plural } from '@/utils/plural'
 import {
+	AGENT_NEWS,
 	chainSteps,
 	documentGaps,
 	documentProgress,
@@ -557,6 +559,18 @@ describe('gap text on a Russian page', () => {
 		expect(lines([handoffs([{ id: 'h5', handoff_seen: 'Сбой' }])])).toEqual([
 			'Передачи и сбои → Без названия — без ответа 5 вопросов',
 		])
+	})
+
+	it('says what the agent added since the last visit', () => {
+		expect(plural(1, AGENT_NEWS)).toBe(
+			'С вашего прошлого визита агент дописал 1 ответ.'
+		)
+		expect(plural(4, AGENT_NEWS)).toBe(
+			'С вашего прошлого визита агент дописал 4 ответа.'
+		)
+		expect(plural(11, AGENT_NEWS)).toBe(
+			'С вашего прошлого визита агент дописал 11 ответов.'
+		)
 	})
 
 	it('says how much is done with the noun after the total', () => {

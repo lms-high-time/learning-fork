@@ -157,6 +157,7 @@ vi.mock('frappe-ui', async () => {
 })
 
 import DocumentPage from '@/pages/Documents/Document.vue'
+import { answerBoxId, answerId } from '@/composables/useAnswerEditor'
 import DocUndoToast from '@/components/Documents/DocUndoToast.vue'
 
 const blocks = (): DocBlock[] => [
@@ -1208,6 +1209,160 @@ describe('leaving with an open edit', () => {
 		expect(unload()).toBe(false)
 		await typeOwner('Олег')
 		expect(unload()).toBe(true)
+	})
+})
+
+// learning-services#953, design §1: what the agent wrote since the student
+// last looked — a banner over the sections, marks on the answers.
+describe('new from the agent', () => {
+	const OWNER = answerBoxId(answerId('deal', 'one', 'owner'))
+	const FIX = answerBoxId(answerId('handoffs', 'A2', 'fix'))
+	const banner = () =>
+		document.querySelector<HTMLElement>('[data-testid="agent-news"]')
+	const marks = () =>
+		Array.from(document.querySelectorAll('article span')).filter(
+			(s) => s.textContent === 'new from the agent'
+		)
+	const button = (label: string) => byText('button', label)!
+	const seen = vi.fn()
+
+	beforeEach(() => {
+		// Listed out of order: the page puts them in the document's.
+		server.doc.new_since_visit = [
+			{ block: 'handoffs', row: 'A2', column: 'fix' },
+			{ block: 'deal', row: null, column: 'owner' },
+			// A section gone from the schema is not shown.
+			{ block: 'gone', row: null, column: 'x' },
+		]
+		seen.mockReset()
+		seen.mockImplementation(() => {
+			server.doc.new_since_visit = []
+			return { ok: true, data: { seen_at: 'now' } }
+		})
+		call.mockImplementation(async (method: string, args: never) =>
+			method.endsWith('artifact_seen') ? seen(args) : apply(args)
+		)
+	})
+
+	it('shows nothing when the agent wrote nothing new', async () => {
+		delete server.doc.new_since_visit
+		await openPage()
+		expect(banner()).toBeNull()
+		expect(marks()).toEqual([])
+	})
+
+	it('counts the new answers and marks them, a collapsed card on its title', async () => {
+		await openPage()
+		expect(banner()!.textContent).toContain(
+			'Since your last visit, the agent added 2 answers.'
+		)
+		// Named by its line.
+		const line = document.getElementById(
+			banner()!.getAttribute('aria-labelledby')!
+		)!
+		expect(line.textContent!.trim()).toBe(
+			'Since your last visit, the agent added 2 answers.'
+		)
+		expect(document.getElementById(OWNER)!.textContent).toContain(
+			'new from the agent'
+		)
+		// A2 starts collapsed: its title says it, to the eye and to its button.
+		const card = document.querySelector('#record-handoffs-A2')!
+		const chip = card.querySelector('[data-testid="record-new"]')!
+		expect(chip.textContent).toBe('new from the agent')
+		const toggle = card.querySelector('[aria-expanded="false"]')!
+		expect(toggle.getAttribute('aria-describedby')).toBe(chip.id)
+	})
+
+	it('goes through them one by one in document order, each losing its mark', async () => {
+		await openPage()
+		button('Show one by one').click()
+		await flushPromises()
+		const owner = document.getElementById(OWNER)!
+		expect(document.activeElement).toBe(owner.querySelector('button'))
+		expect(scrolled).toContain(owner.querySelector('button'))
+		expect(owner.textContent).not.toContain('new from the agent')
+		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(seen).not.toHaveBeenCalled()
+
+		button('Show one by one').click()
+		await flushPromises()
+		// The collapsed card opens for it.
+		const fix = document.getElementById(FIX)!
+		expect(fix.closest('[hidden]')).toBeNull()
+		expect(document.activeElement).toBe(fix.querySelector('button'))
+		// The last one shown: the document is marked seen up to what it shows.
+		expect(seen).toHaveBeenCalledWith({
+			course: 'c1',
+			artifact: 'handoff_doc',
+			space: 'personal',
+			modified: '2026-12-01T10:00:00',
+		})
+		expect(banner()).toBeNull()
+		expect(marks()).toEqual([])
+	})
+
+	it('marks them seen with the modified of the document it shows', async () => {
+		await openPage()
+		const reads = server.reads
+		button('Mark as seen').click()
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith(
+			'lms_frappe_app.api.student.artifact_seen',
+			{
+				course: 'c1',
+				artifact: 'handoff_doc',
+				space: 'personal',
+				modified: '2026-12-01T10:00:00',
+			}
+		)
+		expect(banner()).toBeNull()
+		expect(marks()).toEqual([])
+		// Read again after it, and the server's list is empty now.
+		expect(server.reads).toBeGreaterThan(reads)
+		expect(document.activeElement).toBe(document.querySelector('h1'))
+	})
+
+	it('keeps them when the server refuses', async () => {
+		seen.mockReturnValue({ ok: false, error: { message: 'Нельзя' } })
+		await openPage()
+		button('Mark as seen').click()
+		await flushPromises()
+		expect(toast.error).toHaveBeenCalledWith('Нельзя')
+		expect(banner()!.textContent).toContain('added 2 answers.')
+	})
+
+	it('grows as the agent writes more', async () => {
+		await openPage()
+		server.doc.new_since_visit = [
+			{ block: 'deal', row: null, column: 'owner' },
+			{ block: 'handoffs', row: 'A1', column: 'step' },
+			{ block: 'handoffs', row: 'A2', column: 'fix' },
+		]
+		server.version++
+		socket.emit('artifact_updated', {
+			course: 'c1',
+			artifact: 'handoff_doc',
+			source: 'agent',
+		})
+		await flushPromises()
+		expect(banner()!.textContent).toContain('added 3 answers.')
+		expect(status()).toMatch(/^The agent wrote at \S/)
+	})
+
+	it('does not say the agent wrote when the student wrote in another tab', async () => {
+		await openPage()
+		if (server.doc.blocks[3].rows === 'one')
+			server.doc.blocks[3].values = { text: 'Из другой вкладки' }
+		server.version++
+		socket.emit('artifact_updated', {
+			course: 'c1',
+			artifact: 'handoff_doc',
+			source: 'site',
+		})
+		await flushPromises()
+		expect(document.body.textContent).toContain('Из другой вкладки')
+		expect(status()).toBe('')
 	})
 })
 

@@ -12263,3 +12263,47 @@ msgstr "Не удалось показать документ. Проверьт�
 #: frontend/src/pages/Documents/DocumentPreview.vue
 msgid "Preparing PDF…"
 msgstr "Готовим PDF…"
+
+#: frontend/src/utils/documentView.ts
+msgid "Since your last visit, the agent added {0} answer."
+msgstr "С вашего прошлого визита агент дописал {0} ответ."
+
+#: frontend/src/utils/documentView.ts
+msgid "Since your last visit, the agent added {0} answers. [few]"
+msgstr "С вашего прошлого визита агент дописал {0} ответа."
+
+#: frontend/src/utils/documentView.ts
+msgid "Since your last visit, the agent added {0} answers. [many]"
+msgstr "С вашего прошлого визита агент дописал {0} ответов."
+
+#: frontend/src/utils/documentView.ts
+msgid "Since your last visit, the agent added {0} answers."
+msgstr "С вашего прошлого визита агент дописал {0} ответа."
+
+#: frontend/src/utils/documentView.ts
+msgid "The agent added {0} answer"
+msgstr "Агент дописал {0} ответ"
+
+#: frontend/src/utils/documentView.ts
+msgid "The agent added {0} answers [few]"
+msgstr "Агент дописал {0} ответа"
+
+#: frontend/src/utils/documentView.ts
+msgid "The agent added {0} answers [many]"
+msgstr "Агент дописал {0} ответов"
+
+#: frontend/src/utils/documentView.ts
+msgid "The agent added {0} answers"
+msgstr "Агент дописал {0} ответа"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Show one by one"
+msgstr "Показать по очереди"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Mark as seen"
+msgstr "Отметить просмотренными"
+
+#: frontend/src/composables/useAgentNews.ts
+msgid "Could not mark as seen"
+msgstr "Не удалось отметить просмотренными"

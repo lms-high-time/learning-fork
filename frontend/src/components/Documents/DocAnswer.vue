@@ -1,5 +1,5 @@
 <template>
-	<div v-if="visible" ref="root">
+	<div v-if="visible" :id="answerBoxId(id)" ref="root">
 		<p :id="labelId" class="mb-1 text-p-sm text-ink-gray-6">{{ label }}</p>
 		<span
 			v-if="isNew"
@@ -160,7 +160,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { isToClarify, MAX_TEXT } from '@/utils/documentTable'
-import { answerFieldId, type AnswerEditor } from '@/composables/useAnswerEditor'
+import {
+	answerBoxId,
+	answerFieldId,
+	type AnswerEditor,
+} from '@/composables/useAnswerEditor'
 import { usePointerPress } from '@/composables/usePointerPress'
 
 // One answer of the course document, edited in place (learning-services#920,

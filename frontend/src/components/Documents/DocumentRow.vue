@@ -1,6 +1,7 @@
 <template>
-	<!-- One document, one link: why it is there, how far it is, when it
-	changed (learning-services#462, design §8). The count and its bar are the
+	<!-- One document, one link: why it is there, how far it is, what the
+	agent wrote since the student looked, when it changed
+	(learning-services#462, #953, design §8). The count and its bar are the
 	document head's. The link is named by the title and the count, the purpose
 	and the date describe it: read whole, the row was one long sentence. The
 	course is the heading the rows sit under. -->
@@ -34,6 +35,16 @@
 				class="mt-2.5 max-w-[20rem]"
 				data-testid="document-progress"
 			/>
+			<span
+				v-if="doc.new_since_visit"
+				:id="`${id}-news`"
+				class="mt-1.5 flex items-center gap-1.5 text-p-sm text-ink-blue-8"
+				data-testid="document-news"
+				><span
+					class="size-1.5 shrink-0 rounded-full bg-surface-blue-8"
+					aria-hidden="true"
+				/>{{ plural(doc.new_since_visit, AGENT_ADDED) }}</span
+			>
 		</span>
 
 		<span
@@ -52,7 +63,8 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import { changedAt, type DocumentSummary } from '@/utils/documentList'
-import { summaryProgress } from '@/utils/documentView'
+import { AGENT_ADDED, summaryProgress } from '@/utils/documentView'
+import { plural } from '@/utils/plural'
 import DocProgress from '@/components/Documents/DocProgress.vue'
 
 const props = defineProps<{
@@ -68,6 +80,7 @@ const described = computed(
 	() =>
 		[
 			props.doc.purpose ? `${id}-purpose` : '',
+			props.doc.new_since_visit ? `${id}-news` : '',
 			changed.value ? `${id}-changed` : '',
 		]
 			.filter(Boolean)
