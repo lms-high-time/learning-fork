@@ -6,13 +6,19 @@ import type { DocumentData } from '@/utils/documentTable'
 import { recordsOf } from '@/utils/documentView'
 import type { ContractAnswer } from '@/utils/postForm'
 
+/** An answer new from the agent: its id on the page and its text now. */
+export interface NewAnswerSeen {
+	id: string
+	value: string
+}
+
 /**
- * The answers the agent wrote since the student last looked, as answer ids
- * in document order: the server's `new_since_visit`, put in the page's order
- * whatever order it came in, and only what the page shows — a section, row
- * or column gone since is left out.
+ * The answers the agent wrote since the student last looked, in document
+ * order: the server's `new_since_visit`, put in the page's order whatever
+ * order it came in, and only what the page shows — a section, row or column
+ * gone since is left out.
  */
-export function newAnswerIds(doc: DocumentData | null): string[] {
+export function newAnswers(doc: DocumentData | null): NewAnswerSeen[] {
 	const listed = doc?.new_since_visit ?? []
 	if (!doc || !listed.length) return []
 	const wanted = new Set(
@@ -28,7 +34,10 @@ export function newAnswerIds(doc: DocumentData | null): string[] {
 				.filter((column) =>
 					wanted.has(`${block.key}\u0000${row}\u0000${column.key}`)
 				)
-				.map((column) => answerId(block.key, record.id, column.key))
+				.map((column) => ({
+					id: answerId(block.key, record.id, column.key),
+					value: String(record.values[column.key] ?? ''),
+				}))
 		})
 	)
 }
@@ -46,11 +55,13 @@ export function newAnswerIds(doc: DocumentData | null): string[] {
  * a read already in flight would bring the old list back.
  */
 export function useAgentNews(
-	api: Pick<DocumentApi, 'document' | 'space' | 'showsOpened' | 'reread'>,
+	api: Pick<DocumentApi, 'document' | 'space' | 'showsOpened' | 'refresh'>,
 	course: Ref<string>,
 	artifact: Ref<string>
 ) {
-	const shown = ref<ReadonlySet<string>>(new Set())
+	// Each answer shown one by one, with the text it was shown with: one the
+	// agent rewrote since is new again.
+	const shown = ref<ReadonlyMap<string, string>>(new Map())
 	const hidden = ref(false)
 	const marking = ref(false)
 	let round = 0
@@ -61,25 +72,44 @@ export function useAgentNews(
 		(opened) => {
 			if (opened) return
 			round++
-			shown.value = new Set()
+			shown.value = new Map()
 			hidden.value = false
 		},
 		{ flush: 'sync' }
 	)
 
 	const all = computed(() =>
-		hidden.value ? [] : newAnswerIds(api.document.value)
+		hidden.value ? [] : newAnswers(api.document.value)
 	)
 	/** Still marked new, in document order. */
-	const pending = computed(() => all.value.filter((id) => !shown.value.has(id)))
-	const marked = computed<ReadonlySet<string>>(() => new Set(pending.value))
+	const pending = computed(() =>
+		all.value.filter((news) => shown.value.get(news.id) !== news.value)
+	)
+	const marked = computed<ReadonlySet<string>>(
+		() => new Set(pending.value.map((news) => news.id))
+	)
 
-	/** The next new answer, now shown: its mark goes. Null with none left. */
-	function next(): string | null {
-		const id = pending.value[0]
-		if (!id) return null
-		shown.value = new Set([...shown.value, id])
-		return id
+	/**
+	 * The next new answer to show, its mark gone. One `held` (the student's
+	 * refused text shows in its place) is skipped while another is left: shown,
+	 * it would not show the agent's text. With only those left, the first is
+	 * returned and keeps its mark. Null with none left.
+	 */
+	function next(held: (id: string) => boolean = () => false): string | null {
+		const news =
+			pending.value.find((item) => !held(item.id)) ?? pending.value[0]
+		if (!news) return null
+		if (!held(news.id))
+			shown.value = new Map([...shown.value, [news.id, news.value]])
+		return news.id
+	}
+
+	/** Marks the answer new again: «Mark as seen» after it failed. */
+	function unshow(id: string) {
+		if (!shown.value.has(id)) return
+		const rest = new Map(shown.value)
+		rest.delete(id)
+		shown.value = rest
 	}
 
 	async function markSeen(): Promise<boolean> {
@@ -108,8 +138,10 @@ export function useAgentNews(
 		// nothing on screen to hide.
 		if (round !== begun) return true
 		hidden.value = true
-		shown.value = new Set()
-		api.reread().then(
+		shown.value = new Map()
+		// Quietly: a change it finds is told by its own event, which knows
+		// who wrote.
+		api.refresh().then(
 			() => {
 				if (round === begun) hidden.value = false
 			},
@@ -131,6 +163,7 @@ export function useAgentNews(
 		marked,
 		marking,
 		next,
+		unshow,
 		markSeen,
 	}
 }

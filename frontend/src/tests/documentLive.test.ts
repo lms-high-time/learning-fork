@@ -151,6 +151,15 @@ describe('a live document', () => {
 		expect(api().updatedAt.value).toBeInstanceOf(Date)
 	})
 
+	it('refreshes without saying the agent wrote', async () => {
+		const socket = socketStub()
+		const { api } = await host(socket)
+		server.version++
+		await api().refresh()
+		expect(reload).toHaveBeenCalledTimes(1)
+		expect(api().updatedAt.value).toBeNull()
+	})
+
 	it('tells the agent only if an event noted during a write was its', async () => {
 		const socket = socketStub()
 		const { api } = await host(socket)

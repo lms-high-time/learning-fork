@@ -387,6 +387,8 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		 * included. Fails when the read does (its toast is `onError`'s).
 		 */
 		reread: () => readAgain(),
+		/** The same read, never told as «The agent wrote». */
+		refresh: () => readAgain(false),
 		write,
 		setCell,
 		setField,

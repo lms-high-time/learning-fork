@@ -660,7 +660,10 @@ const title = ref<HTMLElement | null>(null)
 const newsId = useId()
 
 async function showNextNew() {
-	const id = news.next()
+	// An answer whose refused text waits for «Try again» shows that text, not
+	// the agent's: it keeps its mark until the student settles it.
+	const held = (answer: string) => answer in editor.failed.value
+	const id = news.next(held)
 	if (!id) return
 	const at = parseAnswerId(id)
 	if (!at) return
@@ -676,7 +679,9 @@ async function showNextNew() {
 			(many ? recordAnchor(at.block, at.record) : sectionAnchor(at.block)),
 		{ fallback: sectionAnchor(at.block) }
 	)
-	if (news.count.value === 0) void news.markSeen()
+	// Marked seen failed: the last one is new again, and the banner is back
+	// with its buttons for another try.
+	if (news.count.value === 0 && !(await news.markSeen())) news.unshow(id)
 }
 
 async function markNewSeen() {

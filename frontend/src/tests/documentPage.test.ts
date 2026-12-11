@@ -1302,6 +1302,70 @@ describe('new from the agent', () => {
 		expect(marks()).toEqual([])
 	})
 
+	// Codex review: an answer the agent rewrote after it was shown is new
+	// again, and the last one shown is not marked seen without it.
+	it('puts an answer the agent rewrote back among the new', async () => {
+		await openPage()
+		button('Show one by one').click()
+		await flushPromises()
+		expect(banner()!.textContent).toContain('added 1 answer.')
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values = { owner: 'Олег' }
+		server.version++
+		socket.emit('artifact_updated', {
+			course: 'c1',
+			artifact: 'handoff_doc',
+			source: 'agent',
+		})
+		await flushPromises()
+		expect(banner()!.textContent).toContain('added 2 answers.')
+		expect(document.getElementById(OWNER)!.textContent).toContain(
+			'new from the agent'
+		)
+	})
+
+	it('brings the banner back when marking seen after the last one fails', async () => {
+		seen.mockReturnValue({ ok: false, error: { message: 'Нельзя' } })
+		await openPage()
+		button('Show one by one').click()
+		await flushPromises()
+		button('Show one by one').click()
+		await flushPromises()
+		expect(seen).toHaveBeenCalledTimes(1)
+		expect(toast.error).toHaveBeenCalledWith('Нельзя')
+		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(button('Mark as seen')).toBeTruthy()
+	})
+
+	it('skips an answer whose refused text shows in place of the agent’s', async () => {
+		await openPage()
+		call.mockImplementation(async (method: string, args: never) =>
+			method.endsWith('artifact_seen')
+				? seen(args)
+				: { ok: false, error: { message: 'Нельзя' } }
+		)
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Моё'
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		byText('button', 'Save')!.click()
+		await flushPromises()
+		expect(document.getElementById(OWNER)!.textContent).toContain('Моё')
+		button('Show one by one').click()
+		await flushPromises()
+		expect(document.activeElement).toBe(
+			document.getElementById(FIX)!.querySelector('button')
+		)
+		// Not shown: the owner keeps its mark, nothing is marked seen.
+		expect(document.getElementById(OWNER)!.textContent).toContain(
+			'new from the agent'
+		)
+		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(seen).not.toHaveBeenCalled()
+	})
+
 	it('marks them seen with the modified of the document it shows', async () => {
 		await openPage()
 		const reads = server.reads
