@@ -124,6 +124,9 @@ export function useAgentNews(
 		const doc = api.document.value
 		if (!doc || marking.value) return false
 		const begun = round
+		// What is marked: the answers new in the document shown, with the
+		// text it shows them with.
+		const marked = newAnswers(doc)
 		marking.value = true
 		let result: ContractAnswer<unknown> | null = null
 		try {
@@ -157,9 +160,11 @@ export function useAgentNews(
 			},
 			() => {
 				if (round !== begun) return
-				// No read after it. The document marked still on screen: its
-				// list is all seen. A later read's may hold what came after.
-				if (api.document.value === doc) doc.new_since_visit = []
+				// No read after it. What was marked is seen in whatever read
+				// the page shows now — a live one may have come in meanwhile,
+				// from before the mark — unless the agent has rewritten it
+				// since: by its text, as an answer shown one by one.
+				shown.value = new Map(marked.map((news) => [news.id, news.value]))
 				hidden.value = false
 			}
 		)

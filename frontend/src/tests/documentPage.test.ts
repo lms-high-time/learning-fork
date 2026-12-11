@@ -1651,6 +1651,41 @@ describe('new from the agent', () => {
 		expect(button('Show one by one')).toBeUndefined()
 	})
 
+	// Codex review: a live read may come in while the mark is on its way,
+	// from before it; with no read after the mark, what was marked stays
+	// seen in it, and only an answer the agent rewrote since is new.
+	it('keeps what it marked seen when the read after the mark fails', async () => {
+		let release!: () => void
+		const gate = new Promise<void>((resolve) => (release = resolve))
+		seen.mockImplementationOnce(async () => {
+			await gate
+			return { ok: true, data: { seen_at: 'now' } }
+		})
+		await openPage()
+		button('Mark as seen').click()
+		await flushPromises()
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values = { owner: 'Олег' }
+		server.version++
+		socket.emit('artifact_updated', {
+			course: 'c1',
+			artifact: 'handoff_doc',
+			source: 'agent',
+		})
+		await flushPromises()
+		expect(banner()!.textContent).toContain('added 2 answers.')
+		server.readFails = true
+		release()
+		await flushPromises()
+		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(document.getElementById(OWNER)!.textContent).toContain(
+			'new from the agent'
+		)
+		expect(document.getElementById(FIX)!.textContent).not.toContain(
+			'new from the agent'
+		)
+	})
+
 	it('keeps them when the server refuses', async () => {
 		seen.mockReturnValue({ ok: false, error: { message: 'Нельзя' } })
 		await openPage()
