@@ -64,6 +64,9 @@ export function useAgentNews(
 	const shown = ref<ReadonlyMap<string, string>>(new Map())
 	const hidden = ref(false)
 	const marking = ref(false)
+	// Taking them one by one: from the first one shown until «Mark as seen»
+	// or another document. The page keeps the next step in reach meanwhile.
+	const stepping = ref(false)
 	let round = 0
 
 	// Another document opened: the last one's news is not its.
@@ -74,6 +77,7 @@ export function useAgentNews(
 			round++
 			shown.value = new Map()
 			hidden.value = false
+			stepping.value = false
 		},
 		{ flush: 'sync' }
 	)
@@ -99,6 +103,7 @@ export function useAgentNews(
 		const news =
 			pending.value.find((item) => !held(item.id)) ?? pending.value[0]
 		if (!news) return null
+		stepping.value = true
 		if (!held(news.id))
 			shown.value = new Map([...shown.value, [news.id, news.value]])
 		return news.id
@@ -139,6 +144,7 @@ export function useAgentNews(
 		if (round !== begun) return true
 		hidden.value = true
 		shown.value = new Map()
+		stepping.value = false
 		// Quietly: a change it finds is told by its own event, which knows
 		// who wrote.
 		api.refresh().then(
@@ -161,6 +167,8 @@ export function useAgentNews(
 		count: computed(() => pending.value.length),
 		/** The ids of the answers marked new. */
 		marked,
+		/** Taken one by one, and some are still new: the next step is due. */
+		stepping: computed(() => stepping.value && pending.value.length > 0),
 		marking,
 		next,
 		unshow,

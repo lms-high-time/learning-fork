@@ -300,6 +300,14 @@ export const AGENT_NEWS: PluralForms = {
 	other: 'Since your last visit, the agent added {0} answers.',
 }
 
+/** The banner's count again, in the bar the page keeps while they are taken one by one. */
+export const AGENT_NEWS_LEFT: PluralForms = {
+	one: 'New from the agent: {0} answer left',
+	few: 'New from the agent: {0} answers left [few]',
+	many: 'New from the agent: {0} answers left [many]',
+	other: 'New from the agent: {0} answers left',
+}
+
 /** The same in «My documents» and on the course page (design §8). */
 export const AGENT_ADDED: PluralForms = {
 	one: 'The agent added {0} answer',

@@ -12281,6 +12281,22 @@ msgid "Since your last visit, the agent added {0} answers."
 msgstr "С вашего прошлого визита агент дописал {0} ответа."
 
 #: frontend/src/utils/documentView.ts
+msgid "New from the agent: {0} answer left"
+msgstr "Новое от агента: остался {0} ответ"
+
+#: frontend/src/utils/documentView.ts
+msgid "New from the agent: {0} answers left [few]"
+msgstr "Новое от агента: осталось {0} ответа"
+
+#: frontend/src/utils/documentView.ts
+msgid "New from the agent: {0} answers left [many]"
+msgstr "Новое от агента: осталось {0} ответов"
+
+#: frontend/src/utils/documentView.ts
+msgid "New from the agent: {0} answers left"
+msgstr "Новое от агента: осталось {0} ответа"
+
+#: frontend/src/utils/documentView.ts
 msgid "The agent added {0} answer"
 msgstr "Агент дописал {0} ответ"
 
@@ -12301,8 +12317,17 @@ msgid "Show one by one"
 msgstr "Показать по очереди"
 
 #: frontend/src/pages/Documents/Document.vue
+#: frontend/src/components/Documents/DocNewsBar.vue
 msgid "Mark as seen"
 msgstr "Отметить просмотренными"
+
+#: frontend/src/components/Documents/DocNewsBar.vue
+msgid "New from the agent"
+msgstr "Новое от агента"
+
+#: frontend/src/components/Documents/DocNewsBar.vue
+msgid "Next answer"
+msgstr "Следующий ответ"
 
 #: frontend/src/composables/useAgentNews.ts
 msgid "Could not mark as seen"

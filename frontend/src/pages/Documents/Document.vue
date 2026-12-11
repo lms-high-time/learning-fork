@@ -202,7 +202,7 @@
 							type="button"
 							class="doc-page-control border border-outline-blue-2 bg-surface-base text-ink-blue-9 hover:bg-surface-blue-2"
 							:aria-disabled="news.marking.value || undefined"
-							@click="markNewSeen"
+							@click="markNewSeen()"
 						>
 							{{ __('Mark as seen') }}
 						</button>
@@ -233,6 +233,16 @@
 					:marked="news.marked.value"
 					@removed="onRemoved"
 					@discarded="onDiscarded"
+				/>
+
+				<!-- Taken one by one, the next step stays in reach: the banner
+					is at the head, far above the answer just shown. -->
+				<DocNewsBar
+					v-if="news.stepping.value"
+					:count="news.count.value"
+					:marking="news.marking.value"
+					@next="showNextNew"
+					@seen="markNewSeen(true)"
 				/>
 			</article>
 		</div>
@@ -269,6 +279,7 @@ import DocUndoToast, {
 } from '@/components/Documents/DocUndoToast.vue'
 import GapsPanel from '@/components/Documents/GapsPanel.vue'
 import DocProgress from '@/components/Documents/DocProgress.vue'
+import DocNewsBar from '@/components/Documents/DocNewsBar.vue'
 import { useDocument } from '@/composables/useDocument'
 import { useAgentNews } from '@/composables/useAgentNews'
 import {
@@ -652,12 +663,16 @@ watch(
 //
 // «Show one by one» takes the reader to the next answer the agent wrote, in
 // document order, as the contents and the address do: a collapsed card opens
-// for it, the focus goes to the answer, whose mark goes. After the last one
-// the document is marked seen: the student has been shown all of it.
-// «Mark as seen» leaves the focus on the title: the banner goes with it.
+// for it, the focus goes to the answer, whose mark goes. From the first one
+// on, a bar at the bottom of the screen offers the next step and «Mark as
+// seen», so the reader need not scroll back to the banner. After the last
+// one the document is marked seen: the student has been shown all of it.
+// «Mark as seen» leaves the focus on the title, the banner going with it;
+// from the bar, on the answer last shown, where the reader is.
 
 const title = ref<HTMLElement | null>(null)
 const newsId = useId()
+let lastShown: HTMLElement | null = null
 
 async function showNextNew() {
 	// An answer whose refused text waits for «Try again» shows that text, not
@@ -674,7 +689,7 @@ async function showNextNew() {
 	const box = document.getElementById(answerBoxId(id))
 	// The answer itself, named by its text: from there Enter changes it.
 	const answer = box?.querySelector<HTMLElement>('button') ?? box
-	reachAnchor(
+	lastShown = reachAnchor(
 		answer ??
 			(many ? recordAnchor(at.block, at.record) : sectionAnchor(at.block)),
 		{ fallback: sectionAnchor(at.block) }
@@ -684,12 +699,18 @@ async function showNextNew() {
 	if (news.count.value === 0 && !(await news.markSeen())) news.unshow(id)
 }
 
-async function markNewSeen() {
+async function markNewSeen(fromBar = false) {
 	if (!(await news.markSeen())) return
 	await nextTick()
-	if (!title.value?.isConnected) return
 	const at = document.activeElement
-	if (!at || at === document.body) title.value.focus({ preventScroll: true })
+	if (at && at !== document.body) return
+	// The answer is a button; a section reached in its place is not
+	// focusable any more once left, and the title takes the focus instead.
+	if (fromBar && lastShown?.isConnected) {
+		lastShown.focus({ preventScroll: true })
+		if (document.activeElement === lastShown) return
+	}
+	title.value?.focus({ preventScroll: true })
 }
 
 // Leaving saves the open answer, and asks before a text would be lost.

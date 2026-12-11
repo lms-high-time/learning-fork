@@ -1302,6 +1302,104 @@ describe('new from the agent', () => {
 		expect(marks()).toEqual([])
 	})
 
+	describe('the bar that keeps the next step in reach', () => {
+		const bar = () =>
+			document.querySelector<HTMLElement>('[data-testid="agent-news-bar"]')
+		const inBar = (label: string) =>
+			Array.from(bar()!.querySelectorAll('button')).find(
+				(b) => b.textContent!.trim() === label
+			)!
+
+		beforeEach(() => {
+			server.doc.new_since_visit = [
+				{ block: 'deal', row: null, column: 'owner' },
+				{ block: 'handoffs', row: 'A1', column: 'step' },
+				{ block: 'handoffs', row: 'A2', column: 'fix' },
+			]
+		})
+
+		it('comes with the first step and takes the reader to each next one', async () => {
+			await openPage()
+			expect(bar()).toBeNull()
+
+			button('Show one by one').click()
+			await flushPromises()
+			// A region of its own, its count said politely as it changes.
+			expect(bar()!.tagName).toBe('SECTION')
+			expect(bar()!.getAttribute('aria-label')).toBe('New from the agent')
+			const count = bar()!.querySelector('[aria-live="polite"]')!
+			expect(count.textContent!.trim()).toBe(
+				'New from the agent: 2 answers left'
+			)
+			// Its scroll padding clears it for the keyboard's focus.
+			expect(
+				document.documentElement.style.getPropertyValue(
+					'scroll-padding-block-end'
+				)
+			).not.toBe('')
+
+			inBar('Next answer').click()
+			await flushPromises()
+			const step = document.getElementById(
+				answerBoxId(answerId('handoffs', 'A1', 'step'))
+			)!
+			expect(document.activeElement).toBe(step.querySelector('button'))
+			expect(scrolled).toContain(step.querySelector('button'))
+			expect(count.textContent!.trim()).toBe(
+				'New from the agent: 1 answer left'
+			)
+			expect(seen).not.toHaveBeenCalled()
+
+			inBar('Next answer').click()
+			await flushPromises()
+			const fix = document.getElementById(FIX)!
+			expect(fix.closest('[hidden]')).toBeNull()
+			expect(document.activeElement).toBe(fix.querySelector('button'))
+			// The last one shown: marked seen, and the bar goes with the banner.
+			expect(seen).toHaveBeenCalledTimes(1)
+			expect(bar()).toBeNull()
+			expect(banner()).toBeNull()
+			expect(
+				document.documentElement.style.getPropertyValue(
+					'scroll-padding-block-end'
+				)
+			).toBe('')
+		})
+
+		it('marks the rest seen and leaves the focus on the answer last shown', async () => {
+			await openPage()
+			button('Show one by one').click()
+			await flushPromises()
+			const owner = document.getElementById(OWNER)!.querySelector('button')!
+			inBar('Mark as seen').focus()
+			inBar('Mark as seen').click()
+			await flushPromises()
+			expect(seen).toHaveBeenCalledTimes(1)
+			expect(bar()).toBeNull()
+			expect(banner()).toBeNull()
+			expect(marks()).toEqual([])
+			expect(document.activeElement).toBe(owner)
+		})
+
+		it('stays while marking seen fails, for another try', async () => {
+			seen.mockReturnValue({ ok: false, error: { message: 'Нельзя' } })
+			await openPage()
+			button('Show one by one').click()
+			await flushPromises()
+			inBar('Mark as seen').click()
+			await flushPromises()
+			expect(toast.error).toHaveBeenCalledWith('Нельзя')
+			expect(bar()!.textContent).toContain('2 answers left')
+		})
+
+		it('is not there for «Mark as seen» from the banner alone', async () => {
+			await openPage()
+			button('Mark as seen').click()
+			await flushPromises()
+			expect(bar()).toBeNull()
+		})
+	})
+
 	// Codex review: an answer the agent rewrote after it was shown is new
 	// again, and the last one shown is not marked seen without it.
 	it('puts an answer the agent rewrote back among the new', async () => {
