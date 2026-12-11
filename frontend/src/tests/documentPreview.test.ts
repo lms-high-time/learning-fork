@@ -17,6 +17,7 @@ import {
 	createRouter,
 	RouterView,
 	type Router,
+	type RouterHistory,
 } from 'vue-router'
 
 // learning-services#949: the course document as its recipient sees it — the
@@ -48,22 +49,31 @@ vi.mock('frappe-ui', async () => {
 			render: () => h('span', { 'data-testid': 'loading' }, 'loading'),
 		}),
 		// frappe-ui's Button: a router link with a `route`, a button else.
+		// Loading, it is disabled and says its `loadingText`.
 		Button: defineComponent({
-			props: { route: Object, variant: String },
+			props: {
+				route: Object,
+				variant: String,
+				loading: Boolean,
+				loadingText: String,
+			},
 			emits: ['click'],
 			setup:
 				(props, { slots, emit }) =>
 				() => {
-					const children = () => [
-						slots.prefix?.(),
-						slots.default?.(),
-						slots.suffix?.(),
-					]
+					const children = () =>
+						props.loading && props.loadingText
+							? [props.loadingText]
+							: [slots.prefix?.(), slots.default?.(), slots.suffix?.()]
 					return props.route
 						? h(RouterLink, { to: props.route }, children)
 						: h(
 								'button',
-								{ type: 'button', onClick: () => emit('click') },
+								{
+									type: 'button',
+									disabled: props.loading,
+									onClick: () => emit('click'),
+								},
 								children()
 						  )
 				},
@@ -119,12 +129,26 @@ const Blank = defineComponent({ render: () => h('div', 'elsewhere') })
 let router: Router
 const mounted: VueWrapper[] = []
 
+/**
+ * A memory history that keeps the entry before in its state, as the web
+ * history does (`back`): the page reads it to know where it came from.
+ */
+function historyWithBack(): RouterHistory {
+	const history = createMemoryHistory()
+	const push = history.push.bind(history)
+	history.push = (to, state) =>
+		push(to, { ...(state as object), back: history.location })
+	return history
+}
+
 async function openPreview(
-	path = '/documents/c1/handoff_doc/preview?space=org1'
+	path = '/documents/c1/handoff_doc/preview',
+	from?: string
 ) {
 	router = createRouter({
-		history: createMemoryHistory(),
+		history: historyWithBack(),
 		routes: [
+			{ path: '/documents', name: 'Documents', component: Blank },
 			{
 				path: '/documents/:courseName/:artifact/preview',
 				name: 'DocumentPreview',
@@ -138,6 +162,7 @@ async function openPreview(
 			},
 		],
 	})
+	if (from) await router.push(from)
 	await router.push(path)
 	await router.isReady()
 	const view = mount(RouterView, {
@@ -160,7 +185,7 @@ beforeEach(() => {
 	server.clear()
 	server.answers[PREVIEW] = { ok: true, data: { html: SHEET } }
 	spaces.load.mockReset().mockResolvedValue(undefined)
-	spaces.paramFor.mockReset().mockReturnValue('personal')
+	spaces.paramFor.mockReset().mockReturnValue('org1')
 	location.href = ''
 })
 
@@ -170,42 +195,30 @@ afterEach(() => {
 })
 
 describe('the document preview', () => {
-	it('asks for the sheet of the document in the space it was opened in', async () => {
+	it('asks for the sheet in the space the document page would choose', async () => {
 		await openPreview()
+		expect(spaces.load).toHaveBeenCalled()
+		expect(spaces.paramFor).toHaveBeenCalledWith('c1')
 		expect(server.fetched).toEqual([
 			{
 				url: PREVIEW,
 				params: { course: 'c1', artifact: 'handoff_doc', space: 'org1' },
 			},
 		])
-		expect(spaces.load).not.toHaveBeenCalled()
 	})
 
-	it('asks in the space the document page would choose when the address names none', async () => {
-		spaces.paramFor.mockReturnValue('org2')
-		await openPreview('/documents/c1/handoff_doc/preview')
-		expect(spaces.load).toHaveBeenCalled()
-		expect(spaces.paramFor).toHaveBeenCalledWith('c1')
+	// An address kept from before a switch of spaces — or one Back returns
+	// to — would show another copy than the one «Back to the document» opens.
+	it('takes no space from the address', async () => {
+		spaces.paramFor.mockReturnValue('personal')
+		await openPreview('/documents/c1/handoff_doc/preview?space=acme')
 		expect(server.fetched[0].params).toEqual({
 			course: 'c1',
 			artifact: 'handoff_doc',
-			space: 'org2',
+			space: 'personal',
 		})
-	})
-
-	it('keeps the space of the latest address when an earlier ask lands late', async () => {
-		let spacesLoaded = () => {}
-		spaces.load.mockReturnValue(
-			new Promise<void>((resolve) => (spacesLoaded = resolve))
-		)
-		spaces.paramFor.mockReturnValue('personal')
-		await openPreview('/documents/c1/handoff_doc/preview')
-		await router.push('/documents/c1/handoff_doc/preview?space=org1')
-		await flushPromises()
-		spacesLoaded()
-		await flushPromises()
 		document.querySelector<HTMLElement>('[data-testid="download-pdf"]')!.click()
-		expect(location.href).toContain('&space=org1')
+		expect(location.href).toContain('&space=personal')
 	})
 
 	it('shows the server’s sheet as it is, in a frame that runs no script', async () => {
@@ -240,6 +253,7 @@ describe('the document preview', () => {
 		Object.defineProperty(frame, 'contentDocument', {
 			configurable: true,
 			value: {
+				URL: 'about:srcdoc',
 				documentElement: {
 					style: {},
 					getBoundingClientRect: () => ({ height: 1234.4 }),
@@ -266,12 +280,68 @@ describe('the document preview', () => {
 		}
 		Object.defineProperty(frame, 'contentDocument', {
 			configurable: true,
-			value: { documentElement: root },
+			value: { URL: 'about:srcdoc', documentElement: root },
 		})
 		frame.dispatchEvent(new Event('load'))
 		await flushPromises()
 		expect(root.style.overflow).toBe('hidden')
 		expect(frame.style.height).toBe('4396px')
+	})
+
+	// The frame's first resize comes before the sheet: it holds the empty
+	// document it starts with, some 16px tall.
+	it('measures the sheet only once it has loaded', async () => {
+		const jsdomOwn = globalThis.ResizeObserver
+		const observers: ResizeObserverCallback[] = []
+		globalThis.ResizeObserver = class {
+			constructor(report: ResizeObserverCallback) {
+				observers.push(report)
+			}
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		} as unknown as typeof ResizeObserver
+		try {
+			await openPreview()
+			const frame = sheet()!
+			let height = 16
+			Object.defineProperty(frame, 'contentDocument', {
+				configurable: true,
+				value: {
+					URL: 'about:srcdoc',
+					documentElement: {
+						style: {},
+						getBoundingClientRect: () => ({ height }),
+					},
+				},
+			})
+			const resize = (width: number) =>
+				observers.forEach((report) =>
+					report(
+						[
+							{
+								target: frame,
+								contentRect: { width },
+							} as unknown as ResizeObserverEntry,
+						],
+						{} as ResizeObserver
+					)
+				)
+			resize(800)
+			await flushPromises()
+			expect(frame.style.height).toBe('100vh')
+			height = 3000
+			frame.dispatchEvent(new Event('load'))
+			await flushPromises()
+			expect(frame.style.height).toBe('3000px')
+			height = 3600
+			resize(500)
+			await flushPromises()
+			expect(frame.style.height).toBe('3600px')
+		} finally {
+			if (jsdomOwn) globalThis.ResizeObserver = jsdomOwn
+			else Reflect.deleteProperty(globalThis, 'ResizeObserver')
+		}
 	})
 
 	// A name the icon set lacks is drawn as an empty circle.
@@ -306,6 +376,33 @@ describe('the document preview', () => {
 		)
 	})
 
+	// The PDF takes seconds to print; a second press would only meet the
+	// server's limit on PDFs a minute.
+	it('says the PDF is on its way and takes no second press for a while', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		try {
+			await openPreview()
+			const button = () =>
+				document.querySelector<HTMLButtonElement>(
+					'[data-testid="download-pdf"]'
+				)!
+			button().click()
+			await flushPromises()
+			expect(button().textContent!.trim()).toBe('Preparing PDF…')
+			expect(button().disabled).toBe(true)
+			location.href = ''
+			button().click()
+			expect(location.href).toBe('')
+			await vi.advanceTimersByTimeAsync(3000)
+			expect(button().disabled).toBe(false)
+			expect(button().textContent!.trim()).toBe('Download PDF')
+			button().click()
+			expect(location.href).toContain('&format=pdf')
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
 	it('offers the other formats, each saying what it is for', async () => {
 		await openPreview()
 		expect(
@@ -328,15 +425,47 @@ describe('the document preview', () => {
 		expect(location.href).toContain('&format=md&space=org1')
 	})
 
-	it('leads back to the document', async () => {
-		await openPreview()
+	// Come from the document's header: a step back, to the section the
+	// student left, and Back does not bring the preview again.
+	it('steps back to the document it came from', async () => {
+		await openPreview(
+			'/documents/c1/handoff_doc/preview',
+			'/documents/c1/handoff_doc/deal'
+		)
+		const back = vi.spyOn(router, 'back')
+		const push = vi.spyOn(router, 'push')
 		document.querySelector<HTMLElement>('[data-testid="preview-back"]')!.click()
 		await flushPromises()
+		expect(back).toHaveBeenCalledTimes(1)
+		expect(push).not.toHaveBeenCalled()
+		expect(router.currentRoute.value.fullPath).toBe(
+			'/documents/c1/handoff_doc/deal'
+		)
+	})
+
+	it('opens the document when it came from elsewhere', async () => {
+		await openPreview('/documents/c1/handoff_doc/preview', '/documents')
+		const back = vi.spyOn(router, 'back')
+		document.querySelector<HTMLElement>('[data-testid="preview-back"]')!.click()
+		await flushPromises()
+		expect(back).not.toHaveBeenCalled()
 		expect(router.currentRoute.value.name).toBe('Document')
 		expect(router.currentRoute.value.params).toMatchObject({
 			courseName: 'c1',
 			artifact: 'handoff_doc',
 		})
+	})
+
+	it('opens the document, not another one it came from', async () => {
+		await openPreview(
+			'/documents/c1/handoff_doc/preview',
+			'/documents/c1/other_doc'
+		)
+		const back = vi.spyOn(router, 'back')
+		document.querySelector<HTMLElement>('[data-testid="preview-back"]')!.click()
+		await flushPromises()
+		expect(back).not.toHaveBeenCalled()
+		expect(router.currentRoute.value.fullPath).toBe('/documents/c1/handoff_doc')
 	})
 
 	it('says why when the server refuses, with the way back', async () => {
@@ -347,7 +476,9 @@ describe('the document preview', () => {
 		await openPreview()
 		const error = document.querySelector('[data-testid="preview-error"]')!
 		expect(error.textContent).toContain('Документа нет')
-		expect(error.querySelector('a')!.textContent).toBe('Back to the document')
+		expect(error.querySelector('button')!.textContent!.trim()).toBe(
+			'Back to the document'
+		)
 		expect(sheet()).toBeNull()
 		expect(document.querySelector('[data-testid="download-pdf"]')).toBeNull()
 		expect(document.querySelector('[data-testid="formats"]')).toBeNull()

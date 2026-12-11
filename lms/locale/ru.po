@@ -10123,10 +10123,6 @@ msgstr "Содержание документа"
 msgid "Done"
 msgstr "Готово"
 
-#: frontend/src/pages/Documents/Document.vue
-msgid "Download"
-msgstr "Скачать"
-
 #: frontend/src/pages/Documents/DocumentPreview.vue
 msgid "Excel workbook (.xlsx)"
 msgstr "Книга Excel (.xlsx)"
@@ -12267,3 +12263,7 @@ msgstr "Вставить простым текстом в заметки или 
 #: frontend/src/pages/Documents/DocumentPreview.vue
 msgid "Could not show the document. Check the connection and open it again."
 msgstr "Не удалось показать документ. Проверьте подключение и откройте его снова."
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "Preparing PDF…"
+msgstr "Готовим PDF…"

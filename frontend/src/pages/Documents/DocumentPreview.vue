@@ -10,7 +10,7 @@
 					variant="ghost"
 					class="preview-bar-quiet"
 					data-testid="preview-back"
-					:route="documentRoute"
+					@click="backToDocument"
 				>
 					<template #prefix>
 						<span class="lucide-arrow-left size-4" aria-hidden="true" />
@@ -32,10 +32,15 @@
 							</template>
 						</Button>
 					</Dropdown>
+					<!-- The PDF takes seconds to print: the button says so and takes
+						no second press meanwhile, which would only run into the
+						server's limit on PDFs a minute. -->
 					<Button
 						variant="outline"
 						data-testid="download-pdf"
-						@click="download('pdf')"
+						:loading="preparing"
+						:loading-text="__('Preparing PDF…')"
+						@click="downloadPdf"
 					>
 						<template #prefix>
 							<span class="lucide-download size-4" aria-hidden="true" />
@@ -60,9 +65,9 @@
 			class="mx-auto max-w-[69rem] p-5 text-p-base text-ink-gray-7"
 		>
 			{{ failure }}
-			<router-link :to="documentRoute" class="underline">{{
-				__('Back to the document')
-			}}</router-link>
+			<button type="button" class="underline" @click="backToDocument">
+				{{ __('Back to the document') }}
+			</button>
 		</div>
 
 		<!-- The sheet the server made, as it made it: the same page the PDF is
@@ -83,15 +88,15 @@
 			:srcdoc="html"
 			:title="__('Document preview')"
 			:style="{ height: frameHeight ? `${frameHeight}px` : '100vh' }"
-			@load="measure"
+			@load="onLoad"
 		/>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
-import { useRoute } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { Button, Dropdown, LoadingIndicator, usePageMeta } from 'frappe-ui'
 import { useContractResource } from '@/composables/useContractResource'
 import { useSpace } from '@/stores/space'
@@ -100,22 +105,20 @@ import { documentDownloadUrl, type DownloadFormat } from '@/utils/documentView'
 
 // The course document as its recipient will see it, and its files
 // (learning-services#949, design §4): the sheet the PDF is printed from, in a
-// frame, under a bar that downloads it. The space is the one the document
-// page read it in (`?space=`); opened without it — a link kept, a reload of
-// an old address — the space the document page would choose.
+// frame, under a bar that downloads it. The space is chosen as the document
+// page chooses it (`useDocument`), not carried in the address: an address
+// kept, or one Back returns to, would hold a space the student has since
+// switched away from, and the sheet and its files would be another copy than
+// the one «Back to the document» opens.
 
 const props = defineProps<{
 	courseName: string
 	artifact: string
 }>()
 
-const route = useRoute()
+const router = useRouter()
 const spaces = useSpace()
 
-const askedSpace = computed(() => {
-	const space = route.query.space
-	return typeof space === 'string' && space ? space : null
-})
 // The space the sheet was asked in: its files are asked in the same one.
 const space = ref<string | undefined>()
 
@@ -151,31 +154,36 @@ const html = computed(() => sheet.data.value?.html ?? '')
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const frameHeight = ref<number | null>(null)
+// The frame whose sheet has loaded. Before its `load` the frame holds the
+// empty document it starts with, some 16px tall: measured, it would snap
+// shut and open again. A new sheet in the same frame keeps the old one on
+// screen until it loads, and the old one measures true.
+const loadedFrame = ref<HTMLIFrameElement | null>(null)
+
+function onLoad() {
+	// The sheet's own document, not the empty one: `about:srcdoc`.
+	if (frame.value?.contentDocument?.URL !== 'about:srcdoc') return
+	loadedFrame.value = frame.value
+	measure()
+}
 
 function measure() {
-	const root = frame.value?.contentDocument?.documentElement
+	if (!frame.value || frame.value !== loadedFrame.value) return
+	const root = frame.value.contentDocument?.documentElement
 	if (!root) return
 	root.style.overflow = 'hidden'
 	const height = Math.ceil(root.getBoundingClientRect().height)
 	if (height > 0) frameHeight.value = height
 }
 
-// Only the latest ask sets the space: an earlier one still waiting for the
-// spaces would put its space under the sheet a later address asked for.
-let asks = 0
 watch(
-	[() => props.courseName, () => props.artifact, askedSpace],
+	[() => props.courseName, () => props.artifact],
 	() => {
-		const ask = ++asks
 		frameHeight.value = null
 		void sheet.load({
 			before: async () => {
-				if (askedSpace.value) {
-					space.value = askedSpace.value
-					return
-				}
 				await spaces.load()
-				if (ask === asks) space.value = spaces.paramFor(props.courseName)
+				space.value = spaces.paramFor(props.courseName)
 			},
 		})
 	},
@@ -196,6 +204,19 @@ useResizeObserver(frame, ([entry]) => {
 //
 // A plain navigation, as the document's downloads always were: the server
 // answers with the file, and the page stays where it is.
+
+/** How long «Download PDF» waits before it takes another press (ms). */
+const PDF_PAUSE_MS = 3000
+
+const preparing = ref(false)
+let pause: ReturnType<typeof setTimeout> | undefined
+function downloadPdf() {
+	if (preparing.value) return
+	preparing.value = true
+	pause = setTimeout(() => (preparing.value = false), PDF_PAUSE_MS)
+	download('pdf')
+}
+onBeforeUnmount(() => clearTimeout(pause))
 
 function download(format: DownloadFormat) {
 	window.location.href = documentDownloadUrl(
@@ -223,10 +244,35 @@ const formats = computed(() => [
 	},
 ])
 
-const documentRoute = computed(() => ({
-	name: 'Document',
-	params: { courseName: props.courseName, artifact: props.artifact },
-}))
+// ---------------------------------------------------------------- the way back
+//
+// Come from the document's header, the way back is a step back: the
+// document opens at the address it had — the section a lesson named, a
+// link from the contents — and the browser's Back does not bring the
+// preview again. Not the scroll: the page scrolls inside the app's own
+// container, which the router does not restore. Opened any other way — a
+// link, a reload — it opens the document. The entry before this one is the
+// router's to know (`history.state.back`, written by the web history).
+
+function cameFromDocument(): boolean {
+	const back = (router.options.history.state as { back?: unknown } | null)?.back
+	if (typeof back !== 'string') return false
+	const from = router.resolve(back)
+	return (
+		from.name === 'Document' &&
+		from.params.courseName === props.courseName &&
+		from.params.artifact === props.artifact
+	)
+}
+
+function backToDocument() {
+	if (cameFromDocument()) router.back()
+	else
+		void router.push({
+			name: 'Document',
+			params: { courseName: props.courseName, artifact: props.artifact },
+		})
+}
 
 usePageMeta(() => ({ title: __('Document preview') }))
 </script>

@@ -275,8 +275,13 @@ import {
 // address may name a section (`view`, `#section-…`, `#block-…`) or a record
 // (`#record-…`): the page opens there.
 
-/** Narrower than this, the header says it short (px of the page's width). */
-const COMPACT_BELOW = 800
+/**
+ * Narrower than this, the header says it short (px of the page's width).
+ * Was 800 with «Download»; «Preview and PDF» is some 75px wider, and the
+ * breadcrumbs keep the room they had (measured on the stand: at 804px the
+ * title was already cut).
+ */
+const COMPACT_BELOW = 880
 
 const props = defineProps<{
 	courseName: string
@@ -409,12 +414,11 @@ const STATUS_DOT: Record<SaveTone, string> = {
 	failed: 'bg-surface-red-7',
 }
 
-// The preview names the space the page read the document in: the sheet and
-// its files are of the document on screen, not of the default space's.
+// No space in the address: the preview chooses it as this page does, so a
+// kept address cannot hold one the student has since switched away from.
 const previewRoute = computed(() => ({
 	name: 'DocumentPreview',
 	params: { courseName: props.courseName, artifact: props.artifact },
-	query: api.space.value ? { space: api.space.value } : {},
 }))
 // The header says it short — «Unfilled», the status as a dot, the preview as
 // «PDF» — when the page is narrow, not the window:

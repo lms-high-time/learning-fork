@@ -106,9 +106,8 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 			  > | null)
 			: null
 	)
-	// The space the read answered for. Writes and the preview with its
-	// downloads name it back, so the page never reads one space's document
-	// and writes or sends another's.
+	// The space the read answered for. Writes name it back, so the page
+	// never reads one space's document and writes another's.
 	const space = computed(() =>
 		answer.value?.ok ? answer.value.data?.space : undefined
 	)

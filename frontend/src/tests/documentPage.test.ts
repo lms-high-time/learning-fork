@@ -712,20 +712,18 @@ describe('the header', () => {
 		expect(document.getElementById('document-contents-panel')).not.toBeNull()
 	})
 
-	// learning-services#949: the downloads moved to the preview, the header
-	// leads there with the space the document was read in.
+	// learning-services#949: the downloads moved to the preview. No space in
+	// the address: the preview chooses it as this page does.
 	it('leads to the preview, where the document is downloaded', async () => {
 		await openPage()
 		expect(document.querySelector('[data-testid="downloads"]')).toBeNull()
 		const link = preview()
 		expect(link.textContent!.trim()).toBe('Preview and PDF')
-		expect(link.getAttribute('href')).toBe(
-			'/documents/c1/handoff_doc/preview?space=personal'
-		)
+		expect(link.getAttribute('href')).toBe('/documents/c1/handoff_doc/preview')
 		link.click()
 		await flushPromises()
 		expect(router.currentRoute.value.name).toBe('DocumentPreview')
-		expect(router.currentRoute.value.query).toEqual({ space: 'personal' })
+		expect(router.currentRoute.value.query).toEqual({})
 	})
 
 	// The page's `.sr-only` words are positioned: with no positioned box up
@@ -797,6 +795,21 @@ describe('the header', () => {
 			expect(box.querySelector('.rounded-full')).toBeNull()
 			expect(box.querySelector('.lucide-circle-alert')).not.toBeNull()
 			expect(box.getAttribute('title')).toBe('Not saved')
+		})
+
+		// «Preview and PDF» is wider than «Download» was: the header says it
+		// short a little earlier, and the breadcrumbs keep their room.
+		it('says «PDF» just above the old 800px', async () => {
+			pageWidth(860)
+			await openPage()
+			expect(preview().textContent!.trim()).toBe('PDF')
+			expect(toggle().textContent).toContain('Unfilled')
+		})
+
+		it('says «Preview and PDF» from 880px', async () => {
+			pageWidth(880)
+			await openPage()
+			expect(preview().textContent!.trim()).toBe('Preview and PDF')
 		})
 
 		it('says it all where there is room', async () => {
@@ -1056,15 +1069,25 @@ describe('leaving with an open edit', () => {
 
 	// The preview shows what the server holds: the text typed goes there
 	// first, as on any way out of the page.
+	// Not only written as the page goes: the preview opens once the server
+	// has the text.
 	it('saves the draft before it opens the preview', async () => {
 		await openPage()
 		await typeOwner('Олег')
+		let answer = (_: unknown) => {}
+		call.mockImplementation(
+			(_method: string, args: never) =>
+				new Promise((resolve) => (answer = () => resolve(apply(args))))
+		)
 		preview().click()
 		await flushPromises()
 		expect(call).toHaveBeenCalledWith(
 			'lms_frappe_app.api.student.update_artifact',
 			expect.objectContaining({ key: 'deal', fields: { owner: 'Олег' } })
 		)
+		expect(router.currentRoute.value.name).toBe('Document')
+		answer(null)
+		await flushPromises()
 		expect(router.currentRoute.value.name).toBe('DocumentPreview')
 	})
 
