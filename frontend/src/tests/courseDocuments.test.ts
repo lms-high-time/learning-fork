@@ -410,6 +410,90 @@ describe('CourseDocumentCard', () => {
 		expect(wrapper.find('a').exists()).toBe(true)
 	})
 
+	// learning-services#953: the list shows the states the bar above draws,
+	// a draft not as «not filled yet».
+	it('marks each section by the state the bar draws it with', () => {
+		const wrapper = mount(CourseDocumentCard, {
+			props: {
+				documents: [
+					{
+						artifact: 'agreements_log',
+						title: 'Журнал',
+						blocks_total: 3,
+						blocks_filled: 1,
+						blocks: [
+							{
+								key: 'a',
+								title: 'Договорённости',
+								filled: true,
+								state: 'done',
+							},
+							{ key: 'b', title: 'Области', filled: false, state: 'draft' },
+							{
+								key: 'c',
+								title: 'Как мы решаем',
+								filled: false,
+								state: 'empty',
+							},
+						],
+					},
+				],
+				courseName: 'c1',
+				enrolled: true,
+			},
+			global,
+		})
+		const items = wrapper.findAll('[data-testid="course-document-sections"] li')
+		expect(items.map((li) => li.attributes('data-state'))).toEqual(
+			states(wrapper)
+		)
+		expect(items.map((li) => li.attributes('data-state'))).toEqual([
+			'done',
+			'draft',
+			'empty',
+		])
+		expect(items.map((li) => li.get('.sr-only').text())).toEqual([
+			'— section filled',
+			'— draft',
+			'— not filled yet',
+		])
+		// Each by a mark of its own: the draft's is the bar's colour.
+		expect(items[0].find('.lucide-circle-check').exists()).toBe(true)
+		expect(items[1].find('.lucide-circle, .lucide-circle-check').exists()).toBe(
+			false
+		)
+		expect(items[1].find('.bg-surface-amber-5').exists()).toBe(true)
+		expect(
+			wrapper.find('[data-testid="progress"] > [data-state="draft"]').classes()
+		).toContain('bg-surface-amber-5')
+		expect(items[2].find('.lucide-circle').exists()).toBe(true)
+	})
+
+	it('reads a state it does not know by the fill', () => {
+		const wrapper = mount(CourseDocumentCard, {
+			props: {
+				documents: [
+					{
+						artifact: 'agreements_log',
+						title: 'Журнал',
+						blocks: [
+							{ key: 'a', title: 'Договорённости', filled: true, state: '?' },
+							{ key: 'b', title: 'Области', filled: false },
+						],
+					},
+				],
+				courseName: 'c1',
+				enrolled: true,
+			},
+			global,
+		})
+		const items = wrapper.findAll('[data-testid="course-document-sections"] li')
+		expect(items.map((li) => li.attributes('data-state'))).toEqual([
+			'done',
+			'empty',
+		])
+	})
+
 	// The page may count the viewer enrolled before the server does: no
 	// «not filled yet» it never said.
 	it('marks nothing for a student when the server sends no fill', () => {

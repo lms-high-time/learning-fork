@@ -12101,6 +12101,7 @@ msgstr "Цепочка шагов"
 
 #: frontend/src/components/Documents/DocSection.vue
 #: frontend/src/components/Documents/DocOutline.vue
+#: frontend/src/components/CourseDocumentCard.vue
 msgid "draft"
 msgstr "черновик"
 

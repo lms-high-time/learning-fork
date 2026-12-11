@@ -217,23 +217,32 @@ const isState = (state: unknown): state is SectionState =>
 	typeof state === 'string' && STATES.includes(state)
 
 /**
- * The same line and bar from the sections a list sent, in order: «My
- * documents» and the course page (learning-services#953). The server's
- * `state` is the head's rule worked out on its side; a section with only
- * `filled` reads as done or not started.
+ * Where a section a list sent stands: the server's `state`, the head's rule
+ * worked out on its side; with only `filled`, done or not started. Null when
+ * the server said neither — to a visitor, or before it counts the viewer
+ * enrolled.
  * Why: a server from before `state` (on the way out) says which sections are
  * done, not whether the rest hold a draft.
+ */
+export function listedState(
+	section: Pick<ListedSection, 'state' | 'filled'>
+): SectionState | null {
+	if (isState(section.state)) return section.state
+	if (section.filled === undefined) return null
+	return section.filled ? 'done' : 'empty'
+}
+
+/**
+ * The same line and bar from the sections a list sent, in order: «My
+ * documents» and the course page (learning-services#953), each section by
+ * `listedState`.
  */
 export function sectionsProgress(sections: ListedSection[]): DocumentProgress {
 	return progressOf(
 		sections.map((section) => ({
 			key: section.key,
 			title: section.title,
-			state: isState(section.state)
-				? section.state
-				: section.filled
-				? 'done'
-				: 'empty',
+			state: listedState(section) ?? 'empty',
 		}))
 	)
 }
