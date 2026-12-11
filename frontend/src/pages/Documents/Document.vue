@@ -675,9 +675,14 @@ const newsId = useId()
 let lastShown: HTMLElement | null = null
 
 async function showNextNew() {
-	// An answer whose refused text waits for «Try again» shows that text, not
-	// the agent's: it keeps its mark until the student settles it.
-	const held = (answer: string) => answer in editor.failed.value
+	// An answer that shows the student's text, not the agent's, keeps its
+	// mark until it shows the agent's again: open for editing, a save on its
+	// way — refused, it would keep the student's text in place — or a
+	// refused text waiting for «Try again».
+	const held = (answer: string) =>
+		editor.editing.value === answer ||
+		editor.isSaving(answer) ||
+		answer in editor.failed.value
 	const id = news.next(held)
 	if (!id) return
 	const at = parseAnswerId(id)

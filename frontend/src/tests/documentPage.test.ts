@@ -1464,6 +1464,55 @@ describe('new from the agent', () => {
 		expect(seen).not.toHaveBeenCalled()
 	})
 
+	// Codex review: a save on its way shows the student's text; refused, it
+	// would stay in place of the agent's, which was never shown.
+	it('skips an answer whose save is on its way', async () => {
+		await openPage()
+		let release!: () => void
+		const gate = new Promise<void>((resolve) => (release = resolve))
+		call.mockImplementation(async (method: string, args: never) => {
+			if (method.endsWith('artifact_seen')) return seen(args)
+			await gate
+			return { ok: false, error: { message: 'Нельзя' } }
+		})
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Моё'
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		byText('button', 'Save')!.click()
+		await flushPromises()
+		button('Show one by one').click()
+		await flushPromises()
+		expect(document.activeElement).toBe(
+			document.getElementById(FIX)!.querySelector('button')
+		)
+		// The last one left is the one saving: nothing is marked seen.
+		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(seen).not.toHaveBeenCalled()
+		release()
+		await flushPromises()
+		expect(document.getElementById(OWNER)!.textContent).toContain(
+			'new from the agent'
+		)
+		expect(seen).not.toHaveBeenCalled()
+	})
+
+	it('skips the answer open for editing', async () => {
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		expect(document.querySelector('textarea')).not.toBeNull()
+		button('Show one by one').click()
+		await flushPromises()
+		expect(document.activeElement).toBe(
+			document.getElementById(FIX)!.querySelector('button')
+		)
+		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(seen).not.toHaveBeenCalled()
+	})
+
 	it('marks them seen with the modified of the document it shows', async () => {
 		await openPage()
 		const reads = server.reads
