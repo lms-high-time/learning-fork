@@ -122,8 +122,6 @@ const readOnlyMode = (window as Window & { read_only_mode?: boolean })
 const parent = { name: 'Programs' }
 const { close, saveAndReplace } = useFormRoute(parent)
 
-const title = __('Enrollment for Program {0}').format(props.programName)
-
 const program = createResource({
 	url: 'lms.lms.utils.get_program_details',
 	makeParams() {
@@ -141,6 +139,14 @@ onMounted(() => {
 })
 
 const loadingProgram = computed(() => !program.data && !program.error)
+
+// The docname is a slug with a code (learning-services#948); the heading names
+// the program by its title once it has loaded.
+const title = computed(() =>
+	__('Enrollment for Program {0}').format(
+		program.data?.title || props.programName
+	)
+)
 
 // There was no v-if on the card that opened this — StudentPrograms only ever
 // showed it under the "Published" tab, and that split is made server-side. So

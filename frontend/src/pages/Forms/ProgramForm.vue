@@ -16,7 +16,7 @@
 			<div v-else data-testid="program-fields" class="text-base">
 				<div class="grid grid-cols-1 md:grid-cols-2 gap-5 pb-5">
 					<FormControl
-						v-model="program.name"
+						v-model="program.title"
 						:label="__('Title')"
 						type="text"
 						:required="true"
@@ -219,6 +219,7 @@
 			<ProgramProgressSummary
 				v-model="showProgressDialog"
 				:programName="programId"
+				:programTitle="program.title"
 				:programMembers="programMembers.data || []"
 			/>
 		</template>
@@ -435,7 +436,7 @@ watch(
 )
 
 const validateTitle = () => {
-	program.value.name = sanitizeOnWrite(program.value.name.trim())
+	program.value.title = sanitizeOnWrite(program.value.title.trim())
 }
 
 const saveProgram = () => {
@@ -457,8 +458,11 @@ const createNewProgram = () => {
 	submitResource(
 		programs.insert,
 		{
+			// The docname is not the title: on Cenda the learning-app `autoname`
+			// hook names a program with a Latin slug and a code
+			// (learning-services#948); without it the doctype's own rule applies.
 			...program.value,
-			title: program.value.name,
+			name: undefined,
 		},
 		{
 			onSuccess() {
@@ -476,11 +480,8 @@ const updateProgram = () => {
 	submitResource(
 		programs.setValue,
 		{
-			// Spread first: LMS Program is `autoname: field:title`, so
-			// `program.value.name` is the docname AND what the Title input edits.
-			// Spreading it last overwrote the row being addressed with the new
-			// title, so set_value targeted a docname that does not exist yet and
-			// no program could ever be renamed.
+			// Spread first, then address the row by the route's docname: the Title
+			// input edits `title`, and the docname never changes on save.
 			...program.value,
 			name: programId.value,
 		},
