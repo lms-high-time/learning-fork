@@ -1992,6 +1992,33 @@ describe('DocRecord', () => {
 		])
 	})
 
+	it('shows a hidden run once one of its answers is opened from elsewhere', async () => {
+		withSections(
+			inGroups({
+				who: 'Передача',
+				what: 'Передача',
+				kind: 'Сбой',
+				cause: 'Сбой',
+				note: 'Заметки',
+			})
+		)
+		const { view } = record('A2')
+		const hidden = () =>
+			view
+				.findAll<HTMLElement>('.doc-record-group')
+				.map((run) => run.element.hidden)
+		expect(hidden()).toEqual([false, true, true])
+		// As the gaps panel opens an answer: through the editor.
+		editor.open(answerId('handoffs', 'A2', 'note'))
+		await flushPromises()
+		expect(hidden()).toEqual([false, true, false])
+		expect(view.findAll('h4').map((h) => h.text())).toEqual([
+			'Передача',
+			'Заметки',
+		])
+		expect(document.activeElement).toBe(view.get('textarea').element)
+	})
+
 	it('heads nothing in a section without groups', () => {
 		const { view } = record('A1', { showEmpty: true })
 		expect(view.findAll('h4')).toHaveLength(0)
@@ -2879,6 +2906,12 @@ describe('DocSection', () => {
 		const chained = (): ManyBlock => ({ ...handoffs(), chain: { who: 'what' } })
 		const strip = (view: VueWrapper) => view.find('nav')
 		const steps = (view: VueWrapper) => strip(view).findAll('li a')
+		/** A link's text as a screen reader has it: without what is hidden. */
+		const spoken = (a: DOMWrapper<Element>) => {
+			const copy = a.element.cloneNode(true) as Element
+			copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove())
+			return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
+		}
 
 		beforeEach(() => {
 			Element.prototype.scrollIntoView = vi.fn()
@@ -2911,7 +2944,6 @@ describe('DocSection', () => {
 		it('lays the chain of steps over the records, in their order', () => {
 			withSections(chained())
 			const { view } = section('handoffs')
-			expect(strip(view).attributes('aria-label')).toBe('Chain of steps')
 			const named = (a: DOMWrapper<Element>) => [
 				a.find('.doc-chain-role').exists()
 					? a.get('.doc-chain-role').text()
@@ -2923,8 +2955,15 @@ describe('DocSection', () => {
 				['Смета', 'Олег'],
 				[null, 'Untitled'],
 			])
-			// Read as «Замеры, Марина»: the dot is for the eye.
-			expect(steps(view)[0].text()).toBe('Замеры·, Марина')
+			// Read as «Step 1, Замеры, Марина»: the number and the dash are
+			// for the eye; the whole of both on hover.
+			expect(steps(view).map(spoken)).toEqual([
+				'Step 1, Замеры, Марина',
+				'Step 2, Смета, Олег',
+				'Step 3, Untitled',
+			])
+			expect(steps(view)[0].attributes('title')).toBe('Замеры — Марина')
+			expect(steps(view)[2].attributes('title')).toBe('Untitled')
 			expect(steps(view).map((a) => a.attributes('href'))).toEqual([
 				'#record-handoffs-A1',
 				'#record-handoffs-A2',
@@ -2941,6 +2980,34 @@ describe('DocSection', () => {
 				'Step 2',
 				'Step 3',
 			])
+		})
+
+		it('names its landmark with its section', () => {
+			withSections(chained())
+			const { view } = section('handoffs')
+			const names = strip(view)
+				.attributes('aria-labelledby')!
+				.split(' ')
+				.map((id) => document.getElementById(id)?.textContent?.trim())
+			expect(names).toEqual(['Chain of steps', '1 Передачи и сбои'])
+		})
+
+		it('follows the records as they are added and deleted', async () => {
+			withSections(chained())
+			const { view } = section('handoffs')
+			const titles = () =>
+				steps(view).map((a) => a.get('.doc-chain-title').text())
+			const numbers = () =>
+				view.findAll('.doc-record-step').map((s) => s.text())
+			withRow('handoffs', { who: 'Нина', what: 'Счёт' })
+			await flushPromises()
+			expect(titles()).toEqual(['Марина', 'Олег', 'Untitled', 'Нина'])
+			expect(numbers()).toEqual(['Step 1', 'Step 2', 'Step 3', 'Step 4'])
+			withoutRow('handoffs', 'A1')
+			await flushPromises()
+			expect(titles()).toEqual(['Олег', 'Untitled', 'Нина'])
+			expect(numbers()).toEqual(['Step 1', 'Step 2', 'Step 3'])
+			expect(spoken(steps(view)[0])).toBe('Step 1, Смета, Олег')
 		})
 
 		it('takes the reader to a step’s record, opened, and the focus with them', async () => {

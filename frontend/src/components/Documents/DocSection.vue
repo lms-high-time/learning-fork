@@ -86,6 +86,7 @@
 			<ChainStrip
 				v-if="steps.length > 1"
 				:section="block.key"
+				:heading="headingId"
 				:steps="steps"
 				@go="reach"
 			/>
@@ -104,6 +105,7 @@
 					:api="api"
 					:alone="records.length === 1"
 					:step="stepOf.get(record.id) ?? null"
+					:groups="groups"
 					@removed="(entry) => onRemoved(record.id, entry)"
 					@discarded="(handle) => emit('discarded', handle)"
 				/>
@@ -169,6 +171,7 @@ import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
 	chainSteps,
 	ONE_RECORD,
+	questionGroups,
 	recordAnchor,
 	recordsOf,
 	sectionAnchor,
@@ -541,6 +544,8 @@ defineExpose({ reveal })
 
 /** The chain of steps over the cards, for a section the course marks so. */
 const steps = computed(() => chainSteps(props.block))
+/** The questions' groups, the same in every card: worked out once here. */
+const groups = computed(() => questionGroups(props.block.columns))
 /** Each card's «Step N», by record id: worked out once for the section. */
 const stepOf = computed(
 	() => new Map(steps.value.map((step) => [step.id, step.number]))

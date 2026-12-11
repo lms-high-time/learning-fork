@@ -72,16 +72,16 @@
 					elsewhere to show and take the focus. -->
 				<div class="flex flex-col gap-5">
 					<div
-						v-for="(run, i) in runs"
-						:key="i"
+						v-for="run in runs"
+						:key="run.key"
 						class="doc-record-group"
-						:hidden="!run.answers.some(shows) || undefined"
+						:hidden="!run.shown || undefined"
 					>
 						<!-- A card's groups sit under its h3; a «one»'s, with no
 							record heading, under the section's h2. -->
 						<component
 							:is="many ? 'h4' : 'h3'"
-							v-if="run.group && run.answers.some(shows)"
+							v-if="run.group && run.shown"
 							class="mb-2.5 text-p-sm font-semibold text-ink-gray-8"
 						>
 							{{ run.group }}
@@ -193,6 +193,7 @@ import {
 	recordTitle,
 	shortLabel,
 	type DocRecord as RecordData,
+	type QuestionGroup,
 } from '@/utils/documentView'
 import { plural } from '@/utils/plural'
 
@@ -222,6 +223,8 @@ const props = withDefaults(
 		api: Pick<DocumentApi, 'deleteRow'>
 		/** The section's only record: a card that starts expanded. */
 		alone?: boolean
+		/** The section's `questionGroups`, when it has them worked out. */
+		groups?: QuestionGroup[]
 		/**
 		 * Its place in a section the course marks as a chain, from 1 (the
 		 * section's `chainSteps`); null in any other.
@@ -297,13 +300,16 @@ const answers = computed<Answer[]>(() =>
 const ids = computed(() => new Set(answers.value.map((a) => a.id)))
 
 // The course's groups as runs of neighbours, in column order; fewer than two
-// groups head nothing (design §5.1, `questionGroups`).
-const runs = computed(() => {
+// groups head nothing (design §5.1, `questionGroups`). The section works
+// them out once for all its cards; the card joins its answers to them.
+const grouped = computed(() => {
 	const byKey = new Map(answers.value.map((a) => [a.column.key, a]))
-	return questionGroups(props.block.columns).map((run) => ({
-		group: run.group,
-		answers: run.columns.map((c) => byKey.get(c.key)!),
-	}))
+	return (props.groups ?? questionGroups(props.block.columns)).map((run) => {
+		const list = run.columns.map((c) => byKey.get(c.key)!)
+		// Keyed by its first answer: a run keeps its answers mounted when the
+		// runs before it change.
+		return { key: list[0].id, group: run.group, answers: list }
+	})
 })
 
 /**
@@ -346,6 +352,11 @@ watch(
 )
 const showsEmpty = computed(
 	() => props.showEmpty || fresh.value || !written.value
+)
+
+/** Each run with whether any of its answers shows: none, and it hides whole. */
+const runs = computed(() =>
+	grouped.value.map((run) => ({ ...run, shown: run.answers.some(shows) }))
 )
 
 // The title is in the heading already, so the line takes the next two.
