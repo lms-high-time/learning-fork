@@ -1,7 +1,7 @@
 <template>
 	<Dialog
 		v-model:open="show"
-		:title="__('Progress Summary for {0}').format(programName)"
+		:title="__('Progress Summary for {0}').format(programTitle || programName)"
 		size="2xl"
 	>
 		<template #default>
@@ -77,6 +77,9 @@ const searchFilter = ref<string | null>(null)
 
 const props = defineProps<{
 	programName: string
+	// The docname is a slug with a code (learning-services#948): the heading
+	// names the program by its title when the form has it.
+	programTitle?: string
 	programMembers: ProgramMember[]
 }>()
 
