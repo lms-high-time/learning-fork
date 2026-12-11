@@ -1622,6 +1622,35 @@ describe('new from the agent', () => {
 		expect(document.activeElement).toBe(document.querySelector('h1'))
 	})
 
+	// Codex review: a mark on its way is the document's it was sent for.
+	it('does not hold another document’s «Mark as seen» behind the last one’s', async () => {
+		let release!: () => void
+		const gate = new Promise<void>((resolve) => (release = resolve))
+		seen.mockImplementationOnce(async () => {
+			await gate
+			return { ok: true, data: { seen_at: 'now' } }
+		})
+		await openPage()
+		button('Mark as seen').click()
+		await flushPromises()
+		expect(seen).toHaveBeenCalledTimes(1)
+		await router.push('/documents/c1/other_doc')
+		await flushPromises()
+		expect(banner()!.textContent).toContain('added 2 answers.')
+		button('Mark as seen').click()
+		await flushPromises()
+		expect(seen).toHaveBeenCalledTimes(2)
+		expect(seen).toHaveBeenLastCalledWith(
+			expect.objectContaining({ artifact: 'other_doc' })
+		)
+		expect(banner()).toBeNull()
+		// The last one's coming back changes nothing here.
+		release()
+		await flushPromises()
+		expect(banner()).toBeNull()
+		expect(button('Show one by one')).toBeUndefined()
+	})
+
 	it('keeps them when the server refuses', async () => {
 		seen.mockReturnValue({ ok: false, error: { message: 'Нельзя' } })
 		await openPage()

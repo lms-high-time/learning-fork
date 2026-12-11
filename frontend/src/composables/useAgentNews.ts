@@ -78,6 +78,9 @@ export function useAgentNews(
 			shown.value = new Map()
 			hidden.value = false
 			stepping.value = false
+			// A mark still on its way is the last document's: this one's
+			// «Mark as seen» does not wait for it.
+			marking.value = false
 		},
 		{ flush: 'sync' }
 	)
@@ -133,7 +136,8 @@ export function useAgentNews(
 		} catch {
 			// No answer: not marked, the same as a refusal.
 		} finally {
-			marking.value = false
+			// Another document opened meanwhile has its own.
+			if (round === begun) marking.value = false
 		}
 		if (!result?.ok) {
 			toast.error(result?.error?.message || __('Could not mark as seen'))
