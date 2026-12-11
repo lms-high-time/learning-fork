@@ -167,30 +167,78 @@ export const STATE_DOT: Record<SectionState, string> = {
 	empty: 'bg-surface-gray-4',
 }
 
+/** One section's segment in the bar; `title` is empty when unknown. */
+export interface ProgressSegment {
+	key: string
+	title: string
+	state: SectionState
+}
+
 /** How far the document is: the head's line and its bar, a segment a section. */
 export interface DocumentProgress {
 	done: number
 	total: number
-	segments: { key: string; title: string; state: SectionState }[]
+	segments: ProgressSegment[]
 }
+
+/** The count is the done segments: the line and the bar can't disagree. */
+const progressOf = (segments: ProgressSegment[]): DocumentProgress => ({
+	done: segments.filter((s) => s.state === 'done').length,
+	total: segments.length,
+	segments,
+})
 
 /**
  * «Done 3 of 6 sections» with a segment per section in document order. Done
  * is the server's word, as everywhere; a draft is counted only in its
- * segment's colour. The list of documents says the same in the same words
- * (design §8).
+ * segment's colour. The list of documents and the course page's card say the
+ * same in the same words (design §8).
  */
 export function documentProgress(blocks: DocBlock[]): DocumentProgress {
-	const segments = blocks.map((block) => ({
-		key: block.key,
-		title: block.title,
-		state: sectionState(block),
-	}))
-	return {
-		done: segments.filter((s) => s.state === 'done').length,
-		total: segments.length,
-		segments,
-	}
+	return progressOf(
+		blocks.map((block) => ({
+			key: block.key,
+			title: block.title,
+			state: sectionState(block),
+		}))
+	)
+}
+
+/**
+ * The same line and bar from the sections' `filled` alone: the course page
+ * has them in order, without their answers.
+ * Why: `course_map` says which sections are done, not whether the rest hold a
+ * draft, so a section not done reads as not started (learning-services#953).
+ */
+export function sectionsProgress(
+	sections: { key: string; title: string; filled?: boolean }[]
+): DocumentProgress {
+	return progressOf(
+		sections.map((section) => ({
+			key: section.key,
+			title: section.title,
+			state: section.filled ? 'done' : 'empty',
+		}))
+	)
+}
+
+/**
+ * The same line and bar from two numbers, for «My documents».
+ * Why: `get_my_progress` sends how many sections are done, not which ones nor
+ * whether the rest hold a draft (learning-services#953). The done segments go
+ * first and the rest read as not started: the count agrees with the
+ * document's head, the colours can't show a draft until the server says.
+ */
+export function countsProgress(done: number, total: number): DocumentProgress {
+	const all = Math.max(0, Math.floor(total))
+	const finished = Math.min(all, Math.max(0, Math.floor(done)))
+	return progressOf(
+		Array.from({ length: all }, (_, index) => ({
+			key: String(index),
+			title: '',
+			state: index < finished ? 'done' : 'empty',
+		}))
+	)
 }
 
 /** «Готово 3 из 6 разделов»: the noun goes with the total. */

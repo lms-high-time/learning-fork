@@ -1,5 +1,6 @@
 // «Мои документы» as a list (learning-services#462): each document says why
-// it is there, how full it is and when it last changed. Kept apart from the
+// it is there, how far it is and when it last changed. How far is the
+// document head's count (`countsProgress`, design §8). Kept apart from the
 // page so the wording and the order are tested without a server.
 
 import { pageLang } from '@/utils/lang'
@@ -18,20 +19,6 @@ export type CourseDocuments = {
 	title: string
 	completion?: number
 	documents: DocumentSummary[]
-}
-
-/** How full a document is: a whole percent, and whether it is done. */
-export function fillOf(
-	doc: Pick<DocumentSummary, 'blocks_total' | 'blocks_filled'>
-) {
-	const percent = doc.blocks_total
-		? Math.round((doc.blocks_filled / doc.blocks_total) * 100)
-		: 0
-	return {
-		percent,
-		done: doc.blocks_total > 0 && doc.blocks_filled >= doc.blocks_total,
-		empty: doc.blocks_filled === 0,
-	}
 }
 
 const sameDay = (a: Date, b: Date) =>

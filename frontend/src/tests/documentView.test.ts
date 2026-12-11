@@ -325,9 +325,8 @@ describe('section state', () => {
 		expect(sectionState(handoffs([{ id: 'h3' }]))).toBe('empty')
 	})
 })
-
-// The head's «Done 3 of 6 sections» and its segments; «My documents» takes
-// the same count and words later (design §8).
+// The head's «Done 3 of 6 sections» and its segments; «My documents» and the
+// course page's card say the same (design §8, documentList.test.ts).
 describe('document progress', () => {
 	it('counts the sections the server calls filled, a segment per section', () => {
 		const progress = documentProgress([

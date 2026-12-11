@@ -10132,10 +10132,6 @@ msgid "Fill in"
 msgstr "Заполнить"
 
 #: frontend/src/pages/Documents/Document.vue
-msgid "Filled {0} of {1}"
-msgstr "Заполнено {0} из {1}"
-
-#: frontend/src/pages/Documents/Document.vue
 msgid "Link"
 msgstr "Ссылка"
 
@@ -11278,10 +11274,6 @@ msgstr "Курс: {0}"
 #: frontend/src/utils/documentList.ts
 msgid "Changed {0}, {1}"
 msgstr "Изменён {0}, {1}"
-
-#: frontend/src/components/Documents/DocumentRow.vue
-msgid "Document is complete"
-msgstr "Документ собран"
 
 #: frontend/src/pages/Agent/Agent.vue
 msgid "The platform application is open under AGPL-3.0:"

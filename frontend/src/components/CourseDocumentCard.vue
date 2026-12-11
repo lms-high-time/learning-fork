@@ -19,17 +19,13 @@
 				/>
 				<span class="text-lg-semibold text-ink-gray-9">{{ doc.title }}</span>
 			</div>
-			<template v-if="enrolled && doc.blocks_total">
-				<div class="text-p-sm text-ink-gray-6">
-					{{
-						__('Filled {0} of {1}').format(
-							String(doc.blocks_filled ?? 0),
-							String(doc.blocks_total)
-						)
-					}}
-				</div>
-				<ProgressBar :progress="percent(doc)" />
-			</template>
+			<!-- The count and its bar are the document head's (design §8). -->
+			<DocProgress
+				v-if="enrolled && doc.blocks_total"
+				:progress="progressOf(doc)"
+				class="max-w-[28rem] pt-1"
+				data-testid="course-document-progress"
+			/>
 			<p v-else class="text-p-base text-ink-gray-7">
 				{{
 					__(
@@ -91,24 +87,27 @@
 					</li>
 				</ul>
 			</div>
-			<router-link
-				v-if="enrolled && doc.blocks_total"
-				:to="{
-					name: 'Document',
-					params: { courseName, artifact: doc.artifact },
-				}"
-				class="inline-block pt-1"
-			>
-				<Button variant="subtle" :label="__('Open the document')" />
-			</router-link>
+			<!-- The button is the link itself: a button inside a link is two
+			controls for one action. -->
+			<div v-if="enrolled && doc.blocks_total" class="pt-1">
+				<Button
+					variant="subtle"
+					:label="__('Open the document')"
+					:route="{
+						name: 'Document',
+						params: { courseName, artifact: doc.artifact },
+					}"
+				/>
+			</div>
 		</div>
 	</section>
 </template>
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import ProgressBar from '@/components/ProgressBar.vue'
+import DocProgress from '@/components/Documents/DocProgress.vue'
 import type { ProgramDocument } from '@/utils/courseProgram'
+import { countsProgress, sectionsProgress } from '@/utils/documentView'
 
 // What the course leaves the student with (learning-services#340): for a
 // visitor its promise, for a student the document itself and how far it is.
@@ -126,8 +125,10 @@ const showFill = (doc: ProgramDocument): boolean =>
 	props.enrolled &&
 	Boolean(doc.blocks?.some((block) => block.filled !== undefined))
 
-const percent = (doc: ProgramDocument) =>
-	doc.blocks_total
-		? Math.round(((doc.blocks_filled ?? 0) / doc.blocks_total) * 100)
-		: 0
+// The sections in order where the server sent which are done; the counts
+// alone from a server that does not send the sections yet.
+const progressOf = (doc: ProgramDocument) =>
+	showFill(doc) && doc.blocks
+		? sectionsProgress(doc.blocks)
+		: countsProgress(doc.blocks_filled ?? 0, doc.blocks_total ?? 0)
 </script>

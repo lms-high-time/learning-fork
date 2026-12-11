@@ -142,22 +142,7 @@
 					>
 						{{ doc.purpose }}
 					</p>
-					<div class="mt-5 max-w-[28rem]">
-						<p class="mb-1.5 text-p-sm font-medium text-ink-gray-8">
-							{{ doneText(progress) }}
-						</p>
-						<!-- The line says it in words; a segment a section, coloured
-							by its state as in the contents. -->
-						<div data-testid="progress" class="flex gap-1" aria-hidden="true">
-							<span
-								v-for="segment in progress.segments"
-								:key="segment.key"
-								class="h-1.5 flex-1 rounded-full"
-								:class="STATE_DOT[segment.state]"
-								:title="segment.title"
-							/>
-						</div>
-					</div>
+					<DocProgress :progress="progress" class="mt-5 max-w-[28rem]" />
 					<div class="doc-page-meta text-p-sm text-ink-gray-6">
 						<p data-testid="document-meta" class="doc-page-meta-line">
 							<span class="doc-page-meta-item">
@@ -242,6 +227,7 @@ import DocUndoToast, {
 	type UndoOffer,
 } from '@/components/Documents/DocUndoToast.vue'
 import GapsPanel from '@/components/Documents/GapsPanel.vue'
+import DocProgress from '@/components/Documents/DocProgress.vue'
 import { useDocument } from '@/composables/useDocument'
 import { useAnswerEditor } from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
@@ -257,13 +243,11 @@ import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
 	documentGaps,
 	documentProgress,
-	doneText,
 	gapCount,
 	nextEmptySection,
 	recordAnchor,
 	recordsOf,
 	sectionAnchor,
-	STATE_DOT,
 	UNANSWERED,
 } from '@/utils/documentView'
 
