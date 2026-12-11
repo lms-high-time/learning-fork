@@ -1306,8 +1306,8 @@ describe('new from the agent', () => {
 		const bar = () =>
 			document.querySelector<HTMLElement>('[data-testid="agent-news-bar"]')
 		const inBar = (label: string) =>
-			Array.from(bar()!.querySelectorAll('button')).find(
-				(b) => b.textContent!.trim() === label
+			Array.from(bar()!.querySelectorAll('button')).find((b) =>
+				b.textContent!.includes(label)
 			)!
 
 		beforeEach(() => {

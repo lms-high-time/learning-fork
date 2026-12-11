@@ -25,9 +25,11 @@
 				class="doc-news-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
 				@click="emit('next')"
 			>
-				{{ __('Next answer') }}
-				<!-- Not on a phone: without it both buttons fit one line at
-					390px (measured with the app's font). -->
+				<!-- On a phone the short label: with the full one both buttons
+					fit one line only from 390px, and the bar wrapped to three
+					lines on a 360px phone. -->
+				<span class="sm:hidden">{{ __('Next') }}</span>
+				<span class="hidden sm:inline">{{ __('Next answer') }}</span>
 				<span
 					class="lucide-arrow-down hidden size-4 shrink-0 sm:block"
 					aria-hidden="true"
