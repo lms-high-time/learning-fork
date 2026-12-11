@@ -214,6 +214,44 @@ describe('CourseDocumentCard', () => {
 		).toEqual(['Договорённости', 'Области решений', 'Как мы решаем'])
 	})
 
+	// The server's states (learning-services#953): drafts as in the head.
+	it('draws the drafts the server names', () => {
+		const wrapper = mount(CourseDocumentCard, {
+			props: {
+				documents: [
+					{
+						artifact: 'agreements_log',
+						title: 'Журнал',
+						blocks_total: 3,
+						blocks_filled: 1,
+						blocks: [
+							{
+								key: 'a',
+								title: 'Договорённости',
+								filled: true,
+								state: 'done',
+							},
+							{ key: 'b', title: 'Области', filled: false, state: 'draft' },
+							{
+								key: 'c',
+								title: 'Как мы решаем',
+								filled: false,
+								state: 'empty',
+							},
+						],
+					},
+				],
+				courseName: 'c1',
+				enrolled: true,
+			},
+			global,
+		})
+		expect(wrapper.get('[data-testid="progress-text"]').text()).toBe(
+			'Done 1 of 3 sections, 1 in draft'
+		)
+		expect(states(wrapper)).toEqual(['done', 'draft', 'empty'])
+	})
+
 	it('shows a visitor no count', () => {
 		const wrapper = mount(CourseDocumentCard, {
 			props: {

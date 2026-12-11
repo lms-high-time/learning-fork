@@ -38,7 +38,11 @@ vi.mock('@/stores/space', () => ({
 }))
 
 import { byRecent, changedAt, type CourseDocuments } from '@/utils/documentList'
-import { countsProgress, sectionsProgress } from '@/utils/documentView'
+import {
+	countsProgress,
+	sectionsProgress,
+	summaryProgress,
+} from '@/utils/documentView'
 import DocumentRow from '@/components/Documents/DocumentRow.vue'
 import Documents from '@/pages/Documents/Documents.vue'
 
@@ -91,22 +95,58 @@ describe('helpers', () => {
 		expect(countsProgress(-1, 2).done).toBe(0)
 	})
 
-	it('takes the sections in order where the server names the done ones', () => {
+	it('takes the sections in order, by their state or by `filled`', () => {
 		expect(
 			sectionsProgress([
-				{ key: 'a', title: 'Цель', filled: true },
-				{ key: 'b', title: 'Спонсор', filled: false },
-				{ key: 'c', title: 'Итог' },
+				{ key: 'a', title: 'Цель', state: 'done' },
+				{ key: 'b', title: 'Спонсор', state: 'draft' },
+				{ key: 'c', title: 'Итог', state: 'empty' },
 			])
 		).toEqual({
 			done: 1,
 			total: 3,
 			segments: [
 				{ key: 'a', title: 'Цель', state: 'done' },
-				{ key: 'b', title: 'Спонсор', state: 'empty' },
+				{ key: 'b', title: 'Спонсор', state: 'draft' },
 				{ key: 'c', title: 'Итог', state: 'empty' },
 			],
 		})
+		// An older server: `filled` only, so not done reads as not started.
+		expect(
+			sectionsProgress([
+				{ key: 'a', title: 'Цель', filled: true },
+				{ key: 'b', title: 'Спонсор', filled: false },
+			]).segments.map((s) => s.state)
+		).toEqual(['done', 'empty'])
+	})
+
+	it('falls back to the counts when the sections do not say', () => {
+		const counts = { blocks_filled: 1, blocks_total: 3 }
+		expect(summaryProgress(counts).segments.map((s) => s.state)).toEqual([
+			'done',
+			'empty',
+			'empty',
+		])
+		expect(summaryProgress({ ...counts, blocks: [] }).total).toBe(3)
+		// A section with neither state nor `filled`: the counts, not a guess.
+		expect(
+			summaryProgress({
+				...counts,
+				blocks: [
+					{ key: 'a', title: 'A', state: 'done' },
+					{ key: 'b', title: 'B' },
+				],
+			}).total
+		).toBe(3)
+		expect(
+			summaryProgress({
+				...counts,
+				blocks: [
+					{ key: 'a', title: 'A', state: 'draft' },
+					{ key: 'b', title: 'B', state: 'done' },
+				],
+			}).segments.map((s) => s.state)
+		).toEqual(['draft', 'done'])
 	})
 
 	it('says when a document changed: the time today, the day this year', () => {
@@ -213,14 +253,41 @@ describe('DocumentRow', () => {
 	})
 
 	// Design §7.1: the ring read «0%» on a document with text in every
-	// section. The row now says what the document's head says, in words.
-	it('no longer shows a percent', () => {
-		const wrapper = row(doc('summary', 0, 6))
+	// section. The row says what the document's head says: none done, every
+	// section a draft.
+	it('shows the drafts of a document written in but not done', () => {
+		const wrapper = row(
+			doc('summary', 0, 3, {
+				blocks: [
+					{ key: 'a', title: 'Цель', state: 'draft' },
+					{ key: 'b', title: 'Спонсор', state: 'draft' },
+					{ key: 'c', title: 'Итог', state: 'draft' },
+				],
+			})
+		)
 		expect(wrapper.text()).not.toMatch(/\d+%/)
 		expect(wrapper.find('svg').exists()).toBe(false)
+		// The bar is hidden from a screen reader: the line says the drafts.
+		expect(wrapper.get('[data-testid="progress-text"]').text()).toBe(
+			'Done 0 of 3 sections, 3 in draft'
+		)
+		expect(wrapper.get('[data-testid="progress-text"] .sr-only').text()).toBe(
+			', 3 in draft'
+		)
+		expect(states(wrapper)).toEqual(['draft', 'draft', 'draft'])
+		expect(
+			wrapper
+				.findAll('[data-testid="progress"] > span')
+				.map((s) => s.attributes('title'))
+		).toEqual(['Цель', 'Спонсор', 'Итог'])
+	})
+
+	it('draws from the counts for a server that sends no sections', () => {
+		const wrapper = row(doc('summary', 0, 6))
 		expect(wrapper.get('[data-testid="progress-text"]').text()).toBe(
 			'Done 0 of 6 sections'
 		)
+		expect(states(wrapper)).toEqual(Array(6).fill('empty'))
 		expect(row(doc('summary', 6, 6)).text()).not.toContain('100%')
 	})
 

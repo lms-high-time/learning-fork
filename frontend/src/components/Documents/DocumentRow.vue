@@ -52,7 +52,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import { changedAt, type DocumentSummary } from '@/utils/documentList'
-import { countsProgress } from '@/utils/documentView'
+import { summaryProgress } from '@/utils/documentView'
 import DocProgress from '@/components/Documents/DocProgress.vue'
 
 const props = defineProps<{
@@ -62,9 +62,7 @@ const props = defineProps<{
 
 const id = `document-row-${useId()}`
 
-const progress = computed(() =>
-	countsProgress(props.doc.blocks_filled, props.doc.blocks_total)
-)
+const progress = computed(() => summaryProgress(props.doc))
 const changed = computed(() => changedAt(props.doc.modified))
 const described = computed(
 	() =>

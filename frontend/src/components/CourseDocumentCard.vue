@@ -22,7 +22,7 @@
 			<!-- The count and its bar are the document head's (design §8). -->
 			<DocProgress
 				v-if="enrolled && doc.blocks_total"
-				:progress="progressOf(doc)"
+				:progress="summaryProgress(doc)"
 				class="max-w-[28rem] pt-1"
 				data-testid="course-document-progress"
 			/>
@@ -107,7 +107,7 @@
 import { Button } from 'frappe-ui'
 import DocProgress from '@/components/Documents/DocProgress.vue'
 import type { ProgramDocument } from '@/utils/courseProgram'
-import { countsProgress, sectionsProgress } from '@/utils/documentView'
+import { summaryProgress } from '@/utils/documentView'
 
 // What the course leaves the student with (learning-services#340): for a
 // visitor its promise, for a student the document itself and how far it is.
@@ -124,11 +124,4 @@ const props = defineProps<{
 const showFill = (doc: ProgramDocument): boolean =>
 	props.enrolled &&
 	Boolean(doc.blocks?.some((block) => block.filled !== undefined))
-
-// The sections in order where the server sent which are done; the counts
-// alone from a server that does not send the sections yet.
-const progressOf = (doc: ProgramDocument) =>
-	showFill(doc) && doc.blocks
-		? sectionsProgress(doc.blocks)
-		: countsProgress(doc.blocks_filled ?? 0, doc.blocks_total ?? 0)
 </script>

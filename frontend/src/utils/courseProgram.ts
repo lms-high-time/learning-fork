@@ -29,6 +29,9 @@ export type ProgramDocumentBlock = {
 	key: string
 	title: string
 	filled?: boolean
+	/** `done`, `draft` or `empty`, for an enrolled student
+	 * (learning-services#953); absent from an older server. */
+	state?: string
 }
 
 /** A document the course builds; the counts only for an enrolled student. */

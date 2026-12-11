@@ -204,30 +204,47 @@ export function documentProgress(blocks: DocBlock[]): DocumentProgress {
 	)
 }
 
+/** A section as a list of documents sends it: its state, or only `filled`. */
+export interface ListedSection {
+	key: string
+	title: string
+	state?: string
+	filled?: boolean
+}
+
+const STATES: readonly string[] = ['done', 'draft', 'empty']
+const isState = (state: unknown): state is SectionState =>
+	typeof state === 'string' && STATES.includes(state)
+
 /**
- * The same line and bar from the sections' `filled` alone: the course page
- * has them in order, without their answers.
- * Why: `course_map` says which sections are done, not whether the rest hold a
- * draft, so a section not done reads as not started (learning-services#953).
+ * The same line and bar from the sections a list sent, in order: «My
+ * documents» and the course page (learning-services#953). The server's
+ * `state` is the head's rule worked out on its side; a section with only
+ * `filled` reads as done or not started.
+ * Why: a server from before `state` (on the way out) says which sections are
+ * done, not whether the rest hold a draft.
  */
-export function sectionsProgress(
-	sections: { key: string; title: string; filled?: boolean }[]
-): DocumentProgress {
+export function sectionsProgress(sections: ListedSection[]): DocumentProgress {
 	return progressOf(
 		sections.map((section) => ({
 			key: section.key,
 			title: section.title,
-			state: section.filled ? 'done' : 'empty',
+			state: isState(section.state)
+				? section.state
+				: section.filled
+				? 'done'
+				: 'empty',
 		}))
 	)
 }
 
 /**
- * The same line and bar from two numbers, for «My documents».
- * Why: `get_my_progress` sends how many sections are done, not which ones nor
- * whether the rest hold a draft (learning-services#953). The done segments go
- * first and the rest read as not started: the count agrees with the
- * document's head, the colours can't show a draft until the server says.
+ * The same line and bar from two numbers.
+ * Why: a server from before the sections' states (on the way out) sends how
+ * many sections are done, not which ones nor whether the rest hold a draft
+ * (learning-services#953). The done segments go first and the rest read as
+ * not started: the count agrees with the document's head, the colours can't
+ * show a draft.
  */
 export function countsProgress(done: number, total: number): DocumentProgress {
 	const all = Math.max(0, Math.floor(total))
@@ -239,6 +256,23 @@ export function countsProgress(done: number, total: number): DocumentProgress {
 			state: index < finished ? 'done' : 'empty',
 		}))
 	)
+}
+
+/**
+ * How far a listed document is: by its sections where each says where it
+ * stands, by the counts otherwise.
+ */
+export function summaryProgress(doc: {
+	blocks_filled?: number
+	blocks_total?: number
+	blocks?: ListedSection[]
+}): DocumentProgress {
+	const sections = doc.blocks ?? []
+	const told = (section: ListedSection) =>
+		isState(section.state) || typeof section.filled === 'boolean'
+	return sections.length && sections.every(told)
+		? sectionsProgress(sections)
+		: countsProgress(doc.blocks_filled ?? 0, doc.blocks_total ?? 0)
 }
 
 /** «Готово 3 из 6 разделов»: the noun goes with the total. */

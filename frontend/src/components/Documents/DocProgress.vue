@@ -7,7 +7,10 @@
 			:id="textId"
 			class="mb-1.5 block text-p-sm font-medium text-ink-gray-8"
 			data-testid="progress-text"
-			>{{ doneText(progress) }}</span
+			>{{ doneText(progress)
+			}}<span v-if="drafts" class="sr-only"
+				>, {{ __('{0} in draft').format(String(drafts)) }}</span
+			></span
 		>
 		<!-- The line says it in words; a segment a section, coloured by its
 		state as in the contents. The gap shrinks with the width: a long
@@ -30,15 +33,22 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import {
 	doneText,
 	STATE_DOT,
 	type DocumentProgress,
 } from '@/utils/documentView'
 
-defineProps<{
+const props = defineProps<{
 	progress: DocumentProgress
 	/** The line's id, for a link that takes its name from it. */
 	textId?: string
 }>()
+
+// The bar shows the drafts by colour and is hidden from a screen reader: the
+// line says how many, or a document all in drafts reads as an untouched one.
+const drafts = computed(
+	() => props.progress.segments.filter((s) => s.state === 'draft').length
+)
 </script>

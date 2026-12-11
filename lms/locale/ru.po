@@ -12168,6 +12168,10 @@ msgstr "Содержание"
 msgid "Close contents"
 msgstr "Закрыть содержание"
 
+#: frontend/src/components/Documents/DocProgress.vue
+msgid "{0} in draft"
+msgstr "{0} в черновике"
+
 #: frontend/src/utils/documentView.ts
 msgid "Done {0} of {1} section"
 msgstr "Готово {0} из {1} раздела"
