@@ -106,8 +106,9 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 			  > | null)
 			: null
 	)
-	// The space the read answered for. Writes and the download name it
-	// back, so the page never reads one space's document and writes another's.
+	// The space the read answered for. Writes and the preview with its
+	// downloads name it back, so the page never reads one space's document
+	// and writes or sends another's.
 	const space = computed(() =>
 		answer.value?.ok ? answer.value.data?.space : undefined
 	)
@@ -319,13 +320,6 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		return write(block, { clear: true })
 	}
 
-	const downloadUrl = (format: 'md' | 'xlsx') =>
-		`/api/method/lms_frappe_app.www.artifacts.download?course=${encodeURIComponent(
-			course.value
-		)}&artifact=${encodeURIComponent(artifact.value)}&format=${format}${
-			space.value ? `&space=${encodeURIComponent(space.value)}` : ''
-		}`
-
 	// Live: the agent writes to the document from the chat or over MCP, and
 	// the open page reads it again without a reload (learning-services#348).
 	// Back on the tab — in case the socket was down meanwhile.
@@ -384,7 +378,6 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		addRow,
 		deleteRow,
 		clear,
-		downloadUrl,
 	}
 }
 

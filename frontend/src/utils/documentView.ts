@@ -295,3 +295,22 @@ export function gapText(gap: Gap): string {
 			: __('“{0}”').format(names[0])
 	return __('{0} — {1}').format(place, detail)
 }
+
+/** The formats the document downloads in (`lms_frappe_app.www.artifacts.download`). */
+export type DownloadFormat = 'pdf' | 'xlsx' | 'md'
+
+/**
+ * The document as a file. The space goes along when the page knows it: the
+ * file is the document the page showed, not the default space's.
+ */
+export const documentDownloadUrl = (
+	course: string,
+	artifact: string,
+	format: DownloadFormat,
+	space?: string | null
+): string =>
+	`/api/method/lms_frappe_app.www.artifacts.download?course=${encodeURIComponent(
+		course
+	)}&artifact=${encodeURIComponent(artifact)}&format=${format}${
+		space ? `&space=${encodeURIComponent(space)}` : ''
+	}`
