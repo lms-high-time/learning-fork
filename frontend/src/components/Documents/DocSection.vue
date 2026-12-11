@@ -82,6 +82,14 @@
 		</div>
 
 		<div v-else class="flex flex-col gap-3.5">
+			<!-- A chain of one step says nothing its card does not. -->
+			<ChainStrip
+				v-if="steps.length > 1"
+				:section="block.key"
+				:heading="headingId"
+				:steps="steps"
+				@go="reach"
+			/>
 			<div
 				v-for="record in records"
 				:id="many ? recordAnchor(block.key, record.id) : undefined"
@@ -96,6 +104,8 @@
 					:editor="editor"
 					:api="api"
 					:alone="records.length === 1"
+					:step="stepOf.get(record.id) ?? null"
+					:groups="groups"
 					@removed="(entry) => onRemoved(record.id, entry)"
 					@discarded="(handle) => emit('discarded', handle)"
 				/>
@@ -149,6 +159,7 @@ export interface SectionRemoved extends RemovedRecord {
 import { computed, h, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { toast } from 'frappe-ui'
+import ChainStrip from '@/components/Documents/ChainStrip.vue'
 import DocRecord from '@/components/Documents/DocRecord.vue'
 import {
 	answerId,
@@ -158,12 +169,15 @@ import {
 import type { DocumentApi } from '@/composables/useDocument'
 import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
+	chainSteps,
 	ONE_RECORD,
+	questionGroups,
 	recordAnchor,
 	recordsOf,
 	sectionAnchor,
 	sectionState,
 } from '@/utils/documentView'
+import { reachAnchor } from '@/utils/reachAnchor'
 
 // One section of the course document (learning-services#920, design §1):
 // its heading, what it is for, the lesson that fills it, then its records —
@@ -527,6 +541,28 @@ function reveal(id: string): boolean {
 	return true
 }
 defineExpose({ reveal })
+
+/** The chain of steps over the cards, for a section the course marks so. */
+const steps = computed(() => chainSteps(props.block))
+/** The questions' groups, the same in every card: worked out once here. */
+const groups = computed(() => questionGroups(props.block.columns))
+/** Each card's «Step N», by record id: worked out once for the section. */
+const stepOf = computed(
+	() => new Map(steps.value.map((step) => [step.id, step.number]))
+)
+
+/**
+ * A step of the chain chosen: its card opens, and the reader goes to it with
+ * the focus, as from the contents. A card gone meanwhile leads to the
+ * section.
+ */
+async function reach(id: string) {
+	reveal(id)
+	await nextTick()
+	reachAnchor(recordAnchor(props.block.key, id), {
+		fallback: sectionAnchor(props.block.key),
+	})
+}
 
 // Waits for cards that outlived their deletion: none once the section goes.
 const stoppers = new Set<() => void>()

@@ -24,10 +24,19 @@
 							:class="{ 'is-open': open }"
 							aria-hidden="true"
 						/>
-						<span
-							class="doc-record-title min-w-0 break-words text-ink-gray-9"
-							>{{ title }}</span
-						>
+						<span class="flex min-w-0 flex-col">
+							<!-- A chain's record says its place first (design §1); the
+								comma parts the words for a screen reader. -->
+							<span
+								v-if="step"
+								class="doc-record-step text-p-xs font-medium text-ink-gray-6"
+								>{{ __('Step {0}').format(String(step)) }}</span
+							><span v-if="step" class="sr-only">, </span>
+							<span
+								class="doc-record-title min-w-0 break-words text-ink-gray-9"
+								>{{ title }}</span
+							>
+						</span>
 					</button>
 				</h3>
 				<span
@@ -57,32 +66,41 @@
 			<!-- A row on its way out takes no edits: a write racing the deletion
 				could land after the row is gone, or miss «Return». -->
 			<div :inert="removing || undefined" :class="{ 'opacity-60': removing }">
-				<div
-					v-for="(group, i) in groups"
-					:key="group.name"
-					:class="{ 'mt-5': i > 0 }"
-				>
-					<component
-						:is="many ? 'h4' : 'h3'"
-						v-if="headed && group.name && group.answers.some(shows)"
-						class="mb-2.5 text-p-sm font-semibold text-ink-gray-8"
+				<!-- A run whose answers all hide is hidden whole, heading and
+					gap with it: a heading over nothing would read as a gap. The
+					answers stay mounted, as the body's do, for one opened from
+					elsewhere to show and take the focus. -->
+				<div class="flex flex-col gap-5">
+					<div
+						v-for="run in runs"
+						:key="run.key"
+						class="doc-record-group"
+						:hidden="!run.shown || undefined"
 					>
-						{{ group.name }}
-					</component>
-					<div :class="many ? 'doc-record-grid' : 'flex flex-col gap-5'">
-						<DocAnswer
-							v-for="answer in group.answers"
-							:id="answer.id"
-							:key="answer.id"
-							:label="answer.label"
-							:value="answer.value"
-							:required="answer.required"
-							:condition="answer.condition"
-							:show-empty="showsEmpty"
-							:is-new="false"
-							:editor="editor"
-							@discarded="(handle) => emit('discarded', handle)"
-						/>
+						<!-- A card's groups sit under its h3; a «one»'s, with no
+							record heading, under the section's h2. -->
+						<component
+							:is="many ? 'h4' : 'h3'"
+							v-if="run.group && run.shown"
+							class="mb-2.5 text-p-sm font-semibold text-ink-gray-8"
+						>
+							{{ run.group }}
+						</component>
+						<div :class="many ? 'doc-record-grid' : 'flex flex-col gap-5'">
+							<DocAnswer
+								v-for="answer in run.answers"
+								:id="answer.id"
+								:key="answer.id"
+								:label="answer.label"
+								:value="answer.value"
+								:required="answer.required"
+								:condition="answer.condition"
+								:show-empty="showsEmpty"
+								:is-new="false"
+								:editor="editor"
+								@discarded="(handle) => emit('discarded', handle)"
+							/>
+						</div>
 					</div>
 				</div>
 
@@ -171,9 +189,11 @@ import {
 } from '@/utils/documentTable'
 import {
 	missingOf,
+	questionGroups,
 	recordTitle,
 	shortLabel,
 	type DocRecord as RecordData,
+	type QuestionGroup,
 } from '@/utils/documentView'
 import { plural } from '@/utils/plural'
 
@@ -203,8 +223,15 @@ const props = withDefaults(
 		api: Pick<DocumentApi, 'deleteRow'>
 		/** The section's only record: a card that starts expanded. */
 		alone?: boolean
+		/** The section's `questionGroups`, when it has them worked out. */
+		groups?: QuestionGroup[]
+		/**
+		 * Its place in a section the course marks as a chain, from 1 (the
+		 * section's `chainSteps`); null in any other.
+		 */
+		step?: number | null
 	}>(),
-	{ alone: false }
+	{ alone: false, step: null }
 )
 
 const emit = defineEmits<{
@@ -272,19 +299,27 @@ const answers = computed<Answer[]>(() =>
 )
 const ids = computed(() => new Set(answers.value.map((a) => a.id)))
 
-// The course's groups, in the order their first answers come. One group, or
-// none named, heads nothing (design §5.1).
-const groups = computed(() => {
-	const list: { name: string; answers: Answer[] }[] = []
-	for (const answer of answers.value) {
-		const name = answer.column.group?.trim() ?? ''
-		let group = list.find((g) => g.name === name)
-		if (!group) list.push((group = { name, answers: [] }))
-		group.answers.push(answer)
-	}
-	return list
+// The course's groups as runs of neighbours, in column order; fewer than two
+// groups head nothing (design §5.1, `questionGroups`). The section works
+// them out once for all its cards; the card joins its answers to them.
+const grouped = computed(() => {
+	const byKey = new Map(answers.value.map((a) => [a.column.key, a]))
+	// Groups handed down for other columns (the block changed under them)
+	// join only what this card has; a run left with nothing goes.
+	return (props.groups ?? questionGroups(props.block.columns)).flatMap(
+		(run) => {
+			const list = run.columns.flatMap((c) => {
+				const answer = byKey.get(c.key)
+				return answer ? [answer] : []
+			})
+			// Keyed by its first answer: a run keeps its answers mounted when
+			// the runs before it change.
+			return list.length
+				? [{ key: list[0].id, group: run.group, answers: list }]
+				: []
+		}
+	)
 })
-const headed = computed(() => groups.value.length > 1)
 
 /**
  * Whether `DocAnswer` renders the answer, by the editor's rule it renders
@@ -326,6 +361,11 @@ watch(
 )
 const showsEmpty = computed(
 	() => props.showEmpty || fresh.value || !written.value
+)
+
+/** Each run with whether any of its answers shows: none, and it hides whole. */
+const runs = computed(() =>
+	grouped.value.map((run) => ({ ...run, shown: run.answers.some(shows) }))
 )
 
 // The title is in the heading already, so the line takes the next two.

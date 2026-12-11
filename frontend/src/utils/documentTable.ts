@@ -54,6 +54,11 @@ interface SectionBase {
 export interface ManyBlock extends SectionBase {
 	rows: 'many'
 	items: DocRow[]
+	/**
+	 * The course's mark that the records are a chain of steps, in their
+	 * order: `who` is the column that names who acts in each (design §5.4).
+	 */
+	chain?: { who: string } | null
 }
 
 /** A section filled once: its columns are fields. */
@@ -74,6 +79,11 @@ export interface DocumentData {
 	modified?: string | null
 	/** How many times it has been saved. */
 	version?: number
+	/**
+	 * The course's «In short»: answers to show first, each a column of a
+	 * section's first record (design §5.3). For the preview.
+	 */
+	summary?: { label: string; section: string; column: string }[] | null
 }
 
 export const isMany = (block: DocBlock): block is ManyBlock =>

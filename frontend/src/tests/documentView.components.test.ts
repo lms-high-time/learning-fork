@@ -1208,7 +1208,12 @@ function readLands(...blocks: DocBlock[]) {
 /** A record as its section renders it, from the document as it stands. */
 function record(
 	id: string,
-	props: Partial<{ block: string; showEmpty: boolean; alone: boolean }> = {}
+	props: Partial<{
+		block: string
+		showEmpty: boolean
+		alone: boolean
+		step: number
+	}> = {}
 ) {
 	const removed = vi.fn()
 	const key = props.block ?? 'handoffs'
@@ -1223,6 +1228,7 @@ function record(
 						record: found,
 						showEmpty: showEmpty.value,
 						alone: props.alone ?? false,
+						step: props.step ?? null,
 						editor,
 						api,
 						onRemoved: removed,
@@ -1921,6 +1927,109 @@ describe('DocRecord', () => {
 		withSections(grouped(() => 'Передача'))
 		await flushPromises()
 		expect(view.findAll('h4')).toHaveLength(0)
+	})
+
+	/** The handoffs with a group a column, by column key. */
+	const inGroups = (groups: Record<string, string>) =>
+		handoffs(HANDOFF_COLUMNS.map((c) => ({ ...c, group: groups[c.key] })))
+
+	it('heads a group that comes back as a run of its own, in column order', () => {
+		withSections(
+			inGroups({
+				who: 'Передача',
+				what: 'Передача',
+				kind: 'Сбой',
+				cause: 'Сбой',
+				note: 'Передача',
+			})
+		)
+		const { view } = record('A1', { showEmpty: true })
+		expect(view.findAll('h4').map((h) => h.text())).toEqual([
+			'Передача',
+			'Сбой',
+			'Передача',
+		])
+		// Each heading over its own answers.
+		const runs = view
+			.findAll('.doc-record-group')
+			.map((run) =>
+				run
+					.findAllComponents(DocAnswer)
+					.map((a: VueWrapper) => (a.vm.$props as { id: string }).id)
+			)
+		expect(runs).toEqual([
+			['who', 'what'].map((c) => answerId('handoffs', 'A1', c)),
+			['kind', 'cause'].map((c) => answerId('handoffs', 'A1', c)),
+			[answerId('handoffs', 'A1', 'note')],
+		])
+	})
+
+	it('shows no group whose answers are all hidden', async () => {
+		withSections(
+			inGroups({
+				who: 'Передача',
+				what: 'Передача',
+				kind: 'Сбой',
+				cause: 'Сбой',
+				note: 'Заметки',
+			})
+		)
+		// Олег's handoff has no failure and no note: those answers hide.
+		const { view, showEmpty } = record('A2')
+		expect(view.findAll('h4').map((h) => h.text())).toEqual(['Передача'])
+		// Nor an empty block where they would be: the run is hidden whole.
+		expect(
+			view
+				.findAll<HTMLElement>('.doc-record-group')
+				.map((run) => run.element.hidden)
+		).toEqual([false, true, true])
+		showEmpty.value = true
+		await flushPromises()
+		expect(view.findAll('h4').map((h) => h.text())).toEqual([
+			'Передача',
+			'Сбой',
+			'Заметки',
+		])
+	})
+
+	it('shows a hidden run once one of its answers is opened from elsewhere', async () => {
+		withSections(
+			inGroups({
+				who: 'Передача',
+				what: 'Передача',
+				kind: 'Сбой',
+				cause: 'Сбой',
+				note: 'Заметки',
+			})
+		)
+		const { view } = record('A2')
+		const hidden = () =>
+			view
+				.findAll<HTMLElement>('.doc-record-group')
+				.map((run) => run.element.hidden)
+		expect(hidden()).toEqual([false, true, true])
+		// As the gaps panel opens an answer: through the editor.
+		editor.open(answerId('handoffs', 'A2', 'note'))
+		await flushPromises()
+		expect(hidden()).toEqual([false, true, false])
+		expect(view.findAll('h4').map((h) => h.text())).toEqual([
+			'Передача',
+			'Заметки',
+		])
+		expect(document.activeElement).toBe(view.get('textarea').element)
+	})
+
+	it('heads nothing in a section without groups', () => {
+		const { view } = record('A1', { showEmpty: true })
+		expect(view.findAll('h4')).toHaveLength(0)
+		expect(toggle(view).text()).toBe('Марина')
+	})
+
+	it('names a chain section’s record by its step, above its title', () => {
+		withSections({ ...handoffs(), chain: { who: 'what' } })
+		const { view } = record('A2', { step: 2 })
+		expect(toggle(view).get('.doc-record-step').text()).toBe('Step 2')
+		expect(toggle(view).get('.doc-record-title').text()).toBe('Олег')
 	})
 })
 
@@ -2783,6 +2892,162 @@ describe('DocSection', () => {
 			view.unmount()
 			mounted.splice(mounted.indexOf(view), 1)
 			expect(entry.retryable()).toBe(false)
+		})
+	})
+
+	describe('groups and the chain of steps', () => {
+		const groupedDeal = () => ({
+			...deal({ owner: 'Марина', kind: 'Сбой', cause: 'Нет шаблона' }),
+			columns: deal({}).columns.map((c, i) => ({
+				...c,
+				group: i === 0 ? 'Договорённость' : 'Сбой',
+			})),
+		})
+		const chained = (): ManyBlock => ({ ...handoffs(), chain: { who: 'what' } })
+		const strip = (view: VueWrapper) => view.find('nav')
+		const steps = (view: VueWrapper) => strip(view).findAll('li a')
+		/** A link's text as a screen reader has it: without what is hidden. */
+		const spoken = (a: DOMWrapper<Element>) => {
+			const copy = a.element.cloneNode(true) as Element
+			copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove())
+			return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
+		}
+
+		beforeEach(() => {
+			Element.prototype.scrollIntoView = vi.fn()
+		})
+		afterEach(() => {
+			delete (Element.prototype as Partial<Element>).scrollIntoView
+		})
+
+		it('heads a «one»’s groups in h3, under the section’s h2', () => {
+			withSections(groupedDeal())
+			const { view } = section('deal')
+			expect(view.findAll('h3').map((h) => h.text())).toEqual([
+				'Договорённость',
+				'Сбой',
+			])
+			expect(view.findAll('h4')).toHaveLength(0)
+		})
+
+		it('heads no group in a «one» whose answers there are all hidden', () => {
+			withSections({
+				...groupedDeal(),
+				values: { owner: 'Марина', kind: '', cause: '' },
+			})
+			const { view } = section('deal')
+			expect(view.findAll('h3').map((h) => h.text())).toEqual([
+				'Договорённость',
+			])
+		})
+
+		it('lays the chain of steps over the records, in their order', () => {
+			withSections(chained())
+			const { view } = section('handoffs')
+			const named = (a: DOMWrapper<Element>) => [
+				a.find('.doc-chain-role').exists()
+					? a.get('.doc-chain-role').text()
+					: null,
+				a.get('.doc-chain-title').text(),
+			]
+			expect(steps(view).map(named)).toEqual([
+				['Замеры', 'Марина'],
+				['Смета', 'Олег'],
+				[null, 'Untitled'],
+			])
+			// Read as «Step 1, Замеры, Марина»: the number and the dash are
+			// for the eye; the whole of both on hover.
+			expect(steps(view).map(spoken)).toEqual([
+				'Step 1, Замеры, Марина',
+				'Step 2, Смета, Олег',
+				'Step 3, Untitled',
+			])
+			expect(steps(view)[0].attributes('title')).toBe('Замеры — Марина')
+			expect(steps(view)[2].attributes('title')).toBe('Untitled')
+			expect(steps(view).map((a) => a.attributes('href'))).toEqual([
+				'#record-handoffs-A1',
+				'#record-handoffs-A2',
+				'#record-handoffs-A3',
+			])
+			// Above the first card, and each card names its step.
+			const first = view.get('.doc-section-record').element
+			expect(
+				strip(view).element.compareDocumentPosition(first) &
+					Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy()
+			expect(view.findAll('.doc-record-step').map((s) => s.text())).toEqual([
+				'Step 1',
+				'Step 2',
+				'Step 3',
+			])
+		})
+
+		it('names its landmark with its section', () => {
+			withSections(chained())
+			const { view } = section('handoffs')
+			const names = strip(view)
+				.attributes('aria-labelledby')!
+				.split(' ')
+				.map((id) => document.getElementById(id)?.textContent?.trim())
+			expect(names).toEqual(['Chain of steps', '1 Передачи и сбои'])
+		})
+
+		it('follows the records as they are added and deleted', async () => {
+			withSections(chained())
+			const { view } = section('handoffs')
+			const titles = () =>
+				steps(view).map((a) => a.get('.doc-chain-title').text())
+			const numbers = () =>
+				view.findAll('.doc-record-step').map((s) => s.text())
+			withRow('handoffs', { who: 'Нина', what: 'Счёт' })
+			await flushPromises()
+			expect(titles()).toEqual(['Марина', 'Олег', 'Untitled', 'Нина'])
+			expect(numbers()).toEqual(['Step 1', 'Step 2', 'Step 3', 'Step 4'])
+			withoutRow('handoffs', 'A1')
+			await flushPromises()
+			expect(titles()).toEqual(['Олег', 'Untitled', 'Нина'])
+			expect(numbers()).toEqual(['Step 1', 'Step 2', 'Step 3'])
+			expect(spoken(steps(view)[0])).toBe('Step 1, Смета, Олег')
+		})
+
+		it('takes the reader to a step’s record, opened, and the focus with them', async () => {
+			withSections(chained())
+			const { view } = section('handoffs')
+			const card = view.get('#record-handoffs-A2')
+			expect(card.get('h3 > button').attributes('aria-expanded')).toBe('false')
+			await steps(view)[1].trigger('click', { button: 0 })
+			await flushPromises()
+			expect(card.get('h3 > button').attributes('aria-expanded')).toBe('true')
+			expect(document.activeElement).toBe(card.element)
+			expect(card.element.scrollIntoView).toHaveBeenCalled()
+		})
+
+		it('leaves a click with a modifier to the browser', async () => {
+			withSections(chained())
+			const { view } = section('handoffs')
+			const event = new MouseEvent('click', {
+				bubbles: true,
+				cancelable: true,
+				ctrlKey: true,
+			})
+			steps(view)[1].element.dispatchEvent(event)
+			await flushPromises()
+			expect(event.defaultPrevented).toBe(false)
+			expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+		})
+
+		it('has no chain of one step, nor over a section not started', () => {
+			withSections({ ...chained(), items: [handoffs().items[0]] })
+			expect(strip(section('handoffs').view).exists()).toBe(false)
+			withSections({ ...chained(), items: [] })
+			expect(strip(section('handoffs').view).exists()).toBe(false)
+		})
+
+		it('has no chain and no steps in a section the course does not mark', () => {
+			const { view } = section('handoffs')
+			expect(strip(view).exists()).toBe(false)
+			expect(view.find('.doc-record-step').exists()).toBe(false)
+			expect(view.findAll('h4')).toHaveLength(0)
 		})
 	})
 })
