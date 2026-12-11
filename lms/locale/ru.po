@@ -12102,6 +12102,7 @@ msgid "Delete record"
 msgstr "Удалить запись"
 
 #: frontend/src/components/Documents/DocRecord.vue
+#: frontend/src/components/Documents/ChainStrip.vue
 msgid "Step {0}"
 msgstr "Шаг {0}"
 

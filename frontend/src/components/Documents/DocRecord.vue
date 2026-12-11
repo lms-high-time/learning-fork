@@ -304,12 +304,21 @@ const ids = computed(() => new Set(answers.value.map((a) => a.id)))
 // them out once for all its cards; the card joins its answers to them.
 const grouped = computed(() => {
 	const byKey = new Map(answers.value.map((a) => [a.column.key, a]))
-	return (props.groups ?? questionGroups(props.block.columns)).map((run) => {
-		const list = run.columns.map((c) => byKey.get(c.key)!)
-		// Keyed by its first answer: a run keeps its answers mounted when the
-		// runs before it change.
-		return { key: list[0].id, group: run.group, answers: list }
-	})
+	// Groups handed down for other columns (the block changed under them)
+	// join only what this card has; a run left with nothing goes.
+	return (props.groups ?? questionGroups(props.block.columns)).flatMap(
+		(run) => {
+			const list = run.columns.flatMap((c) => {
+				const answer = byKey.get(c.key)
+				return answer ? [answer] : []
+			})
+			// Keyed by its first answer: a run keeps its answers mounted when
+			// the runs before it change.
+			return list.length
+				? [{ key: list[0].id, group: run.group, answers: list }]
+				: []
+		}
+	)
 })
 
 /**

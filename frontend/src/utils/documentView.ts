@@ -68,6 +68,11 @@ export interface QuestionGroup {
  * group beside unnamed questions too (the compiler leaves out a derived name
  * over 60 characters): questions after a heading but outside its group would
  * read as its own.
+ *
+ * Accepted: in a section with two named groups or more, a run the compiler
+ * left unnamed (a derived name over 60 characters) shows without a heading,
+ * after the runs before it. The compiler warns the author to name it
+ * (`document_group_derived`).
  */
 export function questionGroups(columns: DocColumn[]): QuestionGroup[] {
 	const runs: QuestionGroup[] = []

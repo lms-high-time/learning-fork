@@ -3,7 +3,9 @@
 		apart in a screen reader's list. -->
 	<nav :aria-labelledby="`${labelId} ${heading}`">
 		<span :id="labelId" hidden>{{ __('Chain of steps') }}</span>
-		<ol class="doc-chain">
+		<!-- role="list": with its markers gone, VoiceOver in Safari would not
+			call it a list. -->
+		<ol class="doc-chain" role="list">
 			<li v-for="(step, i) in steps" :key="step.id" class="doc-chain-item">
 				<a
 					:href="safeUrl(`#${recordAnchor(section, step.id)}`)"
