@@ -127,6 +127,7 @@ const LEARNER_FILES: readonly string[] = [
 	// Documents, agent, team
 	'pages/Documents/Documents.vue',
 	'pages/Documents/Document.vue',
+	'pages/Documents/DocumentPreview.vue',
 	'components/Documents/DocAnswer.vue',
 	'components/Documents/DocRecord.vue',
 	'components/Documents/DocSection.vue',

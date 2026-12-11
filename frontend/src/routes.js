@@ -203,6 +203,18 @@ export const routes = [
 		name: 'agent-sidebar',
 		redirect: { name: 'Agent' },
 	},
+	// The document as its recipient sees it, and its files (learning-services
+	// #949): the sheet the PDF is printed from. Before `Document`, whose
+	// optional `view` would otherwise take `preview` for a section's key; a
+	// static segment outranks a parameter in vue-router anyway, so the order is
+	// for the reader. `?space=` keeps the space the document was opened in.
+	{
+		path: '/documents/:courseName/:artifact/preview',
+		name: 'DocumentPreview',
+		component: () => import('@/pages/Documents/DocumentPreview.vue'),
+		props: true,
+		meta: { sidebarLink: 'artifacts-sidebar' },
+	},
 	{
 		// `view` — a block of the document by its key, and nothing else
 		// (learning-services#515): the document opens at that section. Without

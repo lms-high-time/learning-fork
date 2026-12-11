@@ -82,6 +82,9 @@ vi.mock('frappe-ui', async () => {
 	const { defineComponent, h, reactive } = await vi.importActual<
 		typeof import('vue')
 	>('vue')
+	const { RouterLink } = await vi.importActual<typeof import('vue-router')>(
+		'vue-router'
+	)
 	const read = () => ({
 		ok: true,
 		data: {
@@ -96,24 +99,17 @@ vi.mock('frappe-ui', async () => {
 		toast,
 		usePageMeta: () => {},
 		LoadingIndicator: defineComponent({ render: () => h('span', 'loading') }),
-		Dropdown: defineComponent({
-			props: { options: Array, button: Object },
-			setup: (props) => () =>
-				h('div', { 'data-testid': 'downloads' }, [
-					h(
-						'button',
-						{ type: 'button', 'data-icon': props.button?.icon },
-						String(props.button?.label)
-					),
-					...(props.options as { label: string; onClick: () => void }[]).map(
-						(option) =>
-							h(
-								'button',
-								{ type: 'button', role: 'menuitem', onClick: option.onClick },
-								option.label
-							)
-					),
-				]),
+		// frappe-ui's Button with a `route` is a router link.
+		Button: defineComponent({
+			props: { route: Object, variant: String },
+			setup:
+				(props, { slots }) =>
+				() => {
+					const children = () => [slots.prefix?.(), slots.default?.()]
+					return props.route
+						? h(RouterLink, { to: props.route }, children)
+						: h('button', { type: 'button' }, children())
+				},
 		}),
 		createResource: (options: {
 			url: string
@@ -281,6 +277,11 @@ async function openPage(path = '/documents/c1/handoff_doc') {
 		routes: [
 			{ path: '/documents', name: 'Documents', component: Blank },
 			{
+				path: '/documents/:courseName/:artifact/preview',
+				name: 'DocumentPreview',
+				component: Blank,
+			},
+			{
 				path: '/documents/:courseName/:artifact/:view?',
 				name: 'Document',
 				component: DocumentPage,
@@ -314,6 +315,8 @@ async function openPage(path = '/documents/c1/handoff_doc') {
 const status = () =>
 	document.querySelector('[data-testid="save-status"]')!.textContent!.trim()
 const toggle = () => document.querySelector<HTMLElement>('[role="switch"]')!
+const preview = () =>
+	document.querySelector<HTMLElement>('[data-testid="preview-button"]')!
 const byText = (selector: string, text: string) =>
 	Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
 		(el) => el.textContent!.trim() === text
@@ -709,12 +712,18 @@ describe('the header', () => {
 		expect(document.getElementById('document-contents-panel')).not.toBeNull()
 	})
 
-	it('downloads the document as a workbook or as markdown', async () => {
+	// learning-services#949: the downloads moved to the preview. No space in
+	// the address: the preview chooses it as this page does.
+	it('leads to the preview, where the document is downloaded', async () => {
 		await openPage()
-		const items = Array.from(
-			document.querySelectorAll('[data-testid="downloads"] [role="menuitem"]')
-		).map((el) => el.textContent)
-		expect(items).toEqual(['Excel workbook (.xlsx)', 'Markdown (.md)'])
+		expect(document.querySelector('[data-testid="downloads"]')).toBeNull()
+		const link = preview()
+		expect(link.textContent!.trim()).toBe('Preview and PDF')
+		expect(link.getAttribute('href')).toBe('/documents/c1/handoff_doc/preview')
+		link.click()
+		await flushPromises()
+		expect(router.currentRoute.value.name).toBe('DocumentPreview')
+		expect(router.currentRoute.value.query).toEqual({})
 	})
 
 	// The page's `.sr-only` words are positioned: with no positioned box up
@@ -769,11 +778,7 @@ describe('the header', () => {
 			await saved()
 			expect(toggle().textContent).toContain('Unfilled')
 			expect(toggle().textContent).not.toContain('Show unfilled')
-			expect(
-				document
-					.querySelector('[data-testid="downloads"] button')!
-					.getAttribute('data-icon')
-			).toBe('download')
+			expect(preview().textContent!.trim()).toBe('PDF')
 			expect(
 				document.querySelector('[data-testid="save-status"] .rounded-full')
 			).not.toBeNull()
@@ -792,16 +797,27 @@ describe('the header', () => {
 			expect(box.getAttribute('title')).toBe('Not saved')
 		})
 
+		// «Preview and PDF» is wider than «Download» was: the header says it
+		// short a little earlier, and the breadcrumbs keep their room.
+		it('says «PDF» just above the old 800px', async () => {
+			pageWidth(860)
+			await openPage()
+			expect(preview().textContent!.trim()).toBe('PDF')
+			expect(toggle().textContent).toContain('Unfilled')
+		})
+
+		it('says «Preview and PDF» from 880px', async () => {
+			pageWidth(880)
+			await openPage()
+			expect(preview().textContent!.trim()).toBe('Preview and PDF')
+		})
+
 		it('says it all where there is room', async () => {
 			pageWidth(1056)
 			await openPage()
 			await saved()
 			expect(toggle().textContent).toContain('Show unfilled')
-			expect(
-				document
-					.querySelector('[data-testid="downloads"] button')!
-					.hasAttribute('data-icon')
-			).toBe(false)
+			expect(preview().textContent!.trim()).toBe('Preview and PDF')
 			expect(
 				document.querySelector('[data-testid="save-status"] .rounded-full')
 			).toBeNull()
@@ -1049,6 +1065,30 @@ describe('leaving with an open edit', () => {
 		} finally {
 			vi.useRealTimers()
 		}
+	})
+
+	// The preview shows what the server holds: the text typed goes there
+	// first, as on any way out of the page.
+	// Not only written as the page goes: the preview opens once the server
+	// has the text.
+	it('saves the draft before it opens the preview', async () => {
+		await openPage()
+		await typeOwner('Олег')
+		let answer = (_: unknown) => {}
+		call.mockImplementation(
+			(_method: string, args: never) =>
+				new Promise((resolve) => (answer = () => resolve(apply(args))))
+		)
+		preview().click()
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({ key: 'deal', fields: { owner: 'Олег' } })
+		)
+		expect(router.currentRoute.value.name).toBe('Document')
+		answer(null)
+		await flushPromises()
+		expect(router.currentRoute.value.name).toBe('DocumentPreview')
 	})
 
 	it('leaves without asking when nothing is unsaved', async () => {

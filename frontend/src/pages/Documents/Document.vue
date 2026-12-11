@@ -71,7 +71,21 @@
 					<span v-if="gapCountValue" :id="gapCountId" class="sr-only">{{
 						plural(gapCountValue, UNANSWERED)
 					}}</span>
-					<Dropdown :options="downloads" :button="downloadButton" />
+					<!-- To the sheet as its recipient sees it, and its files: a link,
+						so leaving saves the open answer as any link out does, and
+						the preview shows it. In a short header «PDF», its name in
+						full for a screen reader. -->
+					<Button
+						variant="solid"
+						data-testid="preview-button"
+						:route="previewRoute"
+						:aria-label="__('Preview and PDF')"
+					>
+						<template #prefix>
+							<span class="lucide-file-text size-4" aria-hidden="true" />
+						</template>
+						{{ compact ? __('PDF') : __('Preview and PDF') }}
+					</Button>
 				</template>
 			</template>
 		</PageHeader>
@@ -211,8 +225,8 @@ import { useResizeObserver } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { reachAnchor } from '@/utils/reachAnchor'
 import {
+	Button,
 	createResource,
-	Dropdown,
 	LoadingIndicator,
 	toast,
 	usePageMeta,
@@ -256,12 +270,18 @@ import {
 // The course document read whole (learning-services#920, design §1–§3): its
 // head, then every section in order, each answer edited in place on click.
 // The header says how the last save went, shows the empty answers on demand
-// with the gaps listed above the sections, and downloads the document. The
+// with the gaps listed above the sections, and leads to the document's
+// preview, where it is downloaded (learning-services#949). The
 // address may name a section (`view`, `#section-…`, `#block-…`) or a record
 // (`#record-…`): the page opens there.
 
-/** Narrower than this, the header says it short (px of the page's width). */
-const COMPACT_BELOW = 800
+/**
+ * Narrower than this, the header says it short (px of the page's width).
+ * Was 800 with «Download»; «Preview and PDF» is some 75px wider, and the
+ * breadcrumbs keep the room they had (measured on the stand: at 804px the
+ * title was already cut).
+ */
+const COMPACT_BELOW = 880
 
 const props = defineProps<{
 	courseName: string
@@ -394,20 +414,14 @@ const STATUS_DOT: Record<SaveTone, string> = {
 	failed: 'bg-surface-red-7',
 }
 
-const downloads = computed(() => [
-	{
-		label: __('Excel workbook (.xlsx)'),
-		icon: 'sheet',
-		onClick: () => (window.location.href = api.downloadUrl('xlsx')),
-	},
-	{
-		label: __('Markdown (.md)'),
-		icon: 'file-text',
-		onClick: () => (window.location.href = api.downloadUrl('md')),
-	},
-])
-// The header says it short — «Unfilled», the status as a dot, the download
-// as its icon named by its label — when the page is narrow, not the window:
+// No space in the address: the preview chooses it as this page does, so a
+// kept address cannot hold one the student has since switched away from.
+const previewRoute = computed(() => ({
+	name: 'DocumentPreview',
+	params: { courseName: props.courseName, artifact: props.artifact },
+}))
+// The header says it short — «Unfilled», the status as a dot, the preview as
+// «PDF» — when the page is narrow, not the window:
 // beside the sidebar a tablet leaves the page some 540px, and the long words
 // pushed the breadcrumbs under the buttons. Measured before the first paint;
 // unmeasured, as with no ResizeObserver, it says it all.
@@ -417,11 +431,6 @@ useResizeObserver(page, ([entry]) => {
 	pageWidth.value = entry.contentRect.width
 })
 const compact = computed(() => pageWidth.value < COMPACT_BELOW)
-const downloadButton = computed(() =>
-	compact.value
-		? { icon: 'download', label: __('Download'), variant: 'subtle' }
-		: { label: __('Download'), iconLeft: 'download', variant: 'subtle' }
-)
 
 // ---------------------------------------------------------------- «Return»
 //

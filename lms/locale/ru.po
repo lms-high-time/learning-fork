@@ -6028,6 +6028,7 @@ msgstr "ИНН, ПИНФЛ и т.п."
 #: lms/lms/doctype/course_lesson/course_lesson.json
 #: lms/lms/doctype/lms_assignment/lms_assignment.json
 #: lms/lms/doctype/lms_assignment_submission/lms_assignment_submission.json
+#: frontend/src/pages/Documents/Document.vue
 msgid "PDF"
 msgstr "PDF"
 
@@ -10122,11 +10123,7 @@ msgstr "Содержание документа"
 msgid "Done"
 msgstr "Готово"
 
-#: frontend/src/pages/Documents/Document.vue
-msgid "Download"
-msgstr "Скачать"
-
-#: frontend/src/pages/Documents/Document.vue
+#: frontend/src/pages/Documents/DocumentPreview.vue
 msgid "Excel workbook (.xlsx)"
 msgstr "Книга Excel (.xlsx)"
 
@@ -10142,7 +10139,7 @@ msgstr "Заполнено {0} из {1}"
 msgid "Link"
 msgstr "Ссылка"
 
-#: frontend/src/pages/Documents/Document.vue
+#: frontend/src/pages/Documents/DocumentPreview.vue
 msgid "Markdown (.md)"
 msgstr "Markdown (.md)"
 
@@ -12230,3 +12227,43 @@ msgstr "уточнить"
 #: frontend/src/components/Documents/DocUndoToast.vue
 msgid "To return it, press {0}"
 msgstr "Чтобы вернуть, нажмите {0}"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Preview and PDF"
+msgstr "Предпросмотр и PDF"
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "Back to the document"
+msgstr "К документу"
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "This is how the recipient will see the document"
+msgstr "Так документ увидит получатель"
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "Other formats"
+msgstr "Другие форматы"
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "Download PDF"
+msgstr "Скачать PDF"
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "Document preview"
+msgstr "Предпросмотр документа"
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "Keep working on it as a spreadsheet"
+msgstr "Продолжить вести таблицей"
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "Paste into notes or a wiki as plain text"
+msgstr "Вставить простым текстом в заметки или вики"
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "Could not show the document. Check the connection and open it again."
+msgstr "Не удалось показать документ. Проверьте подключение и откройте его снова."
+
+#: frontend/src/pages/Documents/DocumentPreview.vue
+msgid "Preparing PDF…"
+msgstr "Готовим PDF…"
