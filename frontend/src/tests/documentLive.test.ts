@@ -127,6 +127,68 @@ describe('a live document', () => {
 		expect(api().updatedAt.value).toBeInstanceOf(Date)
 	})
 
+	// learning-services#953: the event says who wrote. The student's own
+	// write from another tab is read, not told as the agent's.
+	it('reads a site write without saying the agent wrote', async () => {
+		const socket = socketStub()
+		const { api } = await host(socket)
+		server.version++
+		socket.emit('artifact_updated', {
+			course: 'c1',
+			artifact: 'risk_register',
+			source: 'site',
+		})
+		await flushPromises()
+		expect(reload).toHaveBeenCalledTimes(1)
+		expect(api().updatedAt.value).toBeNull()
+		server.version++
+		socket.emit('artifact_updated', {
+			course: 'c1',
+			artifact: 'risk_register',
+			source: 'agent',
+		})
+		await flushPromises()
+		expect(api().updatedAt.value).toBeInstanceOf(Date)
+	})
+
+	it('refreshes without saying the agent wrote', async () => {
+		const socket = socketStub()
+		const { api } = await host(socket)
+		server.version++
+		await api().refresh()
+		expect(reload).toHaveBeenCalledTimes(1)
+		expect(api().updatedAt.value).toBeNull()
+	})
+
+	it('tells the agent only if an event noted during a write was its', async () => {
+		const socket = socketStub()
+		const { api } = await host(socket)
+		const during = async (source: string) => {
+			let finish!: (v: unknown) => void
+			call.mockReturnValue(new Promise((r) => (finish = r)))
+			// The write's own read comes before the other write lands: only
+			// the read after the write finds it.
+			reload
+				.mockImplementationOnce(async () => {})
+				.mockImplementationOnce(async () => {
+					server.version++
+				})
+			const writing = api().write('risks', { fields: { owner: 'x' } })
+			socket.emit('artifact_updated', {
+				course: 'c1',
+				artifact: 'risk_register',
+				source,
+			})
+			finish({ ok: true, data: { created: [] } })
+			await writing
+			await flushPromises()
+		}
+		await during('site')
+		expect(api().updatedAt.value).toBeNull()
+		await during('agent')
+		expect(api().updatedAt.value).toBeInstanceOf(Date)
+	})
+
 	it('reads the document again when the agent writes right after the page', async () => {
 		const socket = socketStub()
 		const { api } = await host(socket)

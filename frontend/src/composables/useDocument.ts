@@ -42,6 +42,12 @@ interface WriteAnswer {
 interface LiveEvent {
 	course: string
 	artifact: string
+	/**
+	 * Who wrote: `agent` over the student's token (MCP, the web chat), `site`
+	 * any other write — the student's own, from this tab or another
+	 * (learning-services#953). An older server sends none.
+	 */
+	source?: 'agent' | 'site' | string
 }
 
 /**
@@ -126,8 +132,10 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	const updatedAt = ref<Date | null>(null)
 	// An agent's event that came during a write. It is not dropped: the
 	// write's own read may have been answered before the agent's text, so the
-	// page reads once more when the last write ends.
+	// page reads once more when the last write ends. `missedAgent`: one of
+	// those events may have been the agent's, and the read after says so.
 	let missed = false
+	let missedAgent = false
 
 	// One read at a time: frappe-ui puts each answer on screen as it lands, so
 	// two reads in flight may land out of order and leave the older one there.
@@ -183,18 +191,20 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		return queued
 	}
 
-	// «Updated» only when the read finds the document changed: the event names
-	// no author, and the echo of the page's own write finds what the write's
-	// own read has brought already. `modified` as well as `version`: the first
-	// save leaves the version at 0, it counts entries of the change log.
+	// «Updated» only when the read finds the document changed: the echo of
+	// the page's own write finds what the write's own read has brought
+	// already. `modified` as well as `version`: the first save leaves the
+	// version at 0, it counts entries of the change log. Not at all for a
+	// read the site's own write asked for (`announce` false): the student's
+	// write from another tab is not the agent's (learning-services#953).
 	const changeMark = () =>
 		`${document.value?.version}|${document.value?.modified}`
-	async function readAgain() {
+	async function readAgain(announce = true) {
 		const round = generation.value
 		const before = changeMark()
 		await read()
 		// A read of the document the page has left compares two documents.
-		if (generation.value === round && changeMark() !== before)
+		if (announce && generation.value === round && changeMark() !== before)
 			updatedAt.value = new Date()
 	}
 
@@ -220,6 +230,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 			lastWrite.value = null
 			updatedAt.value = null
 			missed = false
+			missedAgent = false
 			burstFailed = false
 		},
 		{ flush: 'sync' }
@@ -274,8 +285,10 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		} finally {
 			saving.value--
 			if (saving.value === 0 && missed) {
+				const announce = missedAgent
 				missed = false
-				await readAgain().catch(() => {})
+				missedAgent = false
+				await readAgain(announce).catch(() => {})
 			}
 		}
 	}
@@ -322,10 +335,11 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	// Live: the agent writes to the document from the chat or over MCP, and
 	// the open page reads it again without a reload (learning-services#348).
 	// Back on the tab — in case the socket was down meanwhile.
-	// The event carries no author, so the echo of the page's own write looks
-	// the same as the agent's write and costs one more read: that is the price
-	// of never missing what the agent wrote right after the student. During a
-	// write the event is only noted; `write` reads again when it ends.
+	// The echo of the page's own write costs one more read: that is the price
+	// of never missing what the agent wrote right after the student. The
+	// event's `source` says who wrote: only the agent's write, or an event
+	// that does not say, is told as «The agent wrote». During a write the
+	// event is only noted; `write` reads again when it ends.
 	const socket = inject<{
 		on: (event: string, handler: (data: LiveEvent) => void) => void
 		off: (event: string, handler: (data: LiveEvent) => void) => void
@@ -334,12 +348,14 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	async function onUpdated(data: LiveEvent) {
 		if (data?.course !== course.value || data?.artifact !== artifact.value)
 			return
+		const byAgent = data.source !== 'site'
 		if (saving.value > 0) {
 			missed = true
+			missedAgent ||= byAgent
 			return
 		}
 		// A failed read has had its toast from `onError`.
-		await readAgain().catch(() => {})
+		await readAgain(byAgent).catch(() => {})
 	}
 	function onVisible() {
 		if (window.document.visibilityState === 'visible' && saving.value === 0)
@@ -370,7 +386,9 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		 * server holds now, the agent's writes the socket has not told of
 		 * included. Fails when the read does (its toast is `onError`'s).
 		 */
-		reread: readAgain,
+		reread: () => readAgain(),
+		/** The same read, never told as «The agent wrote». */
+		refresh: () => readAgain(false),
 		write,
 		setCell,
 		setField,

@@ -29,6 +29,9 @@ export type ProgramDocumentBlock = {
 	key: string
 	title: string
 	filled?: boolean
+	/** `done`, `draft` or `empty`, for an enrolled student
+	 * (learning-services#953); absent from an older server. */
+	state?: string
 }
 
 /** A document the course builds; the counts only for an enrolled student. */
@@ -40,6 +43,9 @@ export type ProgramDocument = {
 	/** Every section of the document in order (learning-services#856); absent
 	 * from a server that does not send them yet. */
 	blocks?: ProgramDocumentBlock[]
+	/** How many answers the agent wrote since the student last looked
+	 * (learning-services#953); only where the server sends it. */
+	new_since_visit?: number
 }
 
 /**

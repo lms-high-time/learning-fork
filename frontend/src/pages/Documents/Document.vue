@@ -135,29 +135,20 @@
 
 			<article class="min-w-0 max-w-[52rem] flex-1 pt-8 sm:pt-10">
 				<header class="mb-2">
-					<h1 class="doc-page-title text-ink-gray-9">{{ doc.title }}</h1>
+					<h1
+						ref="title"
+						tabindex="-1"
+						class="doc-page-title text-ink-gray-9 focus:outline-none"
+					>
+						{{ doc.title }}
+					</h1>
 					<p
 						v-if="doc.purpose"
 						class="mt-2.5 max-w-[68ch] whitespace-pre-line text-p-base text-ink-gray-7"
 					>
 						{{ doc.purpose }}
 					</p>
-					<div class="mt-5 max-w-[28rem]">
-						<p class="mb-1.5 text-p-sm font-medium text-ink-gray-8">
-							{{ doneText(progress) }}
-						</p>
-						<!-- The line says it in words; a segment a section, coloured
-							by its state as in the contents. -->
-						<div data-testid="progress" class="flex gap-1" aria-hidden="true">
-							<span
-								v-for="segment in progress.segments"
-								:key="segment.key"
-								class="h-1.5 flex-1 rounded-full"
-								:class="STATE_DOT[segment.state]"
-								:title="segment.title"
-							/>
-						</div>
-					</div>
+					<DocProgress :progress="progress" class="mt-5 max-w-[28rem]" />
 					<div class="doc-page-meta text-p-sm text-ink-gray-6">
 						<p data-testid="document-meta" class="doc-page-meta-line">
 							<span class="doc-page-meta-item">
@@ -184,6 +175,45 @@
 					</div>
 				</header>
 
+				<!-- What the agent wrote since the student last looked (design
+					§1): taken one by one, each loses its mark; «Mark as seen»
+					takes them all. -->
+				<section
+					v-if="news.count.value"
+					class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-lg bg-surface-blue-1 px-4 py-3.5"
+					:aria-labelledby="newsId"
+					data-testid="agent-news"
+				>
+					<p
+						:id="newsId"
+						class="min-w-[15rem] flex-1 text-p-base text-ink-blue-9"
+					>
+						{{ plural(news.count.value, AGENT_NEWS) }}
+					</p>
+					<div class="flex flex-wrap gap-2">
+						<button
+							type="button"
+							class="doc-page-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
+							:aria-keyshortcuts="NEXT_NEW_KEYS"
+							:aria-describedby="newsKeysId"
+							@click="showNextNew"
+						>
+							{{ __('Show one by one') }}
+						</button>
+						<span :id="newsKeysId" class="sr-only">{{
+							__('Next answer: {0}').format(nextNewShortcut)
+						}}</span>
+						<button
+							type="button"
+							class="doc-page-control border border-outline-blue-2 bg-surface-base text-ink-blue-9 hover:bg-surface-blue-2"
+							:aria-disabled="news.marking.value || undefined"
+							@click="markNewSeen()"
+						>
+							{{ __('Mark as seen') }}
+						</button>
+					</div>
+				</section>
+
 				<GapsPanel
 					v-if="showEmpty"
 					class="mt-8"
@@ -205,8 +235,19 @@
 					:show-empty="showEmpty"
 					:editor="editor"
 					:api="api"
+					:marked="news.marked.value"
 					@removed="onRemoved"
 					@discarded="onDiscarded"
+				/>
+
+				<!-- Taken one by one, the next step stays in reach: the banner
+					is at the head, far above the answer just shown. -->
+				<DocNewsBar
+					v-if="news.stepping.value"
+					:count="news.count.value"
+					:marking="news.marking.value"
+					@next="showNextNew"
+					@seen="markNewSeen(true)"
 				/>
 			</article>
 		</div>
@@ -221,9 +262,16 @@
 
 <script setup lang="ts">
 import { computed, h, nextTick, ref, toRef, useId, watch } from 'vue'
-import { useResizeObserver } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { reachAnchor } from '@/utils/reachAnchor'
+import {
+	inDialog,
+	isNextNew,
+	NEXT_NEW_KEYS,
+	nextNewShortcut,
+	typing,
+} from '@/utils/pageShortcut'
 import {
 	Button,
 	createResource,
@@ -242,8 +290,15 @@ import DocUndoToast, {
 	type UndoOffer,
 } from '@/components/Documents/DocUndoToast.vue'
 import GapsPanel from '@/components/Documents/GapsPanel.vue'
+import DocProgress from '@/components/Documents/DocProgress.vue'
+import DocNewsBar from '@/components/Documents/DocNewsBar.vue'
 import { useDocument } from '@/composables/useDocument'
-import { useAnswerEditor } from '@/composables/useAnswerEditor'
+import { useAgentNews } from '@/composables/useAgentNews'
+import {
+	answerBoxId,
+	parseAnswerId,
+	useAnswerEditor,
+} from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { useLeavePrompt } from '@/composables/useLeavePrompt'
 import { useSaveStatus, type SaveTone } from '@/composables/useSaveStatus'
@@ -255,15 +310,14 @@ import { plural } from '@/utils/plural'
 import { changedAt } from '@/utils/documentList'
 import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
+	AGENT_NEWS,
 	documentGaps,
 	documentProgress,
-	doneText,
 	gapCount,
 	nextEmptySection,
 	recordAnchor,
 	recordsOf,
 	sectionAnchor,
-	STATE_DOT,
 	UNANSWERED,
 } from '@/utils/documentView'
 
@@ -295,6 +349,11 @@ const route = useRoute()
 const api = useDocument(toRef(props, 'courseName'), toRef(props, 'artifact'))
 const editor = useAnswerEditor(api)
 const doc = api.document
+const news = useAgentNews(
+	api,
+	toRef(props, 'courseName'),
+	toRef(props, 'artifact')
+)
 
 // Who else reads this document — said on the document itself, so a learner in
 // a company knows before writing (learning-services#132, #347). Only to someone
@@ -611,6 +670,80 @@ watch(
 	},
 	{ flush: 'post' }
 )
+
+// ---------------------------------------------------------------- news
+//
+// «Show one by one» takes the reader to the next answer the agent wrote, in
+// document order, as the contents and the address do: a collapsed card opens
+// for it, the focus goes to the answer, whose mark goes. From the first one
+// on, a bar at the bottom of the screen offers the next step and «Mark as
+// seen», so the reader need not scroll back to the banner. After the last
+// one the document is marked seen: the student has been shown all of it.
+// «Mark as seen» leaves the focus on the title, the banner going with it;
+// from the bar, on the answer last shown, where the reader is.
+
+const title = ref<HTMLElement | null>(null)
+const newsId = useId()
+const newsKeysId = useId()
+let lastShown: HTMLElement | null = null
+
+// From the keyboard the next step is out of reach: the focus is on the
+// answer just shown, the bar past the rest of the document. Alt+N (⌥N on a
+// Mac) takes it from anywhere on the page while there is news — but not
+// from a text field, where the key writes, nor from under a layer over the
+// page.
+useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+	if (!news.count.value || event.defaultPrevented || event.repeat) return
+	if (!isNextNew(event)) return
+	if (drawer.value && contentsOpen.value) return
+	if (inDialog(event.target) || typing(event.target)) return
+	event.preventDefault()
+	void showNextNew()
+})
+
+async function showNextNew() {
+	// An answer that shows the student's text, not the agent's, keeps its
+	// mark until it shows the agent's again: open for editing, a save on its
+	// way — refused, it would keep the student's text in place — or a
+	// refused text waiting for «Try again».
+	const held = (answer: string) =>
+		editor.editing.value === answer ||
+		editor.isSaving(answer) ||
+		answer in editor.failed.value
+	const id = news.next(held)
+	if (!id) return
+	const at = parseAnswerId(id)
+	if (!at) return
+	const block = blocks.value.find((b) => b.key === at.block)
+	const many = !!block && isMany(block)
+	if (many) sectionViews.get(at.block)?.reveal(at.record)
+	await nextTick()
+	const box = document.getElementById(answerBoxId(id))
+	// The answer itself, named by its text: from there Enter changes it.
+	const answer = box?.querySelector<HTMLElement>('button') ?? box
+	lastShown = reachAnchor(
+		answer ??
+			(many ? recordAnchor(at.block, at.record) : sectionAnchor(at.block)),
+		{ fallback: sectionAnchor(at.block) }
+	)
+	// Marked seen failed: the last one is new again, and the banner is back
+	// with its buttons for another try.
+	if (news.count.value === 0 && !(await news.markSeen())) news.unshow(id)
+}
+
+async function markNewSeen(fromBar = false) {
+	if (!(await news.markSeen())) return
+	await nextTick()
+	const at = document.activeElement
+	if (at && at !== document.body) return
+	// The answer is a button; a section reached in its place is not
+	// focusable any more once left, and the title takes the focus instead.
+	if (fromBar && lastShown?.isConnected) {
+		lastShown.focus({ preventScroll: true })
+		if (document.activeElement === lastShown) return
+	}
+	title.value?.focus({ preventScroll: true })
+}
 
 // Leaving saves the open answer, and asks before a text would be lost.
 useLeavePrompt(editor, api)

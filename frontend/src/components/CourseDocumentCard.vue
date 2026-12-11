@@ -19,16 +19,21 @@
 				/>
 				<span class="text-lg-semibold text-ink-gray-9">{{ doc.title }}</span>
 			</div>
+			<!-- The count and its bar are the document head's, and what the
+			agent wrote since the student looked (design §8). -->
 			<template v-if="enrolled && doc.blocks_total">
-				<div class="text-p-sm text-ink-gray-6">
-					{{
-						__('Filled {0} of {1}').format(
-							String(doc.blocks_filled ?? 0),
-							String(doc.blocks_total)
-						)
-					}}
-				</div>
-				<ProgressBar :progress="percent(doc)" />
+				<DocProgress
+					:progress="summaryProgress(doc)"
+					class="max-w-[28rem] pt-1"
+					data-testid="course-document-progress"
+				/>
+				<p
+					v-if="doc.new_since_visit"
+					class="text-p-sm text-ink-blue-8"
+					data-testid="course-document-news"
+				>
+					{{ plural(doc.new_since_visit, AGENT_ADDED) }}
+				</p>
 			</template>
 			<p v-else class="text-p-base text-ink-gray-7">
 				{{
@@ -62,18 +67,32 @@
 						v-for="block in doc.blocks"
 						:key="block.key"
 						class="flex break-inside-avoid items-start gap-2 py-0.5 text-p-base text-ink-gray-8"
-						:data-filled="showFill(doc) ? String(Boolean(block.filled)) : null"
+						:data-filled="
+							showFill(doc) ? String(stateOf(block) === 'done') : null
+						"
+						:data-state="showFill(doc) ? stateOf(block) : null"
 					>
-						<span
-							v-if="showFill(doc)"
-							class="mt-0.5 size-4 shrink-0"
-							:class="
-								block.filled
-									? 'lucide-circle-check text-ink-green-6'
-									: 'lucide-circle text-ink-gray-4'
-							"
-							aria-hidden="true"
-						/>
+						<!-- Each state a mark of its own shape, so none is told by
+						colour alone; the draft's dot is the bar's amber. -->
+						<template v-if="showFill(doc)">
+							<span
+								v-if="stateOf(block) === 'draft'"
+								class="mt-0.5 flex size-4 shrink-0 items-center justify-center"
+								aria-hidden="true"
+							>
+								<span class="size-2.5 rounded-full" :class="STATE_DOT.draft" />
+							</span>
+							<span
+								v-else
+								class="mt-0.5 size-4 shrink-0"
+								:class="
+									stateOf(block) === 'done'
+										? 'lucide-circle-check text-ink-green-6'
+										: 'lucide-circle text-ink-gray-4'
+								"
+								aria-hidden="true"
+							/>
+						</template>
 						<span
 							v-else
 							class="mt-2.5 size-1.5 shrink-0 rounded-full bg-surface-gray-5"
@@ -82,33 +101,43 @@
 						<span>
 							{{ block.title }}
 							<span v-if="showFill(doc)" class="sr-only">
-								—
-								{{
-									block.filled ? __('section filled') : __('not filled yet')
-								}}</span
+								— {{ STATE_WORDS[stateOf(block)]() }}</span
 							>
 						</span>
 					</li>
 				</ul>
 			</div>
-			<router-link
-				v-if="enrolled && doc.blocks_total"
-				:to="{
-					name: 'Document',
-					params: { courseName, artifact: doc.artifact },
-				}"
-				class="inline-block pt-1"
-			>
-				<Button variant="subtle" :label="__('Open the document')" />
-			</router-link>
+			<!-- The button is the link itself: a button inside a link is two
+			controls for one action. -->
+			<div v-if="enrolled && doc.blocks_total" class="pt-1">
+				<Button
+					variant="subtle"
+					:label="__('Open the document')"
+					:route="{
+						name: 'Document',
+						params: { courseName, artifact: doc.artifact },
+					}"
+				/>
+			</div>
 		</div>
 	</section>
 </template>
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import ProgressBar from '@/components/ProgressBar.vue'
-import type { ProgramDocument } from '@/utils/courseProgram'
+import DocProgress from '@/components/Documents/DocProgress.vue'
+import type {
+	ProgramDocument,
+	ProgramDocumentBlock,
+} from '@/utils/courseProgram'
+import {
+	AGENT_ADDED,
+	listedState,
+	STATE_DOT,
+	summaryProgress,
+	type SectionState,
+} from '@/utils/documentView'
+import { plural } from '@/utils/plural'
 
 // What the course leaves the student with (learning-services#340): for a
 // visitor its promise, for a student the document itself and how far it is.
@@ -120,14 +149,21 @@ const props = defineProps<{
 	enrolled: boolean
 }>()
 
-// The marks only for a student, and only where the server said which are
-// filled.
+// The marks only for a student, and only where the server said where the
+// sections stand.
 const showFill = (doc: ProgramDocument): boolean =>
 	props.enrolled &&
-	Boolean(doc.blocks?.some((block) => block.filled !== undefined))
+	Boolean(doc.blocks?.some((block) => listedState(block) !== null))
 
-const percent = (doc: ProgramDocument) =>
-	doc.blocks_total
-		? Math.round(((doc.blocks_filled ?? 0) / doc.blocks_total) * 100)
-		: 0
+// Each section by the state the bar above draws it with: a draft is not
+// «not filled yet» (learning-services#953). Only `filled` from an older
+// server: done or not.
+const stateOf = (block: ProgramDocumentBlock): SectionState =>
+	listedState(block) ?? 'empty'
+
+const STATE_WORDS: Record<SectionState, () => string> = {
+	done: () => __('section filled'),
+	draft: () => __('draft'),
+	empty: () => __('not filled yet'),
+}
 </script>
