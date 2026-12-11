@@ -23,6 +23,7 @@
 			<button
 				type="button"
 				class="doc-news-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
+				:aria-keyshortcuts="NEXT_NEW_KEYS"
 				@click="emit('next')"
 			>
 				<!-- On a phone the short label: with the full one both buttons
@@ -30,10 +31,13 @@
 					lines on a 360px phone. -->
 				<span class="sm:hidden">{{ __('Next') }}</span>
 				<span class="hidden sm:inline">{{ __('Next answer') }}</span>
-				<span
-					class="lucide-arrow-down hidden size-4 shrink-0 sm:block"
+				<!-- The page's shortcut, for a keyboard: from the answer a step
+					took the reader to, the bar is past the rest of the document. -->
+				<kbd
+					class="doc-news-key hidden shrink-0 sm:inline-block"
 					aria-hidden="true"
-				/>
+					>{{ nextNewShortcut }}</kbd
+				>
 			</button>
 			<button
 				type="button"
@@ -52,6 +56,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 import { plural } from '@/utils/plural'
 import { AGENT_NEWS_LEFT } from '@/utils/documentView'
+import { NEXT_NEW_KEYS, nextNewShortcut } from '@/utils/pageShortcut'
 
 // The next step of «Show one by one» (learning-services#953, design §1),
 // kept in reach while the student goes through what the agent wrote: the
@@ -101,6 +106,15 @@ onBeforeUnmount(() => port?.style.removeProperty('scroll-padding-block-end'))
 	border-radius: 0.5rem;
 	font-size: 0.875rem;
 	white-space: nowrap;
+}
+
+.doc-news-key {
+	padding: 0.0625rem 0.375rem;
+	border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+	border-radius: 0.25rem;
+	font-family: inherit;
+	font-size: 0.75rem;
+	opacity: 0.8;
 }
 
 .doc-news-control:focus-visible {

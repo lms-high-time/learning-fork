@@ -194,10 +194,15 @@
 						<button
 							type="button"
 							class="doc-page-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
+							:aria-keyshortcuts="NEXT_NEW_KEYS"
+							:aria-describedby="newsKeysId"
 							@click="showNextNew"
 						>
 							{{ __('Show one by one') }}
 						</button>
+						<span :id="newsKeysId" class="sr-only">{{
+							__('Next answer: {0}').format(nextNewShortcut)
+						}}</span>
 						<button
 							type="button"
 							class="doc-page-control border border-outline-blue-2 bg-surface-base text-ink-blue-9 hover:bg-surface-blue-2"
@@ -257,9 +262,16 @@
 
 <script setup lang="ts">
 import { computed, h, nextTick, ref, toRef, useId, watch } from 'vue'
-import { useResizeObserver } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { reachAnchor } from '@/utils/reachAnchor'
+import {
+	inDialog,
+	isNextNew,
+	NEXT_NEW_KEYS,
+	nextNewShortcut,
+	typing,
+} from '@/utils/pageShortcut'
 import {
 	Button,
 	createResource,
@@ -672,7 +684,22 @@ watch(
 
 const title = ref<HTMLElement | null>(null)
 const newsId = useId()
+const newsKeysId = useId()
 let lastShown: HTMLElement | null = null
+
+// From the keyboard the next step is out of reach: the focus is on the
+// answer just shown, the bar past the rest of the document. Alt+N (⌥N on a
+// Mac) takes it from anywhere on the page while there is news — but not
+// from a text field, where the key writes, nor from under a layer over the
+// page.
+useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+	if (!news.count.value || event.defaultPrevented || event.repeat) return
+	if (!isNextNew(event)) return
+	if (drawer.value && contentsOpen.value) return
+	if (inDialog(event.target) || typing(event.target)) return
+	event.preventDefault()
+	void showNextNew()
+})
 
 async function showNextNew() {
 	// An answer that shows the student's text, not the agent's, keeps its

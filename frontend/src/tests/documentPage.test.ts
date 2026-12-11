@@ -1398,6 +1398,94 @@ describe('new from the agent', () => {
 			await flushPromises()
 			expect(bar()).toBeNull()
 		})
+
+		// Codex review: from the answer a step took the reader to, the bar's
+		// buttons are past the rest of the document for a keyboard.
+		describe('Alt+N', () => {
+			const press = (
+				at: EventTarget,
+				init: KeyboardEventInit = { key: 'n', code: 'KeyN', altKey: true }
+			) => {
+				const event = new KeyboardEvent('keydown', {
+					bubbles: true,
+					cancelable: true,
+					...init,
+				})
+				at.dispatchEvent(event)
+				return event
+			}
+			const step = () =>
+				document
+					.getElementById(answerBoxId(answerId('handoffs', 'A1', 'step')))!
+					.querySelector('button')
+
+			it('takes the next step from the answer the last one reached', async () => {
+				await openPage()
+				const show = button('Show one by one')
+				expect(show.getAttribute('aria-keyshortcuts')).toBe('Alt+N')
+				expect(
+					document.getElementById(show.getAttribute('aria-describedby')!)!
+						.textContent
+				).toBe('Next answer: Alt+N')
+
+				expect(press(document.body).defaultPrevented).toBe(true)
+				await flushPromises()
+				const owner = document.getElementById(OWNER)!.querySelector('button')
+				expect(document.activeElement).toBe(owner)
+				expect(inBar('Next answer').getAttribute('aria-keyshortcuts')).toBe(
+					'Alt+N'
+				)
+				expect(bar()!.querySelector('kbd')!.textContent).toBe('Alt+N')
+
+				press(owner!)
+				await flushPromises()
+				expect(document.activeElement).toBe(step())
+				// A Mac's ⌥N writes a dead key; a Russian layout's N is «т».
+				press(step()!, { key: 'Dead', code: 'KeyN', altKey: true })
+				await flushPromises()
+				expect(document.activeElement).toBe(
+					document.getElementById(FIX)!.querySelector('button')
+				)
+				expect(seen).toHaveBeenCalledTimes(1)
+				expect(bar()).toBeNull()
+				// None left: the key is the page's no more.
+				expect(press(document.body).defaultPrevented).toBe(false)
+			})
+
+			it('leaves the key to a text field and to other modifiers', async () => {
+				await openPage()
+				answerOf('Кто отвечает')!.click()
+				await flushPromises()
+				const field = document.querySelector('textarea')!
+				expect(press(field).defaultPrevented).toBe(false)
+				expect(
+					press(document.body, {
+						key: 'n',
+						code: 'KeyN',
+						altKey: true,
+						ctrlKey: true,
+					}).defaultPrevented
+				).toBe(false)
+				expect(
+					press(document.body, { key: 'n', code: 'KeyN' }).defaultPrevented
+				).toBe(false)
+				await flushPromises()
+				expect(bar()).toBeNull()
+			})
+
+			it('is not the page’s under a dialog', async () => {
+				await openPage()
+				const dialog = document.createElement('div')
+				dialog.setAttribute('role', 'dialog')
+				dialog.setAttribute('aria-modal', 'true')
+				const inside = document.createElement('button')
+				dialog.append(inside)
+				document.body.append(dialog)
+				expect(press(inside).defaultPrevented).toBe(false)
+				await flushPromises()
+				expect(bar()).toBeNull()
+			})
+		})
 	})
 
 	// Codex review: an answer the agent rewrote after it was shown is new

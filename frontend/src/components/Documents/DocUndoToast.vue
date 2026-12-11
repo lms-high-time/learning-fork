@@ -73,7 +73,7 @@ export interface UndoOffer {
 <script setup lang="ts">
 import { onBeforeUnmount, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
-import { focusedElementOwnsLayer } from '@/composables/useFocusTrap'
+import { inDialog, isLetter, isMac, typing } from '@/utils/pageShortcut'
 
 // The course document's one «… · Return» (learning-services#920, design §3.5):
 // a newer offer takes the place of the last, as the page has one thing to
@@ -143,59 +143,13 @@ function close() {
 // page, past the whole document, and goes in eight seconds. Ctrl+Z (⌘Z on a
 // Mac) takes it from anywhere on the page — but not from a text field, whose own undo
 // the student means there.
-const isMac = /Mac|iPhone|iPad|iPod/i.test(
-	(navigator as Navigator & { userAgentData?: { platform?: string } })
-		.userAgentData?.platform ||
-		navigator.platform ||
-		navigator.userAgent
-)
 const shortcut = isMac ? '⌘Z' : 'Ctrl+Z'
-
-function typing(at: EventTarget | null) {
-	return (
-		at instanceof HTMLElement &&
-		(at.isContentEditable ||
-			at.closest('input, textarea, select, [contenteditable="true"]') !== null)
-	)
-}
-
-// A modal on the page and showing: the assistant panel stays mounted when
-// closed, hidden, its `aria-modal` kept.
-function showing(el: Element) {
-	for (let at: Element | null = el; at; at = at.parentElement)
-		if (
-			at instanceof HTMLElement &&
-			(at.hidden || getComputedStyle(at).display === 'none')
-		)
-			return false
-	return true
-}
-
-function inDialog(at: EventTarget | null) {
-	return (
-		focusedElementOwnsLayer() ||
-		(at instanceof Element &&
-			at.closest('[role="dialog"], [role="alertdialog"], dialog') !== null) ||
-		Array.from(
-			document.querySelectorAll('[aria-modal="true"], dialog[open]')
-		).some(showing)
-	)
-}
-
-// The Z key: by its letter, or where the layout gives it another (`я` on a
-// Russian one) by its place.
-const isZ = (event: KeyboardEvent) =>
-	event.key.toLowerCase() === 'z' ||
-	(event.code === 'KeyZ' && !/^[\x20-\x7e]$/.test(event.key))
 
 useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 	if (!props.offer || props.blocked || event.defaultPrevented) return
-	// Another layer over the page — the command palette, the downloads menu
-	// — owns the keys there: a return behind it would change the document out
-	// of sight. frappe-ui's dialogs and menus say no `aria-modal` and hold the
-	// focus inside: the key comes from in there.
+	// Another layer over the page owns the keys there (`inDialog`).
 	if (inDialog(event.target)) return
-	if (!isZ(event) || event.shiftKey || event.altKey) return
+	if (!isLetter(event, 'z') || event.shiftKey || event.altKey) return
 	if (!event.ctrlKey && !event.metaKey) return
 	if (typing(event.target)) return
 	event.preventDefault()

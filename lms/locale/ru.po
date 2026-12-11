@@ -12330,6 +12330,10 @@ msgstr "Новое от агента"
 msgid "Next answer"
 msgstr "Следующий ответ"
 
+#: frontend/src/pages/Documents/Document.vue
+msgid "Next answer: {0}"
+msgstr "Следующий ответ: {0}"
+
 #: frontend/src/composables/useAgentNews.ts
 msgid "Could not mark as seen"
 msgstr "Не удалось отметить просмотренными"
