@@ -9,6 +9,9 @@ import {
 } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
+import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import {
 	createMemoryHistory,
 	createRouter,
@@ -67,22 +70,28 @@ vi.mock('frappe-ui', async () => {
 		}),
 		// The trigger, and each option as a menu item with its description.
 		Dropdown: defineComponent({
-			props: { options: Array },
+			props: { options: Array, align: String },
 			setup:
 				(props, { slots }) =>
 				() =>
-					h('div', { 'data-testid': 'formats' }, [
+					h('div', { 'data-testid': 'formats', 'data-align': props.align }, [
 						slots.default?.(),
 						...(
 							props.options as {
 								label: string
 								description: string
+								icon: string
 								onClick: () => void
 							}[]
 						).map((option) =>
 							h(
 								'button',
-								{ type: 'button', role: 'menuitem', onClick: option.onClick },
+								{
+									type: 'button',
+									role: 'menuitem',
+									'data-icon': option.icon,
+									onClick: option.onClick,
+								},
 								[h('span', option.label), h('small', option.description)]
 							)
 						),
@@ -95,6 +104,7 @@ import { hold, server } from './helpers/fakeResource'
 import DocumentPreview from '@/pages/Documents/DocumentPreview.vue'
 import { routes } from '@/routes'
 
+const require = createRequire(import.meta.url)
 const PREVIEW = 'lms_frappe_app.www.artifacts.preview'
 const SHEET =
 	'<!doctype html><html><body><article class="sheet">Лист</article></body></html>'
@@ -230,12 +240,62 @@ describe('the document preview', () => {
 		Object.defineProperty(frame, 'contentDocument', {
 			configurable: true,
 			value: {
-				documentElement: { getBoundingClientRect: () => ({ height: 1234.4 }) },
+				documentElement: {
+					style: {},
+					getBoundingClientRect: () => ({ height: 1234.4 }),
+				},
 			},
 		})
 		frame.dispatchEvent(new Event('load'))
 		await flushPromises()
 		expect(frame.style.height).toBe('1235px')
+	})
+
+	// Seen on the stand: narrowed, the sheet grew its own scrollbar, was
+	// measured in the width the bar left — taller than it is — and nothing
+	// measured it again once the bar went. jsdom lays nothing out: the sheet
+	// here is taller while it may scroll, as the browser's was.
+	it('measures the sheet with no scrollbar of its own', async () => {
+		await openPreview()
+		const frame = sheet()!
+		const root = {
+			style: {} as Record<string, string>,
+			getBoundingClientRect: () => ({
+				height: root.style.overflow === 'hidden' ? 4396 : 4440,
+			}),
+		}
+		Object.defineProperty(frame, 'contentDocument', {
+			configurable: true,
+			value: { documentElement: root },
+		})
+		frame.dispatchEvent(new Event('load'))
+		await flushPromises()
+		expect(root.style.overflow).toBe('hidden')
+		expect(frame.style.height).toBe('4396px')
+	})
+
+	// A name the icon set lacks is drawn as an empty circle.
+	it('names each other format by an icon the set has', async () => {
+		await openPreview()
+		const icons = Array.from(
+			document.querySelectorAll('[data-testid="formats"] [role="menuitem"]')
+		).map((item) => item.getAttribute('data-icon')!)
+		expect(icons).toEqual(['lucide-file-spreadsheet', 'lucide-file-text'])
+		const lucide = dirname(require.resolve('lucide-static/package.json'))
+		for (const icon of icons)
+			expect(
+				existsSync(join(lucide, 'icons', `${icon.slice('lucide-'.length)}.svg`))
+			).toBe(true)
+	})
+
+	// Aligned to the button's right edge, the menu ran left over the sidebar.
+	it('opens the other formats from the button’s left edge', async () => {
+		await openPreview()
+		expect(
+			document
+				.querySelector('[data-testid="formats"]')!
+				.getAttribute('data-align')
+		).toBe('start')
 	})
 
 	it('downloads the PDF in the space of the sheet', async () => {

@@ -21,7 +21,10 @@
 					{{ __('This is how the recipient will see the document') }}
 				</p>
 				<template v-if="state === 'ready'">
-					<Dropdown :options="formats" align="end">
+					<!-- From the button's left edge: aligned to its right, the menu
+						ran left over the sidebar on a tablet. Near the screen's
+						edge reka moves it back inside. -->
+					<Dropdown :options="formats" align="start">
 						<Button variant="outline" class="preview-bar-quiet">
 							{{ __('Other formats') }}
 							<template #suffix>
@@ -136,6 +139,15 @@ const html = computed(() => sheet.data.value?.html ?? '')
 // narrower sheet wraps into more lines. The html element's own height, not
 // its `scrollHeight`, which is never less than the frame: once grown, the
 // frame would never shrink back.
+//
+// Why the sheet's own scrollbar is turned off: narrowed, the sheet is
+// taller than the frame until the frame is given its new height, so it
+// grew a scrollbar and was measured in the width that bar left — taller
+// than it is. The new height took the bar away and the sheet reflowed
+// wider, but the frame's own width had not changed, so nothing measured it
+// again: on the stand the frame stayed 45–230px too tall. With no bar the
+// sheet is always laid out at the frame's width. Only how the frame
+// scrolls is touched, not the sheet; a wheel over it scrolls the page.
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const frameHeight = ref<number | null>(null)
@@ -143,6 +155,7 @@ const frameHeight = ref<number | null>(null)
 function measure() {
 	const root = frame.value?.contentDocument?.documentElement
 	if (!root) return
+	root.style.overflow = 'hidden'
 	const height = Math.ceil(root.getBoundingClientRect().height)
 	if (height > 0) frameHeight.value = height
 }
@@ -199,13 +212,13 @@ const formats = computed(() => [
 	{
 		label: __('Excel workbook (.xlsx)'),
 		description: __('Keep working on it as a spreadsheet'),
-		icon: 'sheet',
+		icon: 'lucide-file-spreadsheet',
 		onClick: () => download('xlsx'),
 	},
 	{
 		label: __('Markdown (.md)'),
 		description: __('Paste into notes or a wiki as plain text'),
-		icon: 'file-text',
+		icon: 'lucide-file-text',
 		onClick: () => download('md'),
 	},
 ])
