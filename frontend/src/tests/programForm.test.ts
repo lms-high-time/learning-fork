@@ -281,6 +281,18 @@ describe('ProgramForm as a route', () => {
 		expect(setValueSubmit).not.toHaveBeenCalled()
 	})
 
+	it('creates with the typed title and leaves the docname to the server', async () => {
+		// learning-services#948: the docname is a slug with a code from the
+		// server's autoname hook, so the form sends only the title.
+		const { wrapper } = await deepLink('new')
+		await wrapper.find('input[type="text"]').setValue('Своя команда')
+		await wrapper.find('[data-testid="program-save"]').trigger('click')
+
+		const payload = insertSubmit.mock.calls[0][0]
+		expect(payload.title).toBe('Своя команда')
+		expect(payload.name).toBeUndefined()
+	})
+
 	it('replaces rather than pushes on save, so Back reaches the list', async () => {
 		const router = makeRouter()
 		await router.push({ name: 'Programs' })
@@ -387,6 +399,25 @@ describe('ProgramForm as a route', () => {
 			expect(
 				(wrapper.find('input[type="text"]').element as HTMLInputElement).value
 			).toBe('data-science')
+		})
+
+		it('edits the title, not the docname, when they differ', async () => {
+			const { wrapper } = await deepLink('svoya-komanda-k3f9')
+			resources.docs[0].answer({
+				name: 'svoya-komanda-k3f9',
+				title: 'Своя команда',
+				published: 1,
+				enforce_course_order: 1,
+			})
+			await flushPromises()
+			const input = wrapper.find('input[type="text"]')
+			expect((input.element as HTMLInputElement).value).toBe('Своя команда')
+
+			await input.setValue('Своя команда: нанять и ввести')
+			await wrapper.find('[data-testid="program-save"]').trigger('click')
+			const payload = setValueSubmit.mock.calls[0][0]
+			expect(payload.name).toBe('svoya-komanda-k3f9')
+			expect(payload.title).toBe('Своя команда: нанять и ввести')
 		})
 
 		it('loads both child tables on mount, with no prop change to trigger it (C3)', async () => {

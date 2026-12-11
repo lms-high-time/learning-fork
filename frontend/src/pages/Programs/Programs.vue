@@ -56,7 +56,7 @@
 				class="block w-full cursor-pointer space-y-2 rounded-md border p-3 text-start hover:border-outline-gray-3"
 			>
 				<div class="text-lg-semibold text-ink-gray-9">
-					{{ row.name }}
+					{{ row.title || row.name }}
 				</div>
 				<div class="flex items-center gap-x-2 text-ink-gray-7">
 					<span class="lucide-book-open size-4" />
