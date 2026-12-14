@@ -2,7 +2,11 @@
 	<div v-if="visible" :id="answerBoxId(id)" ref="root" class="doc-answer-box">
 		<!-- Read, the answer goes by its short label; open, by the question
 			it answers, in full: the field is labelled by this line. -->
-		<p :id="labelId" class="doc-answer-label mb-1 text-ink-gray-7">
+		<p
+			:id="labelId"
+			class="doc-answer-label mb-1 text-ink-gray-7"
+			:class="{ 'has-mark': filled && !editing, 'is-saving': saving }"
+		>
 			{{ editing ? question : label }}
 		</p>
 		<span
@@ -106,16 +110,18 @@
 			<span class="min-w-0 flex-1 whitespace-pre-line break-words">{{
 				shown
 			}}</span>
-			<span
-				v-if="saving"
-				class="mt-1.5 shrink-0 font-sans text-p-xs text-ink-gray-6"
-				>{{ __('Saving…') }}</span
-			>
-			<span
-				v-else
-				class="doc-answer-pen lucide-pencil mt-1.5 size-4 shrink-0 text-ink-blue-8"
-				aria-hidden="true"
-			/>
+			<!-- Part of the answer's button wherever it shows: on a phone it
+				stands on the label's line (see `.doc-answer-mark`). -->
+			<span class="doc-answer-mark">
+				<span v-if="saving" class="font-sans text-p-xs text-ink-gray-6">{{
+					__('Saving…')
+				}}</span>
+				<span
+					v-else
+					class="doc-answer-pen lucide-pencil size-4 text-ink-blue-8"
+					aria-hidden="true"
+				/>
+			</span>
 		</button>
 
 		<!-- Named by its visible text, then the question: the text starts the
@@ -467,7 +473,44 @@ onMounted(() => {
    to it too; the section's heading and the cards keep the article's
    width. */
 .doc-answer-box {
+	position: relative;
 	max-width: 41rem;
+}
+
+/* Beside the text, level with its first line. */
+.doc-answer-mark {
+	display: flex;
+	flex-shrink: 0;
+	margin-top: 0.375rem;
+	white-space: nowrap;
+}
+
+/* On a phone the pencil (and «Saving…») leaves the text's line for the
+   label's, at its end; the text takes the whole width. It is still inside
+   the answer's button: one control an answer, the same focus and tab
+   order, and a press on it opens the answer. Its box is 40px high and at
+   least 40px wide, centred on the label's 20px line, for a finger.
+   Why: at 390px the pencil and its gap took 26px of some 350, and a line
+   of the answer came out at about 32 characters (#960). */
+@media (max-width: 639px) {
+	.doc-answer-mark {
+		position: absolute;
+		top: -0.625rem;
+		inset-inline-end: 0;
+		align-items: center;
+		justify-content: flex-end;
+		min-width: 2.5rem;
+		height: 2.5rem;
+		margin-top: 0;
+	}
+
+	.doc-answer-label.has-mark {
+		padding-inline-end: 2.5rem;
+	}
+
+	.doc-answer-label.has-mark.is-saving {
+		padding-inline-end: 5.5rem;
+	}
 }
 
 .doc-answer-text {

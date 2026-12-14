@@ -405,8 +405,20 @@ describe('DocAnswer', () => {
 		const text = button.findAll('span').find((s) => s.text() !== '')!
 		expect(text.text()).toBe('Марина\nи Олег')
 		expect(text.classes()).toContain('whitespace-pre-line')
-		const icon = button.findAll('span').find((s) => s.text() === '')!
+		const icon = button.get('.doc-answer-pen')
 		expect(icon.attributes('aria-hidden')).toBe('true')
+	})
+
+	it('keeps the pencil inside the answer’s one button, and opens from it', async () => {
+		// On a phone CSS moves the pencil to the label's line; it stays the
+		// answer's button, so the focus and the tab order do not change.
+		const { view } = answer()
+		const button = answerButton(view)
+		expect(view.findAll('button')).toHaveLength(1)
+		expect(button.find('.doc-answer-mark .doc-answer-pen').exists()).toBe(true)
+		await button.get('.doc-answer-pen').trigger('click')
+		await flushPromises()
+		expect(editor.editing.value).toBe(OWNER)
 	})
 
 	it('reads under its short label, and opens under the question in full', async () => {
