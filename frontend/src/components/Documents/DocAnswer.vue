@@ -488,20 +488,23 @@ onMounted(() => {
 /* On a phone the pencil (and «Saving…») leaves the text's line for the
    label's, at its end; the text takes the whole width. It is still inside
    the answer's button: one control an answer, the same focus and tab
-   order, and a press on it opens the answer. Its box is 40px high and at
-   least 40px wide, centred on the label's 20px line, for a finger.
+   order, and a press on it opens the answer. Its box is at least 40px by
+   40px for a finger, from the label's top down over the text's first
+   line (the same button); the icon in it sits on the label's 20px line.
+   Not reaching above the label: a card's title button is 4px over it.
    Why: at 390px the pencil and its gap took 26px of some 350, and a line
    of the answer came out at about 32 characters (#960). */
 @media (max-width: 639px) {
 	.doc-answer-mark {
 		position: absolute;
-		top: -0.625rem;
+		top: 0;
 		inset-inline-end: 0;
 		align-items: center;
 		justify-content: flex-end;
 		min-width: 2.5rem;
 		height: 2.5rem;
 		margin-top: 0;
+		padding-bottom: 1.25rem;
 	}
 
 	.doc-answer-label.has-mark {
