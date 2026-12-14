@@ -435,8 +435,10 @@ onMounted(() => {
 /* The document's font: an answer reads as a paragraph of it (design §1). */
 .doc-answer-serif {
 	font-family: 'Literata', Georgia, serif;
-	/* The app's 420 is tuned for Inter; on Literata it reads as bold and an
-	   answer outweighed the heading above it. */
+	/* Literata's own 400 file (index.css), lighter than the 500 the
+	   headings take: the answer is text to read, not a title. Set rather
+	   than inherited: the app's 420 would land on the same file today, but
+	   only by the ranges' cut at 449. */
 	font-weight: 400;
 }
 
