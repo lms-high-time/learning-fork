@@ -1,6 +1,10 @@
 <template>
 	<div v-if="visible" :id="answerBoxId(id)" ref="root" class="doc-answer-box">
-		<p :id="labelId" class="mb-1 text-p-sm text-ink-gray-6">{{ label }}</p>
+		<!-- Read, the answer goes by its short label; open, by the question
+			it answers, in full: the field is labelled by this line. -->
+		<p :id="labelId" class="doc-answer-label mb-1 text-ink-gray-7">
+			{{ editing ? question : label }}
+		</p>
 		<span
 			v-if="isNew"
 			:id="newId"
@@ -175,8 +179,14 @@ import { usePointerPress } from '@/composables/usePointerPress'
 const props = defineProps<{
 	/** The answer's id, `answerId(block, record, column)`. */
 	id: string
-	/** The question. */
+	/** The answer's label as a reader sees it, `shortLabel(column)`. */
 	label: string
+	/**
+	 * The question in full, `column.title`: it labels the open field, as
+	 * what the student is answering. The same text as `label` for a
+	 * question with nothing to cut, and then shown once all the same.
+	 */
+	question: string
 	/** The answer as the document holds it. */
 	value: string
 	/** Required now: always, or by a condition that has fired. */
@@ -440,6 +450,14 @@ onMounted(() => {
 	   than inherited: the app's 420 would land on the same file today, but
 	   only by the ranges' cut at 449. */
 	font-weight: 400;
+}
+
+/* The label is quieter than the answer and heavier than the page's small
+   print: it names, the answer is what is read (#960). */
+.doc-answer-label {
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.25rem;
 }
 
 /* A line of an answer holds 60–72 characters of Russian text at 17px: past

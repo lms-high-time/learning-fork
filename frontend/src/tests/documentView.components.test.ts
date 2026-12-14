@@ -29,6 +29,7 @@ import {
 	recordsOf,
 } from '@/utils/documentView'
 import {
+	answerBoxId,
 	answerFieldId,
 	answerId,
 	useAnswerEditor,
@@ -262,6 +263,8 @@ function answer(
 		condition: string | null
 		showEmpty: boolean
 		isNew: boolean
+		label: string
+		question: string
 	}> = {}
 ) {
 	const id = props.id ?? OWNER
@@ -271,6 +274,7 @@ function answer(
 			h(DocAnswer, {
 				id,
 				label: LABEL[id],
+				question: LABEL[id],
 				required: true,
 				condition: null,
 				showEmpty: false,
@@ -403,6 +407,27 @@ describe('DocAnswer', () => {
 		expect(text.classes()).toContain('whitespace-pre-line')
 		const icon = button.findAll('span').find((s) => s.text() === '')!
 		expect(icon.attributes('aria-hidden')).toBe('true')
+	})
+
+	it('reads under its short label, and opens under the question in full', async () => {
+		const label = 'Кто отвечает'
+		const question = 'Кто отвечает: имя и роль того, кто держит договорённость'
+		const { view } = answer({ label, question })
+		const line = view.get('p')
+		expect(line.text()).toBe(label)
+		expect(view.text()).not.toContain(question)
+		expect(ids(answerButton(view), 'aria-describedby')).toContain(
+			line.attributes('id')
+		)
+		await openAnswer(view)
+		// One line, now the question: the short label is not repeated.
+		expect(view.get('p').text()).toBe(question)
+		expect(view.text()).not.toContain(`${label}${question}`)
+		const named = field(view).getAttribute('aria-labelledby')!
+		expect(document.getElementById(named)?.textContent?.trim()).toBe(question)
+		// Closed, it goes back to its label.
+		await key(field(view), { key: 'Escape' })
+		expect(view.get('p').text()).toBe(label)
 	})
 
 	it('describes an answer new from the agent by its label too', () => {
@@ -1352,6 +1377,37 @@ describe('DocRecord', () => {
 		expect(paired(long)).toBe(false)
 		expect(paired('Сбой')).toBe(true)
 		expect(paired('Звонит')).toBe(true)
+	})
+
+	it('labels an answer short to read and opens it under the full question', async () => {
+		const { view } = record('A1')
+		const what = answerId('handoffs', 'A1', 'what')
+		const box = view.get(`#${answerBoxId(what)}`)
+		expect(box.get('p').text()).toBe('Что передаёт')
+		expect(box.text()).not.toContain('предмет передачи')
+		editor.open(what)
+		await flushPromises()
+		const question = 'Что передаёт: предмет передачи'
+		expect(box.get('p').text()).toBe(question)
+		const named = field(view).getAttribute('aria-labelledby')!
+		expect(document.getElementById(named)?.textContent?.trim()).toBe(question)
+	})
+
+	it('names the gap its line opens by the short label', () => {
+		const block = handoffs()
+		block.items[0] = { ...block.items[0], who: '' }
+		block.columns = block.columns.map((c) =>
+			c.key === 'who' ? { ...c, title: 'Кто передаёт: имя и роль' } : c
+		)
+		withSections(block)
+		const { view } = record('A1')
+		const line = view
+			.findAll('button')
+			.find((b) => b.text() === 'Add an answer')!
+		const name = ids(line, 'aria-labelledby')
+			.map((id) => document.getElementById(id)?.textContent?.trim())
+			.join(' ')
+		expect(name).toBe('Add an answer Кто передаёт — Untitled')
 	})
 
 	it('sets a «one» section’s answers in a column, unpaired', () => {

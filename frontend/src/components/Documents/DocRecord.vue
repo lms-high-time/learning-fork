@@ -103,6 +103,7 @@
 								:key="answer.id"
 								:class="{ 'doc-record-pair': paired.has(answer.id) }"
 								:label="answer.label"
+								:question="answer.column.title"
 								:value="answer.value"
 								:required="answer.required"
 								:condition="answer.condition"
@@ -300,7 +301,7 @@ const answers = computed<Answer[]>(() =>
 		return {
 			id: answerId(props.block.key, props.record.id, column.key),
 			column,
-			label: column.title,
+			label: shortLabel(column),
 			value: String(values.value[column.key] ?? ''),
 			required,
 			// Only a condition that fired is named: an answer not required
@@ -485,10 +486,14 @@ function toggle() {
 	if (!holds.value) open.value = false
 }
 
-// The first gap's question and the record it is in — a row's title, a «one»
-// section's own: two records may miss the same question first.
+// The first gap's label, as the gaps panel names it, and the record it is
+// in — a row's title, a «one» section's own: two records may miss the same
+// question first.
 const gapName = computed(() =>
-	__('{0} — {1}').format(missing.value[0]?.title ?? '', title.value)
+	__('{0} — {1}').format(
+		missing.value[0] ? shortLabel(missing.value[0]) : '',
+		title.value
+	)
 )
 
 function answerGap() {
