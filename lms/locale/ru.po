@@ -10132,10 +10132,6 @@ msgid "Fill in"
 msgstr "Заполнить"
 
 #: frontend/src/pages/Documents/Document.vue
-msgid "Filled {0} of {1}"
-msgstr "Заполнено {0} из {1}"
-
-#: frontend/src/pages/Documents/Document.vue
 msgid "Link"
 msgstr "Ссылка"
 
@@ -11279,10 +11275,6 @@ msgstr "Курс: {0}"
 msgid "Changed {0}, {1}"
 msgstr "Изменён {0}, {1}"
 
-#: frontend/src/components/Documents/DocumentRow.vue
-msgid "Document is complete"
-msgstr "Документ собран"
-
 #: frontend/src/pages/Agent/Agent.vue
 msgid "The platform application is open under AGPL-3.0:"
 msgstr "Приложение платформы открыто под AGPL-3.0:"
@@ -12109,6 +12101,7 @@ msgstr "Цепочка шагов"
 
 #: frontend/src/components/Documents/DocSection.vue
 #: frontend/src/components/Documents/DocOutline.vue
+#: frontend/src/components/CourseDocumentCard.vue
 msgid "draft"
 msgstr "черновик"
 
@@ -12175,6 +12168,10 @@ msgstr "Содержание"
 #: frontend/src/components/Documents/DocOutline.vue
 msgid "Close contents"
 msgstr "Закрыть содержание"
+
+#: frontend/src/components/Documents/DocProgress.vue
+msgid "{0} in draft"
+msgstr "{0} в черновике"
 
 #: frontend/src/utils/documentView.ts
 msgid "Done {0} of {1} section"
@@ -12267,3 +12264,76 @@ msgstr "Не удалось показать документ. Проверьт�
 #: frontend/src/pages/Documents/DocumentPreview.vue
 msgid "Preparing PDF…"
 msgstr "Готовим PDF…"
+
+#: frontend/src/utils/documentView.ts
+msgid "Since your last visit, the agent added {0} answer."
+msgstr "С вашего прошлого визита агент дописал {0} ответ."
+
+#: frontend/src/utils/documentView.ts
+msgid "Since your last visit, the agent added {0} answers. [few]"
+msgstr "С вашего прошлого визита агент дописал {0} ответа."
+
+#: frontend/src/utils/documentView.ts
+msgid "Since your last visit, the agent added {0} answers. [many]"
+msgstr "С вашего прошлого визита агент дописал {0} ответов."
+
+#: frontend/src/utils/documentView.ts
+msgid "Since your last visit, the agent added {0} answers."
+msgstr "С вашего прошлого визита агент дописал {0} ответа."
+
+#: frontend/src/utils/documentView.ts
+msgid "New from the agent: {0} answer left"
+msgstr "Новое от агента: остался {0} ответ"
+
+#: frontend/src/utils/documentView.ts
+msgid "New from the agent: {0} answers left [few]"
+msgstr "Новое от агента: осталось {0} ответа"
+
+#: frontend/src/utils/documentView.ts
+msgid "New from the agent: {0} answers left [many]"
+msgstr "Новое от агента: осталось {0} ответов"
+
+#: frontend/src/utils/documentView.ts
+msgid "New from the agent: {0} answers left"
+msgstr "Новое от агента: осталось {0} ответа"
+
+#: frontend/src/utils/documentView.ts
+msgid "The agent added {0} answer"
+msgstr "Агент дописал {0} ответ"
+
+#: frontend/src/utils/documentView.ts
+msgid "The agent added {0} answers [few]"
+msgstr "Агент дописал {0} ответа"
+
+#: frontend/src/utils/documentView.ts
+msgid "The agent added {0} answers [many]"
+msgstr "Агент дописал {0} ответов"
+
+#: frontend/src/utils/documentView.ts
+msgid "The agent added {0} answers"
+msgstr "Агент дописал {0} ответа"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Show one by one"
+msgstr "Показать по очереди"
+
+#: frontend/src/pages/Documents/Document.vue
+#: frontend/src/components/Documents/DocNewsBar.vue
+msgid "Mark as seen"
+msgstr "Отметить просмотренными"
+
+#: frontend/src/components/Documents/DocNewsBar.vue
+msgid "New from the agent"
+msgstr "Новое от агента"
+
+#: frontend/src/components/Documents/DocNewsBar.vue
+msgid "Next answer"
+msgstr "Следующий ответ"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Next answer: {0}"
+msgstr "Следующий ответ: {0}"
+
+#: frontend/src/composables/useAgentNews.ts
+msgid "Could not mark as seen"
+msgstr "Не удалось отметить просмотренными"

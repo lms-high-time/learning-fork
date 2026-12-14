@@ -167,30 +167,121 @@ export const STATE_DOT: Record<SectionState, string> = {
 	empty: 'bg-surface-gray-4',
 }
 
+/** One section's segment in the bar; `title` is empty when unknown. */
+export interface ProgressSegment {
+	key: string
+	title: string
+	state: SectionState
+}
+
 /** How far the document is: the head's line and its bar, a segment a section. */
 export interface DocumentProgress {
 	done: number
 	total: number
-	segments: { key: string; title: string; state: SectionState }[]
+	segments: ProgressSegment[]
 }
+
+/** The count is the done segments: the line and the bar can't disagree. */
+const progressOf = (segments: ProgressSegment[]): DocumentProgress => ({
+	done: segments.filter((s) => s.state === 'done').length,
+	total: segments.length,
+	segments,
+})
 
 /**
  * «Done 3 of 6 sections» with a segment per section in document order. Done
  * is the server's word, as everywhere; a draft is counted only in its
- * segment's colour. The list of documents says the same in the same words
- * (design §8).
+ * segment's colour. The list of documents and the course page's card say the
+ * same in the same words (design §8).
  */
 export function documentProgress(blocks: DocBlock[]): DocumentProgress {
-	const segments = blocks.map((block) => ({
-		key: block.key,
-		title: block.title,
-		state: sectionState(block),
-	}))
-	return {
-		done: segments.filter((s) => s.state === 'done').length,
-		total: segments.length,
-		segments,
-	}
+	return progressOf(
+		blocks.map((block) => ({
+			key: block.key,
+			title: block.title,
+			state: sectionState(block),
+		}))
+	)
+}
+
+/** A section as a list of documents sends it: its state, or only `filled`. */
+export interface ListedSection {
+	key: string
+	title: string
+	state?: string
+	filled?: boolean
+}
+
+const STATES: readonly string[] = ['done', 'draft', 'empty']
+const isState = (state: unknown): state is SectionState =>
+	typeof state === 'string' && STATES.includes(state)
+
+/**
+ * Where a section a list sent stands: the server's `state`, the head's rule
+ * worked out on its side; with only `filled`, done or not started. Null when
+ * the server said neither — to a visitor, or before it counts the viewer
+ * enrolled.
+ * Why: a server from before `state` (on the way out) says which sections are
+ * done, not whether the rest hold a draft.
+ */
+export function listedState(
+	section: Pick<ListedSection, 'state' | 'filled'>
+): SectionState | null {
+	if (isState(section.state)) return section.state
+	if (section.filled === undefined) return null
+	return section.filled ? 'done' : 'empty'
+}
+
+/**
+ * The same line and bar from the sections a list sent, in order: «My
+ * documents» and the course page (learning-services#953), each section by
+ * `listedState`.
+ */
+export function sectionsProgress(sections: ListedSection[]): DocumentProgress {
+	return progressOf(
+		sections.map((section) => ({
+			key: section.key,
+			title: section.title,
+			state: listedState(section) ?? 'empty',
+		}))
+	)
+}
+
+/**
+ * The same line and bar from two numbers.
+ * Why: a server from before the sections' states (on the way out) sends how
+ * many sections are done, not which ones nor whether the rest hold a draft
+ * (learning-services#953). The done segments go first and the rest read as
+ * not started: the count agrees with the document's head, the colours can't
+ * show a draft.
+ */
+export function countsProgress(done: number, total: number): DocumentProgress {
+	const all = Math.max(0, Math.floor(total))
+	const finished = Math.min(all, Math.max(0, Math.floor(done)))
+	return progressOf(
+		Array.from({ length: all }, (_, index) => ({
+			key: String(index),
+			title: '',
+			state: index < finished ? 'done' : 'empty',
+		}))
+	)
+}
+
+/**
+ * How far a listed document is: by its sections where each says where it
+ * stands, by the counts otherwise.
+ */
+export function summaryProgress(doc: {
+	blocks_filled?: number
+	blocks_total?: number
+	blocks?: ListedSection[]
+}): DocumentProgress {
+	const sections = doc.blocks ?? []
+	const told = (section: ListedSection) =>
+		isState(section.state) || typeof section.filled === 'boolean'
+	return sections.length && sections.every(told)
+		? sectionsProgress(sections)
+		: countsProgress(doc.blocks_filled ?? 0, doc.blocks_total ?? 0)
 }
 
 /** «Готово 3 из 6 разделов»: the noun goes with the total. */
@@ -206,6 +297,33 @@ export const doneText = (progress: DocumentProgress): string =>
 		String(progress.done),
 		String(progress.total)
 	)
+
+/**
+ * The document's banner: what the agent wrote since the student last looked
+ * (learning-services#953, design §1).
+ */
+export const AGENT_NEWS: PluralForms = {
+	one: 'Since your last visit, the agent added {0} answer.',
+	few: 'Since your last visit, the agent added {0} answers. [few]',
+	many: 'Since your last visit, the agent added {0} answers. [many]',
+	other: 'Since your last visit, the agent added {0} answers.',
+}
+
+/** The banner's count again, in the bar the page keeps while they are taken one by one. */
+export const AGENT_NEWS_LEFT: PluralForms = {
+	one: 'New from the agent: {0} answer left',
+	few: 'New from the agent: {0} answers left [few]',
+	many: 'New from the agent: {0} answers left [many]',
+	other: 'New from the agent: {0} answers left',
+}
+
+/** The same in «My documents» and on the course page (design §8). */
+export const AGENT_ADDED: PluralForms = {
+	one: 'The agent added {0} answer',
+	few: 'The agent added {0} answers [few]',
+	many: 'The agent added {0} answers [many]',
+	other: 'The agent added {0} answers',
+}
 
 /** A record with required answers still empty: one line of the gaps panel. */
 export interface Gap {

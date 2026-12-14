@@ -58,8 +58,15 @@ export const answerId = (block: string, record: string, column: string) =>
  * hyphens stay; every other character, `_` included, is written as `_hex_`:
  * the id is unique per answer and safe in a CSS selector as well.
  */
-export const answerFieldId = (id: string) =>
-	'answer-' +
+export const answerFieldId = (id: string) => 'answer-' + safeId(id)
+
+/**
+ * The element id of an answer as it shows, open or not, for the page to
+ * take the reader to it (the agent's new answers, one by one).
+ */
+export const answerBoxId = (id: string) => 'reply-' + safeId(id)
+
+const safeId = (id: string) =>
 	Array.from(id, (ch) =>
 		/[A-Za-z0-9-]/.test(ch) ? ch : `_${ch.codePointAt(0)!.toString(16)}_`
 	).join('')
