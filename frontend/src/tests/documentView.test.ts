@@ -18,9 +18,11 @@ import {
 	type Gap,
 	missingOf,
 	nextEmptySection,
+	pairedAnswers,
 	questionGroups,
 	recordsOf,
 	sectionState,
+	SHORT_ANSWER,
 	shortLabel,
 } from '@/utils/documentView'
 
@@ -126,6 +128,52 @@ describe('short labels', () => {
 		expect(shortLabel({ key: 'x', title: ': странно', required: true })).toBe(
 			': странно'
 		)
+	})
+})
+
+describe('pairs of short answers in a card', () => {
+	const long =
+		'Менеджер пересылал заявку в чат производства, а технолог переспрашивал замеры'
+
+	it('sets two short answers side by side', () => {
+		expect(pairedAnswers(['Анна', '15 января'])).toEqual([true, true])
+	})
+
+	it('gives a long answer the card’s width, and its short neighbour too', () => {
+		expect(pairedAnswers(['Анна', long, '15 января'])).toEqual([
+			false,
+			false,
+			false,
+		])
+		expect(pairedAnswers([long, 'Анна', 'Склад'])).toEqual([false, true, true])
+	})
+
+	it('pairs from the start: the third of three short answers stands alone', () => {
+		expect(pairedAnswers(['Анна', 'Склад', 'Цех'])).toEqual([true, true, false])
+		expect(pairedAnswers(['a', 'b', 'c', 'd'])).toEqual([
+			true,
+			true,
+			true,
+			true,
+		])
+	})
+
+	it('counts characters up to the limit, and a line break as long', () => {
+		const limit = 'я'.repeat(SHORT_ANSWER)
+		expect(pairedAnswers([limit, 'Анна'])).toEqual([true, true])
+		expect(pairedAnswers([limit + 'я', 'Анна'])).toEqual([false, false])
+		expect(pairedAnswers(['Анна\nСклад', 'Цех'])).toEqual([false, false])
+		// Surrounding spaces and newlines are not the answer's.
+		expect(pairedAnswers(['  Анна\n', 'Цех'])).toEqual([true, true])
+	})
+
+	it('pairs empty answers as short ones', () => {
+		expect(pairedAnswers(['', ''])).toEqual([true, true])
+	})
+
+	it('leaves a single answer and none alone', () => {
+		expect(pairedAnswers(['Анна'])).toEqual([false])
+		expect(pairedAnswers([])).toEqual([])
 	})
 })
 

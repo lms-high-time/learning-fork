@@ -1333,6 +1333,33 @@ describe('DocRecord', () => {
 		expect(quiet.text()).not.toContain('· required')
 	})
 
+	it('pairs short answers in a card and gives a long one its width', () => {
+		const block = handoffs()
+		const long =
+			'Замеры, фото объекта и план помещения, без них технолог не начинает расчёт'
+		block.items[0] = { ...block.items[0], what: long }
+		withSections(block)
+		const { view } = record('A1')
+		const paired = (text: string) =>
+			view
+				.findAll('.doc-record-grid > div')
+				.find((box) => box.text().includes(text))!
+				.classes()
+				.includes('doc-record-pair')
+		// «Кто» stands alone: its neighbour is long. The empty «Причина» is
+		// hidden and takes no place: «Вид сбоя» pairs with «Заметка».
+		expect(paired('Марина')).toBe(false)
+		expect(paired(long)).toBe(false)
+		expect(paired('Сбой')).toBe(true)
+		expect(paired('Звонит')).toBe(true)
+	})
+
+	it('sets a «one» section’s answers in a column, unpaired', () => {
+		const { view } = record(ONE_RECORD, { block: 'deal' })
+		expect(view.find('.doc-record-grid').exists()).toBe(false)
+		expect(view.find('.doc-record-pair').exists()).toBe(false)
+	})
+
 	it('shows a «one» section as its answers in a column, with no card', () => {
 		const { view } = record(ONE_RECORD, { block: 'deal', showEmpty: true })
 		expect(view.find('h3').exists()).toBe(false)

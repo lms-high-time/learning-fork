@@ -1,5 +1,5 @@
 <template>
-	<div v-if="visible" :id="answerBoxId(id)" ref="root">
+	<div v-if="visible" :id="answerBoxId(id)" ref="root" class="doc-answer-box">
 		<p :id="labelId" class="mb-1 text-p-sm text-ink-gray-6">{{ label }}</p>
 		<span
 			v-if="isNew"
@@ -442,9 +442,26 @@ onMounted(() => {
 	font-weight: 400;
 }
 
+/* A line of an answer holds 60–72 characters of Russian text at 17px: past
+   that the eye loses the next line's start, short of it the text reads
+   as a column. Of the 41rem the pencil and its gap take 26px, which leaves
+   the text about 39rem (#960). The label, the field and its buttons keep
+   to it too; the section's heading and the cards keep the article's
+   width. */
+.doc-answer-box {
+	max-width: 41rem;
+}
+
 .doc-answer-text {
 	font-size: 1rem;
-	line-height: 1.65;
+	line-height: 1.5625rem;
+}
+
+@media (min-width: 640px) {
+	.doc-answer-text {
+		font-size: 1.0625rem;
+		line-height: 1.6875rem;
+	}
 }
 
 /* The answer reads as text, not as a control: no button chrome, just a
@@ -454,7 +471,9 @@ onMounted(() => {
 	gap: 0.625rem;
 	align-items: flex-start;
 	width: calc(100% + 1rem);
-	margin: 0 -0.5rem;
+	/* The tint's top padding is taken back: the text sits 4px under the
+	   label, as the label's own margin says. */
+	margin: -0.25rem -0.5rem 0;
 	padding: 0.25rem 0.5rem;
 	border-radius: 0.375rem;
 	text-align: start;

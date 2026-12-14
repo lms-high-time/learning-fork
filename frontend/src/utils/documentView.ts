@@ -87,6 +87,40 @@ export function questionGroups(columns: DocColumn[]): QuestionGroup[] {
 	return columns.length ? [{ group: null, columns: [...columns] }] : []
 }
 
+/**
+ * The longest answer that still sits in half a record card: a name, a date,
+ * a few words. In half a card such a line still reads whole; a sentence
+ * broken into a column of six-word lines does not.
+ */
+export const SHORT_ANSWER = 60
+
+/** An answer of one line and no longer than `SHORT_ANSWER` characters. */
+export const isShortAnswer = (text: string): boolean => {
+	const line = text.trim()
+	return !line.includes('\n') && [...line].length <= SHORT_ANSWER
+}
+
+/**
+ * How a record card lays out its answers, in order: true for an answer set
+ * beside its neighbour, false for one that takes the card's width. Two short
+ * answers in a row pair up («Кто» beside «Срок»); any other answer stands
+ * alone, the short one before a long one too, so a line never holds half an
+ * answer and an empty half. Pairs are taken from the start: of three short
+ * answers, the first two pair and the third stands alone.
+ * Why: a card of auto-filled columns set every answer in half the card, and
+ * a paragraph broke into lines of some forty characters (#960).
+ */
+export function pairedAnswers(texts: string[]): boolean[] {
+	const paired = texts.map(() => false)
+	for (let i = 0; i + 1 < texts.length; i++) {
+		if (isShortAnswer(texts[i]) && isShortAnswer(texts[i + 1])) {
+			paired[i] = paired[i + 1] = true
+			i++
+		}
+	}
+	return paired
+}
+
 /** A step of a chain section's strip: who acts, and the record it is. */
 export interface ChainStep {
 	id: string

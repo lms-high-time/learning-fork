@@ -96,11 +96,12 @@
 						>
 							{{ run.group }}
 						</component>
-						<div :class="many ? 'doc-record-grid' : 'flex flex-col gap-5'">
+						<div :class="many ? 'doc-record-grid' : 'doc-record-list'">
 							<DocAnswer
 								v-for="answer in run.answers"
 								:id="answer.id"
 								:key="answer.id"
+								:class="{ 'doc-record-pair': paired.has(answer.id) }"
 								:label="answer.label"
 								:value="answer.value"
 								:required="answer.required"
@@ -199,6 +200,7 @@ import {
 } from '@/utils/documentTable'
 import {
 	missingOf,
+	pairedAnswers,
 	questionGroups,
 	recordTitle,
 	shortLabel,
@@ -387,6 +389,24 @@ const showsEmpty = computed(
 const runs = computed(() =>
 	grouped.value.map((run) => ({ ...run, shown: run.answers.some(shows) }))
 )
+
+// A card's short answers in pairs, the rest across the card
+// (`pairedAnswers`). Counted among the answers that show, a hidden one
+// taking no place in the grid; by the text the answer shows, not the draft
+// being typed, so the card does not reflow under the student's hands. A
+// «one» sets its answers in one column.
+const paired = computed(() => {
+	const set = new Set<string>()
+	if (!many.value) return set
+	for (const run of runs.value) {
+		const shown = run.answers.filter(shows)
+		const pairs = pairedAnswers(
+			shown.map((a) => props.editor.valueOf(a.id, a.value))
+		)
+		shown.forEach((a, i) => pairs[i] && set.add(a.id))
+	}
+	return set
+})
 
 // The title is in the heading already, so the line takes the next two.
 const summary = computed(() => {
@@ -674,11 +694,33 @@ async function remove() {
 	}
 }
 
-/* As many columns as fit at 240px; one on a phone (design §1, §9). */
+/* A «one»'s answers in a column, a card's in two at most: short answers
+   in pairs, every other across the card (`paired`). One column where half
+   the card would be under 15rem — a phone (design §1, §9). */
+.doc-record-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
 .doc-record-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+	grid-template-columns: repeat(
+		auto-fit,
+		minmax(min(100%, max(15rem, calc((100% - 1.75rem) / 2))), 1fr)
+	);
 	gap: 1rem 1.75rem;
+}
+
+.doc-record-grid > :not(.doc-record-pair) {
+	grid-column: 1 / -1;
+}
+
+@media (min-width: 640px) {
+	.doc-record-list,
+	.doc-record-grid {
+		row-gap: 1.25rem;
+	}
 }
 
 .doc-record-link {
