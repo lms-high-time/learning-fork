@@ -291,7 +291,7 @@ const values = computed(() => props.record.values)
 /** A conditional answer's hint names its condition as the reader sees it. */
 function conditionLabel(key: string): string {
 	const column = props.block.columns.find((c) => c.key === key)
-	return column ? shortLabel(column) : key
+	return column ? shortLabel(column, props.block.columns) : key
 }
 
 const answers = computed<Answer[]>(() =>
@@ -301,7 +301,7 @@ const answers = computed<Answer[]>(() =>
 		return {
 			id: answerId(props.block.key, props.record.id, column.key),
 			column,
-			label: shortLabel(column),
+			label: shortLabel(column, props.block.columns),
 			value: String(values.value[column.key] ?? ''),
 			required,
 			// Only a condition that fired is named: an answer not required
@@ -416,7 +416,10 @@ const summary = computed(() => {
 		.filter((c) => c.key !== named && !isBlank(values.value[c.key]))
 		.slice(0, 2)
 		.map((c) =>
-			__('{0}: {1}').format(shortLabel(c), String(values.value[c.key]).trim())
+			__('{0}: {1}').format(
+				shortLabel(c, props.block.columns),
+				String(values.value[c.key]).trim()
+			)
 		)
 		.join(' · ')
 })
@@ -491,7 +494,7 @@ function toggle() {
 // question first.
 const gapName = computed(() =>
 	__('{0} — {1}').format(
-		missing.value[0] ? shortLabel(missing.value[0]) : '',
+		missing.value[0] ? shortLabel(missing.value[0], props.block.columns) : '',
 		title.value
 	)
 )

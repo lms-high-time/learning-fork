@@ -124,6 +124,29 @@ describe('short labels', () => {
 		expect(label('Что случилось:')).toBe('Что случилось')
 	})
 
+	it('gives the full question to labels two questions of a section share', () => {
+		const section: DocColumn[] = [
+			{
+				key: 'red',
+				title: 'Красный: при каком числе действовать',
+				required: true,
+			},
+			{
+				key: 'red_do',
+				title: 'Красный: кто получает и что делает',
+				required: true,
+			},
+			{ key: 'who', title: 'Кто считает: имя', required: true },
+		]
+		expect(section.map((c) => shortLabel(c, section))).toEqual([
+			'Красный: при каком числе действовать',
+			'Красный: кто получает и что делает',
+			'Кто считает',
+		])
+		// Without the section, each is cut on its own.
+		expect(shortLabel(section[0])).toBe('Красный')
+	})
+
 	it('falls back to the whole title when nothing precedes the colon', () => {
 		expect(shortLabel({ key: 'x', title: ': странно', required: true })).toBe(
 			': странно'
@@ -163,6 +186,8 @@ describe('pairs of short answers in a card', () => {
 		expect(pairedAnswers([limit, 'Анна'])).toEqual([true, true])
 		expect(pairedAnswers([limit + 'я', 'Анна'])).toEqual([false, false])
 		expect(pairedAnswers(['Анна\nСклад', 'Цех'])).toEqual([false, false])
+		expect(pairedAnswers(['Анна\u2028Склад', 'Цех'])).toEqual([false, false])
+		expect(pairedAnswers(['Анна\u2029Склад', 'Цех'])).toEqual([false, false])
 		// Surrounding spaces and newlines are not the answer's.
 		expect(pairedAnswers(['  Анна\n', 'Цех'])).toEqual([true, true])
 	})
@@ -418,7 +443,11 @@ describe('gaps', () => {
 	it('lists each record with an empty required answer', () => {
 		const gaps = documentGaps(blocks())
 		expect(
-			gaps.map((g) => ({ ...g, missing: g.missing.map((c) => c.key) }))
+			gaps.map((g) => ({
+				...g,
+				missing: g.missing.map((c) => c.key),
+				columns: g.columns?.length,
+			}))
 		).toEqual([
 			{
 				blockKey: 'handoffs',
@@ -432,6 +461,7 @@ describe('gaps', () => {
 					'handoff_owner',
 					'handoff_check',
 				],
+				columns: blocks()[0].columns.length,
 			},
 			{
 				blockKey: 'deal',
@@ -440,6 +470,7 @@ describe('gaps', () => {
 				title: 'Договорённость',
 				many: false,
 				missing: ['deal_owner', 'deal_with'],
+				columns: blocks()[1].columns.length,
 			},
 		])
 	})
@@ -551,6 +582,24 @@ describe('gap text on an English page', () => {
 
 	it('names the place alone when nothing is missing', () => {
 		expect(gapText(gap([]))).toBe('Договорённость')
+	})
+
+	it('names in full the questions whose short labels the section shares', () => {
+		const signals: OneBlock = {
+			key: 'signals',
+			title: 'Сигналы',
+			lesson: null,
+			rows: 'one',
+			columns: [
+				{ key: 'sign', title: 'Признак', required: true },
+				{ key: 'red', title: 'Красный: при каком числе', required: true },
+				{ key: 'red_do', title: 'Красный: кто что делает', required: true },
+			],
+			values: { sign: 'Заказы' },
+		}
+		expect(lines([signals])).toEqual([
+			'Сигналы — “Красный: при каком числе” and “Красный: кто что делает”',
+		])
 	})
 })
 

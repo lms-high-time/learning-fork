@@ -1393,6 +1393,26 @@ describe('DocRecord', () => {
 		expect(document.getElementById(named)?.textContent?.trim()).toBe(question)
 	})
 
+	it('labels in full two answers whose short labels would be the same', () => {
+		withSections(
+			handoffs(
+				HANDOFF_COLUMNS.map((c) =>
+					c.key === 'kind'
+						? { ...c, title: 'Вид сбоя: как назвать' }
+						: c.key === 'note'
+						? { ...c, title: 'Вид сбоя: кто заметил' }
+						: c
+				)
+			)
+		)
+		const { view } = record('A1')
+		const label = (column: string) =>
+			view.get(`#${answerBoxId(answerId('handoffs', 'A1', column))}`).get('p')
+		expect(label('kind').text()).toBe('Вид сбоя: как назвать')
+		expect(label('note').text()).toBe('Вид сбоя: кто заметил')
+		expect(label('what').text()).toBe('Что передаёт')
+	})
+
 	it('names the gap its line opens by the short label', () => {
 		const block = handoffs()
 		block.items[0] = { ...block.items[0], who: '' }
