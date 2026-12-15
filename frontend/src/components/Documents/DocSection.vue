@@ -20,6 +20,22 @@
 					"
 					>{{ state === 'draft' ? __('draft') : __('empty') }}</span
 				>
+				<!-- Quiet, at the line's end, out of the heading: the title reads
+					first. The sign alone on a phone, its name for a screen reader
+					saying what the request is about. Not beside «Fill in with the
+					agent», which is this section's request already. -->
+				<button
+					v-if="!offersFill"
+					type="button"
+					class="doc-section-ask text-ink-gray-7 hover:bg-surface-gray-2 hover:text-ink-gray-9"
+					:aria-label="
+						__('Ask the agent about the section “{0}”').format(block.title)
+					"
+					@click="ask()"
+				>
+					<span class="lucide-bot size-4 shrink-0" aria-hidden="true" />
+					<span class="hidden sm:inline">{{ __('Ask the agent') }}</span>
+				</button>
 			</div>
 			<p
 				v-if="block.description"
@@ -57,7 +73,7 @@
 				<button
 					type="button"
 					class="doc-section-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
-					@click="askAgent"
+					@click="fillWithAgent"
 				>
 					{{ __('Fill in with the agent') }}
 				</button>
@@ -109,6 +125,7 @@
 					:marked="marked"
 					@removed="(entry) => onRemoved(record.id, entry)"
 					@discarded="(handle) => emit('discarded', handle)"
+					@ask="ask(record)"
 				/>
 			</div>
 			<button
@@ -157,9 +174,8 @@ export interface SectionRemoved extends RemovedRecord {
 </script>
 
 <script setup lang="ts">
-import { computed, h, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { toast } from 'frappe-ui'
 import ChainStrip from '@/components/Documents/ChainStrip.vue'
 import DocRecord from '@/components/Documents/DocRecord.vue'
 import {
@@ -175,10 +191,18 @@ import {
 	questionGroups,
 	recordAnchor,
 	recordsOf,
+	recordTitle,
 	sectionAnchor,
 	sectionState,
+	type DocRecord as RecordData,
 } from '@/utils/documentView'
 import { reachAnchor } from '@/utils/reachAnchor'
+import {
+	askRequest,
+	copyForAgent,
+	fillRequest,
+	type DocumentPlace,
+} from '@/utils/agentRequest'
 
 // One section of the course document (learning-services#920, design §1):
 // its heading, what it is for, the lesson that fills it, then its records —
@@ -201,14 +225,18 @@ import { reachAnchor } from '@/utils/reachAnchor'
 // agent: going quiet then would hide, under the student's hands, the record
 // they just added, the «Add record» the focus is on, an answer open or a
 // refused text with its «Try again».
+//
+// «Ask the agent», at the heading and on each card's title, copies a request
+// about the section or the record with its address (`agentRequest`,
+// learning-services#961); the student finishes it in the chat.
 
 const props = withDefaults(
 	defineProps<{
 		block: DocBlock
 		/** The section's place in the document, from 1. */
 		number: number
-		/** The document's title, for the request to the agent. */
-		documentTitle: string
+		/** The document the section is in, for the requests to the agent. */
+		place: DocumentPlace
 		/** The lesson that fills the section, as the page finds it in the course map. */
 		lesson: { number: number; title: string; route: RouteLocationRaw } | null
 		/** The lesson the student is on, by id. */
@@ -452,21 +480,34 @@ async function start() {
 	if (!openFirst(first)) props.editor.toConflict()
 }
 
-async function askAgent() {
-	const request = __(
-		"Let's fill in the section “{0}” of the document “{1}”. Ask me one question at a time and write the answers into the document."
-	).format(props.block.title, props.documentTitle)
-	try {
-		await navigator.clipboard.writeText(request)
-		toast.success(__('Request copied. Paste it into the chat with your agent.'))
-	} catch {
-		// No clipboard (an insecure origin, a denied permission): the request
-		// is in the toast to say in the chat, long enough to read it. As a
-		// node, not a string: a string toast is read as HTML, and a title
-		// like «<Черновик>» would vanish from the request.
-		const told = __('Could not copy. Tell your agent: “{0}”').format(request)
-		toast.error(h('span', told), { duration: 20000 })
-	}
+/** The quiet block offers «Fill in with the agent»: the section's request. */
+const offersFill = computed(() => quiet.value && props.next)
+
+const sectionTarget = () => ({
+	section: { key: props.block.key, title: props.block.title },
+})
+
+/** «Fill in with the agent»: the section filled a question at a time. */
+function fillWithAgent() {
+	void copyForAgent(fillRequest(props.place, sectionTarget()))
+}
+
+/**
+ * «Ask the agent» about the section, or about one of its cards: a row of a
+ * «many» goes by its id and its title. A «one»'s answers are the section's.
+ */
+function ask(record?: RecordData) {
+	const target =
+		record && many.value
+			? {
+					...sectionTarget(),
+					record: {
+						id: record.id,
+						title: recordTitle(props.block, record),
+					},
+			  }
+			: sectionTarget()
+	void copyForAgent(askRequest(props.place, target))
 }
 
 /** The focused element left the page, and the focus with it. */
@@ -647,6 +688,24 @@ async function restore(
 	align-self: flex-start;
 }
 
+/* As tall as a touch wants, the heading's line kept: the margins take back
+   what the button adds to it. */
+.doc-section-ask {
+	display: inline-flex;
+	flex-shrink: 0;
+	gap: 0.375rem;
+	align-items: center;
+	align-self: center;
+	justify-content: center;
+	min-width: 2.5rem;
+	min-height: 2.5rem;
+	margin-block: -0.375rem;
+	margin-inline: auto -0.5rem;
+	padding: 0 0.5rem;
+	border-radius: 0.5rem;
+	font-size: 0.875rem;
+}
+
 .doc-section-link {
 	display: inline-flex;
 	align-items: center;
@@ -665,6 +724,7 @@ async function restore(
 }
 
 .doc-section-lesson:focus-visible,
+.doc-section-ask:focus-visible,
 .doc-section-control:focus-visible,
 .doc-section-link:focus-visible {
 	outline: 2px solid var(--outline-blue-6);

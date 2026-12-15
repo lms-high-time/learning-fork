@@ -54,6 +54,18 @@
 					class="shrink-0 rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-9"
 					>{{ __('unanswered: {0}').format(missing.length) }}</span
 				>
+				<!-- The section's «Ask the agent» for this record: the sign alone,
+					quiet, so a phone's line keeps its room for the title; its name
+					says which record it asks about. -->
+				<button
+					type="button"
+					class="doc-record-ask text-ink-gray-6 hover:bg-surface-gray-2 hover:text-ink-gray-9"
+					:aria-label="__('Ask the agent about the record “{0}”').format(title)"
+					:title="__('Ask the agent')"
+					@click="emit('ask')"
+				>
+					<span class="lucide-bot size-4" aria-hidden="true" />
+				</button>
 			</div>
 			<p
 				v-if="!open && summary"
@@ -259,6 +271,8 @@ const emit = defineEmits<{
 	removed: [entry: RemovedRecord]
 	/** An answer's draft given up, passed on from `DocAnswer`. */
 	discarded: [handle: { undo: () => boolean }]
+	/** «Ask the agent» about this record: the section copies the request. */
+	ask: []
 }>()
 
 interface Answer {
@@ -688,6 +702,17 @@ async function remove() {
 	line-height: 1.4;
 }
 
+.doc-record-ask {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 2.5rem;
+	height: 2.5rem;
+	margin-inline-end: -0.5rem;
+	border-radius: 0.5rem;
+}
+
 .doc-record-chevron {
 	transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -754,6 +779,7 @@ async function remove() {
 }
 
 .doc-record-toggle:focus-visible,
+.doc-record-ask:focus-visible,
 .doc-record-link:focus-visible,
 .doc-record-delete:focus-visible {
 	outline: 2px solid var(--outline-blue-6);

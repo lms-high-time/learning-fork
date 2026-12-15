@@ -46,6 +46,11 @@ import DocOutline, {
 	DOC_OUTLINE_PANEL_ID,
 } from '@/components/Documents/DocOutline.vue'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
+import {
+	askRequest,
+	fillRequest,
+	type DocumentPlace,
+} from '@/utils/agentRequest'
 
 const { toast, screen } = vi.hoisted(() => ({
 	toast: { success: vi.fn(), error: vi.fn() },
@@ -2149,6 +2154,14 @@ describe('DocRecord', () => {
 })
 
 const LESSON = { number: 5, title: 'Передать работу', route: '/lesson/5' }
+/** The document the sections are in, as the page hands it down. */
+const PLACE: DocumentPlace = {
+	course: 'c',
+	courseTitle: 'Передача работы',
+	artifact: 'a',
+	documentTitle: 'Документ',
+	space: 'acme',
+}
 
 /** A section as the page renders it, from the document as it stands. */
 function section(
@@ -2178,7 +2191,7 @@ function section(
 				return h(DocSection, {
 					block: doc.blocks[i],
 					number: i + 1,
-					documentTitle: doc.title,
+					place: { ...PLACE, documentTitle: doc.title },
 					lesson: props.lesson === undefined ? LESSON : props.lesson,
 					currentLesson: props.currentLesson ?? null,
 					next: props.next ?? false,
@@ -2481,6 +2494,8 @@ describe('DocSection', () => {
 		})
 
 		it('offers the agent and the hand on the next empty section only', () => {
+			// «Fill in with the agent» is its request to the agent: the
+			// heading asks for nothing besides.
 			const next = section('deal', { next: true }).view
 			expect(next.findAll('button').map((b) => b.text())).toEqual([
 				'Fill in with the agent',
@@ -2488,6 +2503,7 @@ describe('DocSection', () => {
 			])
 			const later = section('handoffs').view
 			expect(later.findAll('button').map((b) => b.text())).toEqual([
+				'Ask the agent',
 				'Start early',
 			])
 		})
@@ -2645,10 +2661,13 @@ describe('DocSection', () => {
 			expect(editor.editing.value).toBe(null)
 		})
 
-		const PROMPT =
-			"Let's fill in the section “Договорённость” of the document “Документ”. Ask me one question at a time and write the answers into the document."
+		// learning-services#961: the same address as «Ask the agent», the
+		// request as it was — fill the section, a question at a time.
+		const PROMPT = fillRequest(PLACE, {
+			section: { key: 'deal', title: 'Договорённость' },
+		})
 
-		it('copies a request for the agent and says so', async () => {
+		it('copies a request for the agent at the section’s address', async () => {
 			const writeText = vi.fn(async () => {})
 			vi.stubGlobal('navigator', { clipboard: { writeText } })
 			const { view } = section('deal', { next: true })
@@ -2680,6 +2699,89 @@ describe('DocSection', () => {
 			await button(view, 'Fill in with the agent').trigger('click')
 			await flushPromises()
 			expect(toast.error).toHaveBeenCalledTimes(1)
+		})
+	})
+
+	// learning-services#961: a request with the place's address, copied for
+	// the chat, from the section's heading and from each card's title.
+	describe('asking the agent', () => {
+		const asks = (view: VueWrapper) =>
+			view
+				.findAll('button')
+				.filter((b) =>
+					(b.attributes('aria-label') ?? '').startsWith('Ask the agent')
+				)
+		const copying = () => {
+			const writeText = vi.fn(async () => {})
+			vi.stubGlobal('navigator', { clipboard: { writeText } })
+			return writeText
+		}
+
+		it('asks about the section from its heading, named for what it asks', async () => {
+			const writeText = copying()
+			const { view } = section('deal')
+			const [ask] = asks(view)
+			expect(ask.attributes('aria-label')).toBe(
+				'Ask the agent about the section “Договорённость”'
+			)
+			// The words show beside the sign from a tablet up; the name is
+			// the sign's on a phone.
+			expect(ask.text()).toBe('Ask the agent')
+			expect(ask.element.closest('h2')).toBeNull()
+			await ask.trigger('click')
+			await flushPromises()
+			expect(writeText).toHaveBeenCalledWith(
+				askRequest(PLACE, {
+					section: { key: 'deal', title: 'Договорённость' },
+				})
+			)
+			expect(toast.success).toHaveBeenCalledWith(
+				'Request copied. Paste it into the chat with your agent.'
+			)
+		})
+
+		it('has no request of its own for a «one»’s answers', () => {
+			expect(asks(section('deal').view)).toHaveLength(1)
+		})
+
+		it('asks about a record from its card’s title, with its id', async () => {
+			const writeText = copying()
+			const { view } = section('handoffs')
+			const names = asks(view).map((b) => b.attributes('aria-label'))
+			expect(names).toEqual([
+				'Ask the agent about the section “Передачи и сбои”',
+				'Ask the agent about the record “Марина”',
+				'Ask the agent about the record “Олег”',
+				'Ask the agent about the record “Untitled”',
+			])
+			const oleg = asks(view)[2]
+			// Beside the title, not in its button: the card does not open.
+			expect(oleg.element.closest('h3')).toBeNull()
+			const toggle = view.findAll('h3 > button')[1]
+			expect(toggle.attributes('aria-expanded')).toBe('false')
+			await oleg.trigger('click')
+			await flushPromises()
+			expect(toggle.attributes('aria-expanded')).toBe('false')
+			expect(writeText).toHaveBeenCalledWith(
+				askRequest(PLACE, {
+					section: { key: 'handoffs', title: 'Передачи и сбои' },
+					record: { id: 'A2', title: 'Олег' },
+				})
+			)
+		})
+
+		it('gives the request to read when it cannot copy', async () => {
+			vi.stubGlobal('navigator', {})
+			const { view } = section('handoffs')
+			await asks(view)[1].trigger('click')
+			await flushPromises()
+			const [message] = toast.error.mock.calls[0]
+			expect(message.children).toBe(
+				`Could not copy. Tell your agent: “${askRequest(PLACE, {
+					section: { key: 'handoffs', title: 'Передачи и сбои' },
+					record: { id: 'A1', title: 'Марина' },
+				})}”`
+			)
 		})
 	})
 

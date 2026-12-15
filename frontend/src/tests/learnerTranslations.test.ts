@@ -131,6 +131,7 @@ const LEARNER_FILES: readonly string[] = [
 	'components/Documents/DocAnswer.vue',
 	'components/Documents/DocRecord.vue',
 	'components/Documents/DocSection.vue',
+	'utils/agentRequest.ts',
 	'components/Documents/ChainStrip.vue',
 	'components/Documents/GapsPanel.vue',
 	'components/Documents/DocOutline.vue',

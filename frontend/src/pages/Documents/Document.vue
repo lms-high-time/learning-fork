@@ -229,7 +229,7 @@
 					:ref="(section) => keepSection(block.key, section)"
 					:block="block"
 					:number="i + 1"
-					:document-title="doc.title"
+					:place="place"
 					:lesson="lessonOf(block)"
 					:current-lesson="currentLesson"
 					:next="block.key === nextSection"
@@ -435,6 +435,16 @@ const lessons = computed(() =>
 	)
 )
 const currentLesson = computed(() => mapData.value?.next_lesson ?? null)
+
+// The document as a request to the agent names it (learning-services#961):
+// in words, and as the tools take it — in the space the page read.
+const place = computed(() => ({
+	course: props.courseName,
+	courseTitle: courseTitle.value,
+	artifact: props.artifact,
+	documentTitle: doc.value?.title ?? '',
+	space: api.space.value ?? null,
+}))
 
 // The lesson lines come with the map: shown before it, the sections would
 // move under the reader as it lands.

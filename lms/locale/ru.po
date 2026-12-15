@@ -12138,14 +12138,47 @@ msgid "Add record"
 msgstr "Добавить запись"
 
 #: frontend/src/components/Documents/DocSection.vue
-msgid "Let's fill in the section “{0}” of the document “{1}”. Ask me one question at a time and write the answers into the document."
-msgstr "Давай заполним раздел «{0}» документа «{1}». Задавай вопросы по одному и записывай ответы в документ."
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "Ask the agent"
+msgstr "Попросить агента"
 
 #: frontend/src/components/Documents/DocSection.vue
+msgid "Ask the agent about the section “{0}”"
+msgstr "Попросить агента о разделе «{0}»"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "Ask the agent about the record “{0}”"
+msgstr "Попросить агента о записи «{0}»"
+
+#: frontend/src/utils/agentRequest.ts
+msgid "the record “{0}” in the section “{1}” of the document “{2}”, course “{3}”"
+msgstr "запись «{0}» раздела «{1}» в документе «{2}» курса «{3}»"
+
+#: frontend/src/utils/agentRequest.ts
+msgid "the section “{0}” of the document “{1}”, course “{2}”"
+msgstr "раздел «{0}» в документе «{1}» курса «{2}»"
+
+#: frontend/src/utils/agentRequest.ts
+msgid "{0} (for the tools: {1})"
+msgstr "{0} (адрес для инструментов: {1})"
+
+#: frontend/src/utils/agentRequest.ts
+msgid "This is {0}. Read it, do what I ask below, and send me the link to this place: {1}"
+msgstr "Это {0}. Прочитай, сделай, что я попрошу ниже, и пришли мне ссылку на это место: {1}"
+
+#: frontend/src/utils/agentRequest.ts
+msgid "What to do:"
+msgstr "Что сделать:"
+
+#: frontend/src/utils/agentRequest.ts
+msgid "Let’s fill in {0}. Ask me one question at a time, write the answers into the document, and when we are done, send me the link to this place: {1}"
+msgstr "Давай заполним {0}. Задавай вопросы по одному, записывай ответы в документ, а когда закончим, пришли мне ссылку на это место: {1}"
+
+#: frontend/src/utils/agentRequest.ts
 msgid "Request copied. Paste it into the chat with your agent."
 msgstr "Запрос скопирован — вставьте его в чат с агентом."
 
-#: frontend/src/components/Documents/DocSection.vue
+#: frontend/src/utils/agentRequest.ts
 msgid "Could not copy. Tell your agent: “{0}”"
 msgstr "Скопировать не удалось. Напишите агенту: «{0}»"
 
