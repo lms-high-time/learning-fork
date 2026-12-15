@@ -40,20 +40,27 @@
 						</span>
 					</button>
 				</h3>
-				<!-- The agent's new answers out of sight in the collapsed card:
-					its title says so, to the eye and to the title's button. -->
+				<!-- The chips stack rather than squeeze the title on a phone: at
+					most half the line, each kept whole (Codex review, #961). -->
 				<span
-					v-if="newHidden"
-					:id="newId"
-					class="shrink-0 rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-9"
-					data-testid="record-new"
-					>{{ __('new from the agent') }}</span
+					v-if="newHidden || missing.length"
+					class="flex min-w-0 max-w-[45%] flex-wrap justify-end gap-1.5"
 				>
-				<span
-					v-if="missing.length"
-					class="shrink-0 rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-9"
-					>{{ __('unanswered: {0}').format(missing.length) }}</span
-				>
+					<!-- The agent's new answers out of sight in the collapsed card:
+						its title says so, to the eye and to the title's button. -->
+					<span
+						v-if="newHidden"
+						:id="newId"
+						class="shrink-0 whitespace-nowrap rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-9"
+						data-testid="record-new"
+						>{{ __('new from the agent') }}</span
+					>
+					<span
+						v-if="missing.length"
+						class="shrink-0 whitespace-nowrap rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-9"
+						>{{ __('unanswered: {0}').format(missing.length) }}</span
+					>
+				</span>
 				<!-- The section's «Ask the agent» for this record: the sign alone,
 					quiet, so a phone's line keeps its room for the title; its name
 					says which record it asks about. -->
