@@ -497,7 +497,7 @@ onMounted(() => {
    order, and a press on it opens the answer. Its box is at least 40px by
    40px for a finger, from the label's top down over the text's first
    line (the same button); the icon in it sits on the label's 20px line.
-   Not reaching above the label: a card's title button is 4px over it.
+   Not reaching above the label: a card's title button is just over it.
    Why: at 390px the pencil and its gap took 26px of some 350, and a line
    of the answer came out at about 32 characters (#960). */
 @media (max-width: 639px) {

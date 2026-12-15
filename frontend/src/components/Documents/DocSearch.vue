@@ -165,6 +165,13 @@ function onEscape(event: KeyboardEvent) {
 	border-radius: 0.5rem;
 }
 
+/* The forms plugin's blue border and ring on a focused field go: the page's
+   controls have one ring, the outline below. */
+.doc-search-input:focus {
+	border-color: var(--outline-gray-3);
+	box-shadow: none;
+}
+
 .doc-search-input:focus-visible,
 .doc-search-clear:focus-visible {
 	outline: 2px solid var(--outline-blue-6);

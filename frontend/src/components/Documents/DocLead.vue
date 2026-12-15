@@ -7,7 +7,9 @@
 		<h2 :id="headingId" class="doc-lead-title text-ink-gray-9">
 			{{ __('In short') }}
 		</h2>
-		<ul>
+		<!-- role="list": Tailwind strips the markers, and VoiceOver in Safari
+			then drops the list role and its count. -->
+		<ul role="list">
 			<li v-for="(line, i) in lines" :key="i">
 				<!-- The whole line is the link, its label in the link's name:
 					«not decided yet» alone would not say what is undecided. An
@@ -21,10 +23,13 @@
 					<span class="doc-lead-label text-ink-gray-6">{{ line.label }}</span
 					><span class="sr-only">: </span>
 					<span
-						class="doc-lead-value line-clamp-3"
-						:class="line.value ? 'text-ink-gray-9' : 'is-open text-ink-gray-6'"
-						>{{ line.value || __('not decided yet') }}</span
+						v-if="line.value"
+						class="doc-lead-value line-clamp-5 text-ink-gray-9 sm:line-clamp-3"
+						>{{ line.value }}</span
 					>
+					<span v-else class="doc-lead-open text-ink-gray-6">{{
+						__('not decided yet')
+					}}</span>
 				</component>
 			</li>
 		</ul>
@@ -39,8 +44,9 @@ import { safeUrl } from '@/utils/safeUrl'
 // «In short» at the head of the course document (learning-services#963): the
 // answers the course's author put first, so the page opens with what the
 // student found out. The printed sheet opens with the same lines. A long
-// answer is cut to three lines, its line breaks run together: the whole of
-// it is a click away, in its place in the document.
+// answer is cut to three lines, five on a phone, where a line holds half as
+// much; its line breaks run together. The whole of it is a click away, in
+// its place in the document.
 
 defineProps<{ lines: LeadLine[] }>()
 
@@ -94,7 +100,10 @@ function follow(event: MouseEvent, line: LeadLine) {
 	border-radius: 0.375rem;
 }
 
-.doc-lead-label {
+/* «Not decided yet» is set as the label is, in the page's sans: what is
+   decided is what the eye should meet. */
+.doc-lead-label,
+.doc-lead-open {
 	font-size: 0.875rem;
 	line-height: 1.25rem;
 	overflow-wrap: anywhere;
@@ -117,7 +126,8 @@ function follow(event: MouseEvent, line: LeadLine) {
 	}
 
 	/* On the answer's first line, its baseline a hair lower. */
-	.doc-lead-label {
+	.doc-lead-label,
+	.doc-lead-open {
 		padding-top: 0.0625rem;
 		line-height: 1.6875rem;
 	}
@@ -132,11 +142,8 @@ a.doc-lead-line:hover {
 	background-color: var(--surface-gray-1);
 }
 
-/* The quiet words are still a way to the answer: a faint underline says so,
-   as the page's other quiet links. */
-a.doc-lead-line .is-open {
+a.doc-lead-line:is(:hover, :focus-visible) .doc-lead-open {
 	text-decoration: underline;
-	text-decoration-color: var(--outline-gray-3);
 	text-underline-offset: 3px;
 }
 

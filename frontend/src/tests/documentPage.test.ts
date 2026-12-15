@@ -1745,6 +1745,8 @@ describe('«In short»', () => {
 		)!
 		expect(title.tagName).toBe('H2')
 		expect(title.textContent!.trim()).toBe('In short')
+		// Said, not implied: Safari drops the role with the markers.
+		expect(lead()!.querySelector('ul')!.getAttribute('role')).toBe('list')
 		expect(texts()).toEqual([
 			'Кто держит: Марина',
 			'На какой передаче: Замеры менеджеру',

@@ -85,14 +85,14 @@
 		</template>
 
 		<!-- Hidden rather than unmounted: an answer opened from elsewhere (the
-			page's «In short») opens the card, and the answer, mounted, moves the focus
-			into its field once the card shows. `hidden`, not `v-show`: the
+			page's «In short») opens the card, and the answer, mounted, moves the
+			focus into its field once the card shows. `hidden`, not `v-show`: the
 			attribute goes with the render, `v-show` after the answer has tried
 			to focus a field still hidden. -->
 		<div
 			:id="bodyId"
 			:hidden="!open || undefined"
-			:class="many ? 'pt-1 sm:ps-7' : ''"
+			:class="many ? 'pt-3 sm:ps-7 sm:pt-1' : ''"
 		>
 			<!-- A row on its way out takes no edits: a write racing the deletion
 				could land after the row is gone, or miss «Return». -->
