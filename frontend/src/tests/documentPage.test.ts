@@ -405,13 +405,64 @@ describe('the course document page', () => {
 		expect(meta.textContent).not.toContain('·')
 	})
 
-	it('heads the document with its title, purpose and course', async () => {
+	it('heads the document with its title and course', async () => {
 		await openPage()
 		expect(document.querySelector('h1')!.textContent).toBe('Регламент передачи')
 		const text = document.body.textContent!
-		expect(text).toContain('Как работа переходит из рук в руки.')
 		expect(text).toContain('Передача работы')
 		expect(text).toMatch(/Changed .*2026/)
+	})
+
+	// learning-services#963: what the document is for is said to the one about
+	// to start it; a started one opens with what it found out.
+	describe('what the document is for', () => {
+		const PURPOSE = 'Как работа переходит из рук в руки.'
+		const emptied = () =>
+			blocks().map((block) =>
+				block.rows === 'many'
+					? { ...block, items: [{ id: 'A1', step: '', fix: '' }] }
+					: { ...block, values: {}, filled: false }
+			) as DocBlock[]
+
+		it('is said while nothing is written, a blank row or not', async () => {
+			server.doc.blocks = emptied()
+			await openPage()
+			expect(document.querySelector('article header')!.textContent).toContain(
+				PURPOSE
+			)
+		})
+
+		it('is not said once something is written', async () => {
+			await openPage()
+			expect(document.body.textContent).not.toContain(PURPOSE)
+		})
+
+		it('stays until the page is left when the first answer is written', async () => {
+			server.doc.blocks = emptied()
+			await openPage()
+			apply({ key: 'deal', fields: { owner: 'Марина' } })
+			socket.emit('artifact_updated', {
+				course: 'c1',
+				artifact: 'handoff_doc',
+				source: 'agent',
+			})
+			await flushPromises()
+			await flushPromises()
+			expect(document.body.textContent).toContain('Марина')
+			expect(document.body.textContent).toContain(PURPOSE)
+		})
+
+		it('is asked anew of another document opened on the page', async () => {
+			server.doc.blocks = emptied()
+			await openPage()
+			expect(document.body.textContent).toContain(PURPOSE)
+			server.doc.blocks = blocks()
+			await router.push('/documents/c1/other_doc')
+			await flushPromises()
+			await flushPromises()
+			expect(document.body.textContent).toContain('Марина')
+			expect(document.body.textContent).not.toContain(PURPOSE)
+		})
 	})
 
 	// learning-services#963: the page does not count what is left of the

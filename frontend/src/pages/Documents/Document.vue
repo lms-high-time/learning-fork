@@ -121,7 +121,7 @@
 						{{ doc.title }}
 					</h1>
 					<p
-						v-if="doc.purpose"
+						v-if="doc.purpose && openedEmpty"
 						class="mt-2.5 max-w-[68ch] whitespace-pre-line text-p-base text-ink-gray-7"
 					>
 						{{ doc.purpose }}
@@ -279,6 +279,7 @@ import {
 	leadLines,
 	type LeadPlace,
 	nextEmptySection,
+	sectionState,
 	NEWS_MORE,
 	recordAnchor,
 	recordsOf,
@@ -441,6 +442,21 @@ function lessonOf(block: DocBlock) {
 
 const blocks = computed(() => doc.value?.blocks ?? [])
 const nextSection = computed(() => nextEmptySection(blocks.value))
+
+// What the document is for is said to the one about to start it. Above a
+// started one it took a phone's first screen from what the document found
+// out (learning-services#963). Settled as the document opens: gone with the
+// first answer saved, it would move the page under the one writing.
+const openedEmpty = ref(false)
+watch(
+	() => !!doc.value,
+	() => {
+		openedEmpty.value = blocks.value.every(
+			(block) => sectionState(block) === 'empty'
+		)
+	},
+	{ immediate: true }
+)
 const changed = computed(() => changedAt(doc.value?.modified)?.full ?? '')
 
 const contentsOpen = ref(false)
