@@ -97,10 +97,12 @@
 			</button>
 		</div>
 
-		<div v-else class="flex flex-col gap-3.5">
+		<!-- Closer on a phone, where a hairline parts the records. -->
+		<div v-else class="flex flex-col gap-1.5 sm:gap-3.5">
 			<DocSearch
 				v-if="many"
 				v-model="search.query.value"
+				class="mb-2 sm:mb-0"
 				:offered="search.offered.value"
 				:count="search.count.value"
 				:heading="headingId"

@@ -1,11 +1,7 @@
 <template>
 	<div
 		ref="root"
-		:class="
-			many
-				? 'rounded-xl border border-outline-gray-2 bg-surface-base px-4 pb-3 pt-1 sm:px-5'
-				: ''
-		"
+		:class="many ? 'doc-record-card border-outline-gray-2 bg-surface-base' : ''"
 	>
 		<template v-if="many">
 			<!-- On a phone the chips go up into a line over the title, with a
@@ -183,7 +179,10 @@
 				</div>
 			</div>
 
-			<div v-if="many" class="mt-4 border-t border-outline-gray-1 pt-1.5">
+			<div
+				v-if="many"
+				class="mt-2 border-outline-gray-1 sm:mt-4 sm:border-t sm:pt-1.5"
+			>
 				<button
 					ref="deleteButton"
 					type="button"
@@ -732,6 +731,23 @@ async function remove() {
 </script>
 
 <style scoped>
+/* On a phone, a run of records under hairlines, their text as wide as the
+   page's: a box with its padding took 34px off a line of some 350, and an
+   answer in it read in lines of fewer than 36 characters (#963). A card
+   with its frame from 640px. */
+.doc-record-card {
+	padding-block: 0.25rem 0.5rem;
+	border-top-width: 1px;
+}
+
+@media (min-width: 640px) {
+	.doc-record-card {
+		padding: 0.25rem 1.25rem 0.75rem;
+		border-width: 1px;
+		border-radius: 0.75rem;
+	}
+}
+
 .doc-record-toggle {
 	display: flex;
 	gap: 0.625rem;

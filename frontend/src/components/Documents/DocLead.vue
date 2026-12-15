@@ -116,8 +116,9 @@ function follow(event: MouseEvent, line: LeadLine) {
 		align-content: start;
 	}
 
-	/* On the answer's first line. */
+	/* On the answer's first line, its baseline a hair lower. */
 	.doc-lead-label {
+		padding-top: 0.0625rem;
 		line-height: 1.6875rem;
 	}
 

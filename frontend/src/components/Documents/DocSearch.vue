@@ -34,8 +34,13 @@
 				<span class="lucide-x size-4" aria-hidden="true" />
 			</button>
 		</div>
-		<!-- Always there with the field, so each new count is announced. -->
-		<p aria-live="polite" class="text-p-sm text-ink-gray-7">
+		<!-- Always there with the field, so each new count is announced;
+			with nothing to say it takes back the gap before it. -->
+		<p
+			aria-live="polite"
+			class="text-p-sm text-ink-gray-7"
+			:class="{ '-ms-4': !result }"
+		>
 			{{ result }}
 		</p>
 	</div>
@@ -109,7 +114,6 @@ function onEscape(event: KeyboardEvent) {
 .doc-search-box {
 	position: relative;
 	flex: 1 1 14rem;
-	max-width: 22rem;
 }
 
 .doc-search-icon {
@@ -131,6 +135,10 @@ function onEscape(event: KeyboardEvent) {
 }
 
 @media (min-width: 640px) {
+	.doc-search-box {
+		max-width: 22rem;
+	}
+
 	.doc-search-input {
 		font-size: 0.875rem;
 	}
