@@ -9,13 +9,10 @@ interface Folded {
 }
 
 /**
- * A text as a search compares it: case, «ё» and «е», runs of spaces and line
- * breaks make no difference. Composed first: pasted from a Mac, «ё» may be a
- * «е» with a separate mark.
- *
- * Folded a character at a time, with its place: a run of spaces becomes one
+ * `searchText` with the places, for an excerpt: a run of spaces becomes one
  * and a few letters grow in lower case («İ» is two), so a place in the folded
- * text is not the same place in the source.
+ * text is not the same place in the source. Folded a character at a time,
+ * which is slow for every answer of a section on every key typed.
  */
 function fold(raw: string): Folded {
 	const source = raw.normalize('NFC')
@@ -34,8 +31,18 @@ function fold(raw: string): Folded {
 	return { text: text.trimEnd(), source, at }
 }
 
-/** The text as a search compares it: `fold`'s rule. */
-export const searchText = (text: string): string => fold(text).text
+/**
+ * A text as a search compares it: case, «ё» and «е», runs of spaces and line
+ * breaks make no difference. Composed first: pasted from a Mac, «ё» may be a
+ * «е» with a separate mark.
+ */
+export const searchText = (text: string): string =>
+	text
+		.normalize('NFC')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.toLowerCase()
+		.replace(/ё/g, 'е')
 
 /** How much of the text an excerpt keeps before the match, and after it. */
 const BEFORE = 30
@@ -47,8 +54,9 @@ const AFTER = 80
  * word too long for its side — a link — is cut where the room ends.
  */
 export function searchExcerpt(raw: string, needle: string): string | null {
+	if (!needle || !searchText(raw).includes(needle)) return null
 	const { text, source, at } = fold(raw)
-	const found = needle ? text.indexOf(needle) : -1
+	const found = text.indexOf(needle)
 	if (found < 0) return null
 	const start = at[found]
 	const last = at[found + needle.length - 1]
