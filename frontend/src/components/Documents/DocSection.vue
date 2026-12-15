@@ -98,14 +98,6 @@
 		</div>
 
 		<div v-else class="flex flex-col gap-3.5">
-			<!-- A chain of one step says nothing its card does not. -->
-			<ChainStrip
-				v-if="steps.length > 1"
-				:section="block.key"
-				:heading="headingId"
-				:steps="steps"
-				@go="reach"
-			/>
 			<DocSearch
 				v-if="many"
 				v-model="search.query.value"
@@ -126,11 +118,10 @@
 					:ref="(card) => keep(record.id, card)"
 					:block="block"
 					:record="record"
-					:show-empty="showEmpty"
 					:editor="editor"
 					:api="api"
 					:alone="records.length === 1"
-					:step="stepOf.get(record.id) ?? null"
+					:step="steps.get(record.id) ?? null"
 					:groups="groups"
 					:marked="marked"
 					@removed="(entry) => onRemoved(record.id, entry)"
@@ -186,7 +177,6 @@ export interface SectionRemoved extends RemovedRecord {
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import ChainStrip from '@/components/Documents/ChainStrip.vue'
 import DocRecord from '@/components/Documents/DocRecord.vue'
 import DocSearch from '@/components/Documents/DocSearch.vue'
 import {
@@ -198,7 +188,6 @@ import type { DocumentApi } from '@/composables/useDocument'
 import { useRecordSearch } from '@/composables/useRecordSearch'
 import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
-	chainSteps,
 	ONE_RECORD,
 	questionGroups,
 	recordAnchor,
@@ -206,9 +195,9 @@ import {
 	recordTitle,
 	sectionAnchor,
 	sectionState,
+	stepNumbers,
 	type DocRecord as RecordData,
 } from '@/utils/documentView'
-import { reachAnchor } from '@/utils/reachAnchor'
 import {
 	askRequest,
 	copyForAgent,
@@ -228,8 +217,7 @@ import {
 // alternative to the agent, ahead of it starting is a choice the page should
 // not push. Either opens the section for writing — a «one» shows its blank
 // questions, a «many» gets a record (or the blank one it has) — and opens the
-// first question. With empty answers shown, a section not started shows its
-// questions as every other does (the prototype's reading of the switch).
+// first question.
 //
 // Once open on the page — written in, started, deleted from or returned to —
 // the section stays open while it is there. A blank row leaves it empty to
@@ -255,7 +243,6 @@ const props = withDefaults(
 		currentLesson?: string | null
 		/** The next section to fill: it offers the agent and the hand. */
 		next: boolean
-		showEmpty: boolean
 		editor: AnswerEditor
 		api: Pick<DocumentApi, 'addRow' | 'deleteRow' | 'showsOpened' | 'reads'>
 		/** The ids of the answers the agent wrote since the student looked. */
@@ -291,8 +278,8 @@ watch(
 	},
 	{ immediate: true }
 )
-// One of its answers open (an undo brings one back after the switch went
-// off), or a text of its refused: the section shows it, and stays open.
+// One of its answers open (an undo brings one back), or a text of its
+// refused: the section shows it, and stays open.
 const owns = (id: string) => parseAnswerId(id)?.block === props.block.key
 const holding = computed(() => {
 	const open = props.editor.editing.value
@@ -309,11 +296,7 @@ watch(
 	{ immediate: true }
 )
 const quiet = computed(
-	() =>
-		state.value === 'empty' &&
-		!started.value &&
-		!holding.value &&
-		!props.showEmpty
+	() => state.value === 'empty' && !started.value && !holding.value
 )
 
 // Each document the page opens is a new round: a row added or returned for
@@ -609,27 +592,10 @@ function reveal(id: string): boolean {
 }
 defineExpose({ reveal })
 
-/** The chain of steps over the cards, for a section the course marks so. */
-const steps = computed(() => chainSteps(props.block))
 /** The questions' groups, the same in every card: worked out once here. */
 const groups = computed(() => questionGroups(props.block.columns))
-/** Each card's «Step N», by record id: worked out once for the section. */
-const stepOf = computed(
-	() => new Map(steps.value.map((step) => [step.id, step.number]))
-)
-
-/**
- * A step of the chain chosen: its card opens, and the reader goes to it with
- * the focus, as from the contents. A card gone meanwhile leads to the
- * section.
- */
-async function reach(id: string) {
-	reveal(id)
-	await nextTick()
-	reachAnchor(recordAnchor(props.block.key, id), {
-		fallback: sectionAnchor(props.block.key),
-	})
-}
+/** Each card's «Step N», in a section the course marks as a chain. */
+const steps = computed(() => stepNumbers(props.block))
 
 // Waits for cards that outlived their deletion: none once the section goes.
 const stoppers = new Set<() => void>()

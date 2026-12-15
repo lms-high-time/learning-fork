@@ -2,7 +2,7 @@
 	<!-- One document, one link: why it is there, how far it is, what the
 	agent wrote since the student looked, when it changed
 	(learning-services#462, #953, design §8). The count and its bar are the
-	document head's. The link is named by the title and the count, the purpose
+	course page's. The link is named by the title and the count, the purpose
 	and the date describe it: read whole, the row was one long sentence. The
 	course is the heading the rows sit under. -->
 	<router-link

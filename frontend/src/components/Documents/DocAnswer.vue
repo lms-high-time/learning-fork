@@ -199,7 +199,10 @@ const props = defineProps<{
 	required: boolean
 	/** The column whose answer made this one required; null otherwise. */
 	condition: string | null
-	/** Empty answers show as «Add an answer»; otherwise nothing renders. */
+	/**
+	 * The record shows its empty answers, as «Add an answer»; otherwise an
+	 * empty one renders nothing.
+	 */
 	showEmpty: boolean
 	/** Written by the agent since the student last looked. */
 	isNew: boolean
@@ -434,7 +437,7 @@ watch(filled, () => {
 	})
 })
 
-// A card opened from the gaps panel mounts with its answer already open: no
+// A section started by hand mounts with its answer already open: no
 // change of `editing` moves the focus then. The field takes it, unless the
 // student is typing in another one.
 onMounted(() => {

@@ -45,9 +45,7 @@
 									class="doc-outline-link text-ink-gray-9"
 									:class="{ 'is-current': current === item.key }"
 									:aria-current="current === item.key ? 'location' : undefined"
-									@click="
-										(event) => follow(event, item.anchor, undefined, item.key)
-									"
+									@click="(event) => follow(event, item.anchor, item.key)"
 								>
 									<span
 										class="size-2 shrink-0 rounded-full"
@@ -72,20 +70,6 @@
 										>{{ WORDS[item.state]() }}</span
 									>
 								</a>
-								<ul v-if="item.records.length" class="flex flex-col">
-									<li v-for="record in item.records" :key="record.anchor">
-										<a
-											:href="safeUrl(`#${record.href}`)"
-											class="doc-outline-link doc-outline-record text-ink-gray-7"
-											@click="
-												(event) =>
-													follow(event, record.anchor, item.anchor, item.key)
-											"
-										>
-											<span class="min-w-0 truncate">{{ record.title }}</span>
-										</a>
-									</li>
-								</ul>
 							</li>
 						</ul>
 					</nav>
@@ -117,13 +101,10 @@ import { useEventListener } from '@vueuse/core'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { trapTab } from '@/composables/useFocusTrap'
 import { useInertBackground } from '@/composables/useInertBackground'
-import { isMany, type DocBlock } from '@/utils/documentTable'
+import type { DocBlock } from '@/utils/documentTable'
 import { reachAnchor } from '@/utils/reachAnchor'
 import { safeUrl } from '@/utils/safeUrl'
 import {
-	recordAnchor,
-	recordsOf,
-	recordTitle,
 	sectionAnchor,
 	sectionState,
 	STATE_DOT,
@@ -133,7 +114,8 @@ import {
 // The contents of the course document (learning-services#920, design §1):
 // its sections in the document's order — not by lesson, the document reads
 // as one — each with a dot for its state and «now» at the lesson the student
-// is on; a «many» section's records under it. The section in view is the
+// is on. Not its records: a long section has a search of its own
+// (learning-services#963). The section in view is the
 // current one (`aria-current`), as an `IntersectionObserver` sees the
 // sections' `section-<key>` elements; without one, none is marked.
 //
@@ -182,21 +164,6 @@ const items = computed(() =>
 			title: block.title,
 			state,
 			now: !!block.lesson && block.lesson === props.currentLesson,
-			// Every row, as the section may show it: whether a not-started
-			// section shows its blank rows is the section's own state. A row it
-			// does not show leads to the section (`reachAnchor`, its fallback).
-			records: isMany(block)
-				? recordsOf(block).map((record) => ({
-						anchor: recordAnchor(block.key, record.id),
-						// Opened in a new tab, a row of a section not started has no
-						// card to land on (most likely): the link names the section.
-						href:
-							state === 'empty'
-								? sectionAnchor(block.key)
-								: recordAnchor(block.key, record.id),
-						title: recordTitle(block, record),
-				  }))
-				: [],
 		}
 	})
 )
@@ -341,32 +308,27 @@ onBeforeUnmount(() => {
  * A plain click jumps in the page. One with a modifier or another button is
  * the browser's: a new tab, a new window, a link saved.
  */
-function follow(
-	event: MouseEvent,
-	anchor: string,
-	fallback: string | undefined,
-	section: string
-) {
+function follow(event: MouseEvent, anchor: string, section: string) {
 	const modified =
 		event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
 	if (modified || event.button !== 0) return
 	event.preventDefault()
-	void go(anchor, fallback, section)
+	void go(anchor, section)
 }
 
 // Closed by a choice: the focus goes to the section chosen, not the opener.
 let toTarget = false
 
-async function go(anchor: string, fallback?: string, section?: string) {
+async function go(anchor: string, section: string) {
 	// The section asked for, at once: the observer agrees once the page has
 	// scrolled, and the reader is told without waiting for it.
-	if (section) current.value = section
+	current.value = section
 	if (opened.value) {
 		toTarget = true
 		open.value = false
 		await nextTick()
 	}
-	reachAnchor(anchor, { fallback })
+	reachAnchor(anchor)
 }
 
 function close() {
@@ -491,11 +453,6 @@ watch(
 .doc-outline-link.is-current {
 	background-color: var(--surface-gray-3);
 	font-weight: 500;
-}
-
-.doc-outline-record {
-	padding-inline-start: 1.875rem;
-	font-size: 0.8125rem;
 }
 
 /* A finger needs room the mouse does not (design §9). */

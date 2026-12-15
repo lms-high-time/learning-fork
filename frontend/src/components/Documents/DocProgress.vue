@@ -1,7 +1,8 @@
 <template>
-	<!-- «Done 3 of 6 sections» and its bar: the document's head, «My
-	documents» and the course page's card draw it alike (design §8). Spans
-	only: it goes inside a link in the list. -->
+	<!-- «Done 3 of 6 sections» and its bar: «My documents» and the course
+	page's card draw it alike (design §8); the document itself opens with
+	what it found out instead (learning-services#963). Spans only: it goes
+	inside a link in the list. -->
 	<span class="block">
 		<span
 			:id="textId"

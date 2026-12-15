@@ -10,7 +10,7 @@ import {
 import type { DocBlock, DocumentData } from '@/utils/documentTable'
 
 // learning-services#920: the course document as one page — every section in
-// order, each answer edited in place, the gaps on demand, the save status in
+// order, each answer edited in place, the save status in
 // the header (design §1–§3). The page runs on the real `useDocument` and
 // `useAnswerEditor`; only the server under them is faked.
 
@@ -326,7 +326,6 @@ async function openPage(path = '/documents/c1/handoff_doc') {
 
 const status = () =>
 	document.querySelector('[data-testid="save-status"]')!.textContent!.trim()
-const toggle = () => document.querySelector<HTMLElement>('[role="switch"]')!
 const preview = () =>
 	document.querySelector<HTMLElement>('[data-testid="preview-button"]')!
 const byText = (selector: string, text: string) =>
@@ -406,45 +405,35 @@ describe('the course document page', () => {
 		expect(meta.textContent).not.toContain('·')
 	})
 
-	it('heads the document with its title, purpose, progress and course', async () => {
+	it('heads the document with its title, purpose and course', async () => {
 		await openPage()
 		expect(document.querySelector('h1')!.textContent).toBe('Регламент передачи')
 		const text = document.body.textContent!
 		expect(text).toContain('Как работа переходит из рук в руки.')
-		expect(text).toContain('Done 1 of 4 sections')
 		expect(text).toContain('Передача работы')
 		expect(text).toMatch(/Changed .*2026/)
-		const segments = document.querySelectorAll(
-			'[data-testid="progress"] > span'
-		)
-		expect(Array.from(segments).map((s) => s.getAttribute('title'))).toEqual([
-			'Договорённость',
-			'Передачи и сбои',
-			'Итог',
-			'Потом',
-		])
 	})
 
-	it('hides empty answers; the switch shows them and opens the gaps panel', async () => {
+	// learning-services#963: the page does not count what is left of the
+	// template; a record says what it lacks, in its place.
+	it('has no progress, no switch and no list of gaps', async () => {
 		await openPage()
+		expect(document.querySelector('[data-testid="progress"]')).toBeNull()
+		expect(document.querySelector('[role="switch"]')).toBeNull()
+		const text = document.body.textContent!
+		expect(text).not.toContain('Done 1 of 4 sections')
+		expect(text).not.toContain('unfilled')
 		expect(byText('p', 'С кем договорились')).toBeUndefined()
-		expect(byText('h2', 'What is left to fill in')).toBeUndefined()
-		const control = toggle()
-		expect(control.getAttribute('aria-checked')).toBe('false')
-		// The required gaps: «С кем договорились» and the first row's «Мера».
-		expect(control.textContent).toContain('2')
-		control.click()
-		await flushPromises()
-		expect(control.getAttribute('aria-checked')).toBe('true')
-		expect(answerOf('С кем договорились')?.textContent).toContain(
-			'Add an answer'
+		expect(document.getElementById('section-deal')!.textContent).toContain(
+			'1 question unanswered'
 		)
-		expect(byText('h2', 'What is left to fill in')).toBeDefined()
 	})
 
 	it('names a conditional answer required only once its condition is filled', async () => {
 		await openPage()
-		toggle().click()
+		Array.from(document.querySelectorAll<HTMLElement>('#section-deal button'))
+			.find((b) => b.textContent!.trim().startsWith('Show all questions'))!
+			.click()
 		await flushPromises()
 		expect(answerOf('Причина')!.textContent).not.toContain('needed')
 		server.doc.blocks[0].rows === 'one' &&
@@ -850,8 +839,6 @@ describe('the header', () => {
 			pageWidth(544)
 			await openPage()
 			await saved()
-			expect(toggle().textContent).toContain('Unfilled')
-			expect(toggle().textContent).not.toContain('Show unfilled')
 			expect(preview().textContent!.trim()).toBe('PDF')
 			expect(
 				document.querySelector('[data-testid="save-status"] .rounded-full')
@@ -871,17 +858,15 @@ describe('the header', () => {
 			expect(box.getAttribute('title')).toBe('Not saved')
 		})
 
-		// «Preview and PDF» is wider than «Download» was: the header says it
-		// short a little earlier, and the breadcrumbs keep their room.
-		it('says «PDF» just above the old 800px', async () => {
-			pageWidth(860)
+		it('says «PDF» just under 720px', async () => {
+			pageWidth(719)
 			await openPage()
 			expect(preview().textContent!.trim()).toBe('PDF')
-			expect(toggle().textContent).toContain('Unfilled')
 		})
 
-		it('says «Preview and PDF» from 880px', async () => {
-			pageWidth(880)
+		// Without the switch it fits sooner (learning-services#963).
+		it('says «Preview and PDF» from 720px', async () => {
+			pageWidth(720)
 			await openPage()
 			expect(preview().textContent!.trim()).toBe('Preview and PDF')
 		})
@@ -890,7 +875,6 @@ describe('the header', () => {
 			pageWidth(1056)
 			await openPage()
 			await saved()
-			expect(toggle().textContent).toContain('Show unfilled')
 			expect(preview().textContent!.trim()).toBe('Preview and PDF')
 			expect(
 				document.querySelector('[data-testid="save-status"] .rounded-full')

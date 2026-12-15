@@ -22,12 +22,7 @@ import type {
 	ManyBlock,
 	OneBlock,
 } from '@/utils/documentTable'
-import {
-	documentGaps,
-	nextEmptySection,
-	ONE_RECORD,
-	recordsOf,
-} from '@/utils/documentView'
+import { ONE_RECORD, recordsOf } from '@/utils/documentView'
 import {
 	answerBoxId,
 	answerFieldId,
@@ -41,7 +36,6 @@ import DocRecord from '@/components/Documents/DocRecord.vue'
 import DocSection, {
 	type SectionRemoved,
 } from '@/components/Documents/DocSection.vue'
-import GapsPanel from '@/components/Documents/GapsPanel.vue'
 import DocOutline, {
 	DOC_OUTLINE_PANEL_ID,
 } from '@/components/Documents/DocOutline.vue'
@@ -476,7 +470,7 @@ describe('DocAnswer', () => {
 	})
 
 	it('takes the focus when it mounts already open', async () => {
-		// A card opened from the gaps panel mounts with its answer open.
+		// A section started by hand mounts with its answer open.
 		editor.open(OWNER)
 		const { view } = answer()
 		await flushPromises()
@@ -1252,14 +1246,12 @@ function record(
 	id: string,
 	props: Partial<{
 		block: string
-		showEmpty: boolean
 		alone: boolean
 		step: number
 	}> = {}
 ) {
 	const removed = vi.fn()
 	const key = props.block ?? 'handoffs'
-	const showEmpty = ref(props.showEmpty ?? false)
 	const Host = defineComponent({
 		setup: () => () => {
 			const block = api.document.value!.blocks.find((b) => b.key === key)!
@@ -1268,7 +1260,6 @@ function record(
 				? h(DocRecord, {
 						block,
 						record: found,
-						showEmpty: showEmpty.value,
 						alone: props.alone ?? false,
 						step: props.step ?? null,
 						editor,
@@ -1283,7 +1274,18 @@ function record(
 		global: { mocks: { __ } },
 	})
 	mounted.push(view)
-	return { view, removed, showEmpty }
+	return { view, removed }
+}
+
+/** «Show all questions», its name ending in the record it is in. */
+const allButton = (scope: {
+	findAll(selector: string): DOMWrapper<Element>[]
+}) =>
+	scope.findAll('button').find((b) => b.text().startsWith('Show all questions'))
+
+async function showAll(view: VueWrapper) {
+	await allButton(view)!.trigger('click')
+	await flushPromises()
 }
 
 describe('DocRecord', () => {
@@ -1364,12 +1366,17 @@ describe('DocRecord', () => {
 		expect(toggle(view).attributes('aria-expanded')).toBe('false')
 	})
 
-	it('marks an answer required by a condition that fired, and why', () => {
-		expect(record('A1', { showEmpty: true }).view.text()).toContain(
-			'· needed since “Вид сбоя” is filled'
-		)
+	it('marks an answer required by a condition that fired, and why', async () => {
+		const fired = record('A1').view
+		// Its one empty answer is the gap the line opens.
+		expect(allButton(fired)).toBeUndefined()
+		editor.open(answerId('handoffs', 'A1', 'cause'))
+		await flushPromises()
+		expect(fired.text()).toContain('needed since “Вид сбоя” is filled')
+		editor.cancel()
 		// No failure named in A2: its cause is not required.
-		const quiet = record('A2', { showEmpty: true, alone: true }).view
+		const quiet = record('A2', { alone: true }).view
+		await showAll(quiet)
 		expect(quiet.text()).toContain('Причина')
 		expect(quiet.text()).not.toContain('needed since')
 		expect(quiet.text()).not.toContain('· required')
@@ -1454,12 +1461,11 @@ describe('DocRecord', () => {
 	})
 
 	it('shows a «one» section as its answers in a column, with no card', () => {
-		const { view } = record(ONE_RECORD, { block: 'deal', showEmpty: true })
+		const { view } = record(ONE_RECORD, { block: 'deal' })
 		expect(view.find('h3').exists()).toBe(false)
 		expect(view.find('[aria-expanded]').exists()).toBe(false)
 		expect(view.text()).not.toContain('Delete record')
 		expect(paragraph(view, 'Кто отвечает')).toBeDefined()
-		expect(view.text()).toContain('· needed since “Вид сбоя” is filled')
 	})
 
 	it('offers its first unanswered question while empty ones are hidden', async () => {
@@ -1567,11 +1573,70 @@ describe('DocRecord', () => {
 		expect(name).toBe('Add an answer Причина — Договорённость')
 	})
 
-	it('has no such line with empty answers shown, or with no gaps', () => {
-		const shown = record('A1', { showEmpty: true }).view
-		expect(shown.text()).not.toContain('question unanswered')
+	it('has no such line with no gaps', () => {
 		const full = record('A2', { alone: true }).view
 		expect(full.text()).not.toContain('question unanswered')
+	})
+
+	// The page's «Show unfilled» went (learning-services#963): an optional
+	// answer left empty, and a gap after the first, are reached from here.
+	describe('«Show all questions»', () => {
+		const labels = (view: VueWrapper) =>
+			view
+				.findAllComponents(DocAnswer)
+				.filter((a) => a.find('p').exists())
+				.map((a) => a.get('p').text())
+
+		it('shows the questions left empty in its record, the focus on the first', async () => {
+			const { view } = record('A2', { alone: true })
+			expect(labels(view)).toEqual(['Кто передаёт', 'Что передаёт'])
+			const all = allButton(view)!
+			// Named by what it shows, then its record.
+			expect(all.text()).toBe('Show all questions: Олег')
+			await showAll(view)
+			expect(labels(view)).toEqual([
+				'Кто передаёт',
+				'Что передаёт',
+				'Вид сбоя',
+				'Причина',
+				'Заметка',
+			])
+			expect(allButton(view)).toBeUndefined()
+			const kind = document.getElementById(
+				answerBoxId(answerId('handoffs', 'A2', 'kind'))
+			)!
+			expect(document.activeElement).toBe(kind.querySelector('button'))
+			// Until the student leaves the record.
+			await toggle(view).trigger('click')
+			await toggle(view).trigger('click')
+			expect(labels(view)).toEqual(['Кто передаёт', 'Что передаёт'])
+		})
+
+		it('is there for the gaps after the first, in a «one» too', async () => {
+			withSections(deal({ kind: 'Сбой' }))
+			const { view } = record(ONE_RECORD, { block: 'deal' })
+			expect(view.text()).toContain('2 questions unanswered')
+			await showAll(view)
+			expect(view.text()).not.toContain('questions unanswered')
+			expect(labels(view)).toEqual(['Кто отвечает', 'Вид сбоя', 'Причина'])
+			expect(document.activeElement).toBe(
+				document.getElementById(answerBoxId(OWNER))!.querySelector('button')
+			)
+		})
+
+		it('is not there when the gap line opens the only empty answer, or none is', () => {
+			expect(allButton(record('A1').view)).toBeUndefined()
+			withSections(
+				handoffs(),
+				deal({ owner: 'Марина', kind: 'Сбой', cause: 'Спешка' })
+			)
+			const full = record(ONE_RECORD, { block: 'deal' }).view
+			expect(allButton(full)).toBeUndefined()
+			// A blank record shows its questions already.
+			withSections(handoffs(), deal({}))
+			const blank = record(ONE_RECORD, { block: 'deal' }).view
+			expect(allButton(blank)).toBeUndefined()
+		})
 	})
 
 	it('deletes a row and hands its values over for «Return»', async () => {
@@ -1959,24 +2024,6 @@ describe('DocRecord', () => {
 		expect(document.activeElement).toBe(one.get('button').element)
 	})
 
-	it('hides a new row’s questions again when empty answers are switched', async () => {
-		optimisticCells()
-		const { view, showEmpty } = record('A3')
-		const empties = () =>
-			view.findAll('button').filter((b) => b.text().startsWith('Add an answer'))
-		editor.open(answerId('handoffs', 'A3', 'who'))
-		await flushPromises()
-		editor.draft.value = 'Нина'
-		await editor.save()
-		await flushPromises()
-		expect(empties()).toHaveLength(HANDOFF_COLUMNS.length - 1)
-		showEmpty.value = true
-		await flushPromises()
-		showEmpty.value = false
-		await flushPromises()
-		expect(empties()).toHaveLength(0)
-	})
-
 	it('hides a new «one»’s questions once the student moves on', async () => {
 		withSections(handoffs(), deal({ owner: '', kind: '', cause: '' }))
 		api.setField.mockImplementation(
@@ -2039,7 +2086,7 @@ describe('DocRecord', () => {
 		const grouped = (group: (i: number) => string) =>
 			handoffs(HANDOFF_COLUMNS.map((c, i) => ({ ...c, group: group(i) })))
 		withSections(grouped((i) => (i < 2 ? 'Передача' : 'Сбой')))
-		const { view } = record('A1', { showEmpty: true })
+		const { view } = record('A1')
 		expect(view.findAll('h4').map((h) => h.text())).toEqual([
 			'Передача',
 			'Сбой',
@@ -2063,7 +2110,7 @@ describe('DocRecord', () => {
 				note: 'Передача',
 			})
 		)
-		const { view } = record('A1', { showEmpty: true })
+		const { view } = record('A1')
 		expect(view.findAll('h4').map((h) => h.text())).toEqual([
 			'Передача',
 			'Сбой',
@@ -2095,7 +2142,7 @@ describe('DocRecord', () => {
 			})
 		)
 		// Олег's handoff has no failure and no note: those answers hide.
-		const { view, showEmpty } = record('A2')
+		const { view } = record('A2', { alone: true })
 		expect(view.findAll('h4').map((h) => h.text())).toEqual(['Передача'])
 		// Nor an empty block where they would be: the run is hidden whole.
 		expect(
@@ -2103,8 +2150,7 @@ describe('DocRecord', () => {
 				.findAll<HTMLElement>('.doc-record-group')
 				.map((run) => run.element.hidden)
 		).toEqual([false, true, true])
-		showEmpty.value = true
-		await flushPromises()
+		await showAll(view)
 		expect(view.findAll('h4').map((h) => h.text())).toEqual([
 			'Передача',
 			'Сбой',
@@ -2128,7 +2174,7 @@ describe('DocRecord', () => {
 				.findAll<HTMLElement>('.doc-record-group')
 				.map((run) => run.element.hidden)
 		expect(hidden()).toEqual([false, true, true])
-		// As the gaps panel opens an answer: through the editor.
+		// As «In short» opens an answer: through the editor.
 		editor.open(answerId('handoffs', 'A2', 'note'))
 		await flushPromises()
 		expect(hidden()).toEqual([false, true, false])
@@ -2140,7 +2186,7 @@ describe('DocRecord', () => {
 	})
 
 	it('heads nothing in a section without groups', () => {
-		const { view } = record('A1', { showEmpty: true })
+		const { view } = record('A1')
 		expect(view.findAll('h4')).toHaveLength(0)
 		expect(toggle(view).text()).toBe('Марина')
 	})
@@ -2194,7 +2240,6 @@ const PLACE: DocumentPlace = {
 function section(
 	key: string,
 	props: Partial<{
-		showEmpty: boolean
 		next: boolean
 		currentLesson: string | null
 		lesson: typeof LESSON | null
@@ -2203,7 +2248,6 @@ function section(
 	}> = {}
 ) {
 	const removed = vi.fn<(entry: SectionRemoved) => void>()
-	const showEmpty = ref(props.showEmpty ?? false)
 	const Host = defineComponent({
 		setup: () => {
 			const shown = shallowRef(api.document.value)
@@ -2222,7 +2266,6 @@ function section(
 					lesson: props.lesson === undefined ? LESSON : props.lesson,
 					currentLesson: props.currentLesson ?? null,
 					next: props.next ?? false,
-					showEmpty: showEmpty.value,
 					editor,
 					api,
 					onRemoved: removed,
@@ -2235,7 +2278,7 @@ function section(
 		global: { mocks: { __ }, stubs: { 'router-link': RouterLinkStub } },
 	})
 	mounted.push(view)
-	return { view, removed, showEmpty }
+	return { view, removed }
 }
 
 const blankDeal = () => deal({ owner: '', kind: '', cause: '' })
@@ -2533,17 +2576,6 @@ describe('DocSection', () => {
 				'Ask the agent',
 				'Start early',
 			])
-		})
-
-		it('shows its questions instead with empty answers shown', async () => {
-			const { view, showEmpty } = section('deal')
-			showEmpty.value = true
-			await flushPromises()
-			expect(quiet(view)).toBeUndefined()
-			const empties = view
-				.findAll('button')
-				.filter((b) => b.text().startsWith('Add an answer'))
-			expect(empties).toHaveLength(3)
 		})
 
 		it('opens a «one»’s first question by hand, its questions in view', async () => {
@@ -3204,7 +3236,7 @@ describe('DocSection', () => {
 			await type(view, 'Юрий')
 			expect(titles(view)).toEqual([])
 			expect(found(view)).toBe('No records found')
-			const clear = view.get('button[aria-label="Clear the search"]')
+			const clear = view.find('button[aria-label="Clear the search"]')
 			expect(pressKeepsFocus(clear)).toBe(true)
 			await clear.trigger('click')
 			expect(titles(view)).toEqual(NAMES)
@@ -3378,7 +3410,7 @@ describe('DocSection', () => {
 		})
 	})
 
-	describe('groups and the chain of steps', () => {
+	describe('groups and steps', () => {
 		const groupedDeal = () => ({
 			...deal({ owner: 'Марина', kind: 'Сбой', cause: 'Нет шаблона' }),
 			columns: deal({}).columns.map((c, i) => ({
@@ -3387,21 +3419,8 @@ describe('DocSection', () => {
 			})),
 		})
 		const chained = (): ManyBlock => ({ ...handoffs(), chain: { who: 'what' } })
-		const strip = (view: VueWrapper) => view.find('nav')
-		const steps = (view: VueWrapper) => strip(view).findAll('li a')
-		/** A link's text as a screen reader has it: without what is hidden. */
-		const spoken = (a: DOMWrapper<Element>) => {
-			const copy = a.element.cloneNode(true) as Element
-			copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove())
-			return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
-		}
-
-		beforeEach(() => {
-			Element.prototype.scrollIntoView = vi.fn()
-		})
-		afterEach(() => {
-			delete (Element.prototype as Partial<Element>).scrollIntoView
-		})
+		const steps = (view: VueWrapper) =>
+			view.findAll('.doc-record-step').map((s) => s.text())
 
 		it('heads a «one»’s groups in h3, under the section’s h2', () => {
 			withSections(groupedDeal())
@@ -3424,246 +3443,26 @@ describe('DocSection', () => {
 			])
 		})
 
-		it('lays the chain of steps over the records, in their order', () => {
+		it('numbers a chain’s cards in their order, as records come and go', async () => {
 			withSections(chained())
 			const { view } = section('handoffs')
-			const named = (a: DOMWrapper<Element>) => [
-				a.find('.doc-chain-role').exists()
-					? a.get('.doc-chain-role').text()
-					: null,
-				a.get('.doc-chain-title').text(),
-			]
-			expect(steps(view).map(named)).toEqual([
-				['Замеры', 'Марина'],
-				['Смета', 'Олег'],
-				[null, 'Untitled'],
-			])
-			// Read as «Step 1, Замеры, Марина»: the number and the dash are
-			// for the eye; the whole of both on hover.
-			expect(steps(view).map(spoken)).toEqual([
-				'Step 1, Замеры, Марина',
-				'Step 2, Смета, Олег',
-				'Step 3, Untitled',
-			])
-			expect(steps(view)[0].attributes('title')).toBe('Замеры — Марина')
-			expect(steps(view)[2].attributes('title')).toBe('Untitled')
-			expect(steps(view).map((a) => a.attributes('href'))).toEqual([
-				'#record-handoffs-A1',
-				'#record-handoffs-A2',
-				'#record-handoffs-A3',
-			])
-			// Above the first card, and each card names its step.
-			const first = view.get('.doc-section-record').element
-			expect(
-				strip(view).element.compareDocumentPosition(first) &
-					Node.DOCUMENT_POSITION_FOLLOWING
-			).toBeTruthy()
-			expect(view.findAll('.doc-record-step').map((s) => s.text())).toEqual([
-				'Step 1',
-				'Step 2',
-				'Step 3',
-			])
-		})
-
-		it('names its landmark with its section', () => {
-			withSections(chained())
-			const { view } = section('handoffs')
-			const names = strip(view)
-				.attributes('aria-labelledby')!
-				.split(' ')
-				.map((id) => document.getElementById(id)?.textContent?.trim())
-			expect(names).toEqual(['Chain of steps', '1 Передачи и сбои'])
-		})
-
-		it('follows the records as they are added and deleted', async () => {
-			withSections(chained())
-			const { view } = section('handoffs')
-			const titles = () =>
-				steps(view).map((a) => a.get('.doc-chain-title').text())
-			const numbers = () =>
-				view.findAll('.doc-record-step').map((s) => s.text())
+			expect(steps(view)).toEqual(['Step 1', 'Step 2', 'Step 3'])
+			// The cards say it alone: no strip of links over them.
+			expect(view.find('nav').exists()).toBe(false)
+			expect(view.find('a[href^="#record-"]').exists()).toBe(false)
 			withRow('handoffs', { who: 'Нина', what: 'Счёт' })
 			await flushPromises()
-			expect(titles()).toEqual(['Марина', 'Олег', 'Untitled', 'Нина'])
-			expect(numbers()).toEqual(['Step 1', 'Step 2', 'Step 3', 'Step 4'])
+			expect(steps(view)).toEqual(['Step 1', 'Step 2', 'Step 3', 'Step 4'])
 			withoutRow('handoffs', 'A1')
 			await flushPromises()
-			expect(titles()).toEqual(['Олег', 'Untitled', 'Нина'])
-			expect(numbers()).toEqual(['Step 1', 'Step 2', 'Step 3'])
-			expect(spoken(steps(view)[0])).toBe('Step 1, Смета, Олег')
+			expect(steps(view)).toEqual(['Step 1', 'Step 2', 'Step 3'])
 		})
 
-		it('takes the reader to a step’s record, opened, and the focus with them', async () => {
-			withSections(chained())
+		it('has no steps in a section the course does not mark', () => {
 			const { view } = section('handoffs')
-			const card = view.get('#record-handoffs-A2')
-			expect(card.get('h3 > button').attributes('aria-expanded')).toBe('false')
-			await steps(view)[1].trigger('click', { button: 0 })
-			await flushPromises()
-			expect(card.get('h3 > button').attributes('aria-expanded')).toBe('true')
-			expect(document.activeElement).toBe(card.element)
-			expect(card.element.scrollIntoView).toHaveBeenCalled()
-		})
-
-		it('leaves a click with a modifier to the browser', async () => {
-			withSections(chained())
-			const { view } = section('handoffs')
-			const event = new MouseEvent('click', {
-				bubbles: true,
-				cancelable: true,
-				ctrlKey: true,
-			})
-			steps(view)[1].element.dispatchEvent(event)
-			await flushPromises()
-			expect(event.defaultPrevented).toBe(false)
-			expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
-		})
-
-		it('has no chain of one step, nor over a section not started', () => {
-			withSections({ ...chained(), items: [handoffs().items[0]] })
-			expect(strip(section('handoffs').view).exists()).toBe(false)
-			withSections({ ...chained(), items: [] })
-			expect(strip(section('handoffs').view).exists()).toBe(false)
-		})
-
-		it('has no chain and no steps in a section the course does not mark', () => {
-			const { view } = section('handoffs')
-			expect(strip(view).exists()).toBe(false)
-			expect(view.find('.doc-record-step').exists()).toBe(false)
+			expect(steps(view)).toEqual([])
 			expect(view.findAll('h4')).toHaveLength(0)
 		})
-	})
-})
-
-/** The panel over the document's sections, as the page shows it switched on. */
-function gapsPage() {
-	const Host = defineComponent({
-		setup: () => () => {
-			const doc = api.document.value!
-			return h('div', [
-				h(GapsPanel, {
-					gaps: documentGaps(doc.blocks),
-					blocks: doc.blocks,
-					editor,
-				}),
-				...doc.blocks.map((block, i) =>
-					h(DocSection, {
-						key: block.key,
-						block,
-						number: i + 1,
-						documentTitle: doc.title,
-						lesson: null,
-						next: nextEmptySection(doc.blocks) === block.key,
-						// The panel goes with empty answers shown; hidden here,
-						// the card's own gap line would offer the same answer.
-						showEmpty: true,
-						editor,
-						api,
-					})
-				),
-			])
-		},
-	})
-	const view = mount(Host, {
-		attachTo: document.body,
-		global: { mocks: { __ }, stubs: { 'router-link': RouterLinkStub } },
-	})
-	mounted.push(view)
-	return view
-}
-
-describe('GapsPanel', () => {
-	beforeEach(() =>
-		withSections(handoffs(), deal({ owner: '', kind: 'Сбой', cause: '' }))
-	)
-
-	const panel = (view: VueWrapper) => view.getComponent(GapsPanel)
-
-	it('lists each record with a gap under its heading', () => {
-		const view = gapsPage()
-		expect(panel(view).get('h2').text()).toBe('What is left to fill in')
-		expect(
-			panel(view)
-				.findAll('li button')
-				.map((b) => b.text())
-		).toEqual([
-			'Передачи и сбои → Марина — “Причина”',
-			'Договорённость — “Кто отвечает” and “Причина”',
-		])
-	})
-
-	it('opens the first gap of a collapsed card, the focus in its field', async () => {
-		withSections(
-			{
-				...handoffs(),
-				items: [
-					{ id: 'A1', who: 'Марина', what: 'Замеры', kind: 'Сбой' },
-					{ id: 'A2', who: 'Олег', what: 'Смета' },
-				],
-			},
-			deal({ owner: 'Нина' })
-		)
-		const view = gapsPage()
-		const card = view.findAll('h3 > button')[0]
-		// Expanded for its gap at first; the student folds it away.
-		await card.trigger('click')
-		expect(card.attributes('aria-expanded')).toBe('false')
-		await panel(view).get('li button').trigger('click')
-		await flushPromises()
-		expect(editor.editing.value).toBe(answerId('handoffs', 'A1', 'cause'))
-		expect(card.attributes('aria-expanded')).toBe('true')
-		expect(document.activeElement).toBe(view.get('textarea').element)
-	})
-
-	it('takes the focus to an answer in conflict that keeps the line from opening', async () => {
-		const view = gapsPage()
-		editor.open(answerId('handoffs', 'A2', 'note'))
-		editor.draft.value = 'Пишет'
-		await flushPromises()
-		// The agent writes the same answer meanwhile.
-		const doc = api.document.value!
-		api.document.value = {
-			...doc,
-			blocks: doc.blocks.map((b) =>
-				b.key === 'handoffs' && b.rows === 'many'
-					? {
-							...b,
-							items: b.items.map((r) =>
-								r.id === 'A2' ? { ...r, note: 'Агент' } : r
-							),
-					  }
-					: b
-			),
-		}
-		await flushPromises()
-		expect(editor.conflict.value).toBe('Агент')
-		const line = panel(view).get('li button')
-		;(line.element as HTMLElement).focus()
-		await line.trigger('click')
-		await flushPromises()
-		// The click is not silent: the student lands on the choice to make.
-		const open = answerId('handoffs', 'A2', 'note')
-		expect(editor.editing.value).toBe(open)
-		expect(document.activeElement).toBe(
-			document.getElementById(answerFieldId(open))
-		)
-		expect(document.activeElement?.tagName).toBe('TEXTAREA')
-	})
-
-	it('says nothing required is left when nothing is', () => {
-		withSections(
-			{ ...handoffs(), items: [{ id: 'A2', who: 'Олег' }] },
-			deal({ owner: 'Нина' })
-		)
-		const view = gapsPage()
-		expect(panel(view).findAll('li')).toHaveLength(0)
-		expect(panel(view).text()).toContain('Everything required is filled in.')
-	})
-
-	it('does not say everything is filled in with a section not started', () => {
-		withSections({ ...handoffs(), items: [] }, deal({ owner: 'Нина' }))
-		const view = gapsPage()
-		expect(panel(view).text()).toContain('Nothing required is missing so far.')
 	})
 })
 
@@ -3822,37 +3621,10 @@ describe('DocOutline', () => {
 		)
 	})
 
-	it('lists a «many» section’s records under it', () => {
+	it('lists no records under a section', () => {
 		const view = outlinePage()
-		const records = links(view).filter((a) =>
-			a.attributes('href')!.startsWith('#record-')
-		)
-		expect(records.map((a) => [a.attributes('href'), a.text()])).toEqual([
-			['#record-handoffs-A1', 'Марина'],
-			['#record-handoffs-A2', 'Олег'],
-			['#record-handoffs-A3', 'Untitled'],
-		])
-	})
-
-	it('leads a row of a section that does not show it to the section', async () => {
-		// A section not started shows its quiet block, not its blank rows.
-		withSections({ ...blankHandoffs(), items: [{ id: 'A3' }] })
-		const view = outlinePage()
-		const row = links(view).find((a) => a.text() === 'Untitled')!
-		// Opened in a new tab too.
-		expect(row.attributes('href')).toBe('#section-handoffs')
-		await row.trigger('click')
-		expect(document.activeElement).toBe(
-			document.getElementById('section-handoffs')
-		)
-	})
-
-	it('takes the reader to the section of a record not in sight', async () => {
-		const view = outlinePage()
-		await link(view, '#record-handoffs-A1').trigger('click')
-		expect(document.activeElement).toBe(
-			document.getElementById('section-handoffs')
-		)
+		expect(links(view)).toHaveLength(3)
+		expect(outline(view).text()).not.toContain('Марина')
 	})
 
 	it('marks the section in view as the current one', async () => {
@@ -3899,8 +3671,8 @@ describe('DocOutline', () => {
 	it('marks the section jumped to at once', async () => {
 		fakeObserver()
 		const view = outlinePage()
-		await link(view, '#record-handoffs-A2').trigger('click')
-		expect(link(view, '#section-handoffs').attributes('aria-current')).toBe(
+		await link(view, '#section-later').trigger('click')
+		expect(link(view, '#section-later').attributes('aria-current')).toBe(
 			'location'
 		)
 	})
@@ -4086,11 +3858,8 @@ describe('DocOutline', () => {
 		it('gives the panel the focus when a read takes its link away', async () => {
 			const view = outlinePage()
 			await openFrom(view)
-			inPanel('#record-handoffs-A2').focus()
-			withSections(
-				{ ...handoffs(), items: [handoffs().items[0]] },
-				...api.document.value!.blocks.slice(1)
-			)
+			inPanel('#section-later').focus()
+			withSections(...api.document.value!.blocks.slice(0, 2))
 			await flushPromises()
 			expect(document.activeElement).toBe(dialog())
 		})

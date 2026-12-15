@@ -1,10 +1,9 @@
 /**
  * The course document read as one page (learning-services#920): each section
- * in order, each answer under its question, the gaps listed on demand. These
- * helpers only arrange what `artifact` returned. What counts as filled is the
- * server's (`filled`); what is still required is counted with the same
- * `isMissing` everywhere, so the switch's number, the record chips and the
- * gaps panel never disagree.
+ * in order, each answer under its question. These helpers only arrange what
+ * `artifact` returned. What counts as filled is the server's (`filled`); what
+ * is still required is counted with one `isMissing`, so a record's chip and
+ * its line never disagree.
  */
 
 import {
@@ -17,7 +16,7 @@ import {
 	type DocColumn,
 	type DocumentData,
 } from '@/utils/documentTable'
-import { plural, pluralMessage, type PluralForms } from '@/utils/plural'
+import { pluralMessage, type PluralForms } from '@/utils/plural'
 import { searchText } from '@/utils/searchText'
 
 /** One record of a section: a row of a «many», the fields of a «one». */
@@ -143,36 +142,16 @@ export function pairedAnswers(texts: string[]): boolean[] {
 	return paired
 }
 
-/** A step of a chain section's strip: who acts, and the record it is. */
-export interface ChainStep {
-	id: string
-	/** From 1, in record order: the card's «Step N». */
-	number: number
-	/** The record's value in the chain's `who` column; null when none. */
-	role: string | null
-	title: string
-}
-
 /**
- * The steps of a section the course marks as a chain (design §5.4), one a
- * record in record order; none for a section not marked. A role that only
- * repeats the title — the course names the record by who acts — is left
- * out.
+ * Each record's «Step N», by its id, in a section the course marks as a
+ * chain (design §5.4): from 1, in record order. Empty for a section not
+ * marked.
  */
-export function chainSteps(block: DocBlock): ChainStep[] {
-	if (!isMany(block) || !block.chain?.who) return []
-	const who = block.chain.who
-	return recordsOf(block).map((record, i) => {
-		const title = recordTitle(block, record)
-		const value = record.values[who]
-		const role = isBlank(value) ? null : String(value).trim()
-		return {
-			id: record.id,
-			number: i + 1,
-			role: role === title ? null : role,
-			title,
-		}
-	})
+export function stepNumbers(block: DocBlock): Map<string, number> {
+	const chained = isMany(block) && !!block.chain?.who
+	return new Map(
+		chained ? recordsOf(block).map((record, i) => [record.id, i + 1]) : []
+	)
 }
 
 /** Whether anything is written in the record. */
@@ -296,7 +275,7 @@ export function sectionState(block: DocBlock): SectionState {
 	return written ? 'draft' : 'empty'
 }
 
-/** A section's mark in the head's bar and the contents: by its state. */
+/** A section's mark in a list's bar and the contents: by its state. */
 export const STATE_DOT: Record<SectionState, string> = {
 	done: 'bg-surface-teal-7',
 	draft: 'bg-surface-amber-5',
@@ -310,7 +289,7 @@ export interface ProgressSegment {
 	state: SectionState
 }
 
-/** How far the document is: the head's line and its bar, a segment a section. */
+/** How far a document is: a line and its bar, a segment a section. */
 export interface DocumentProgress {
 	done: number
 	total: number
@@ -323,22 +302,6 @@ const progressOf = (segments: ProgressSegment[]): DocumentProgress => ({
 	total: segments.length,
 	segments,
 })
-
-/**
- * «Done 3 of 6 sections» with a segment per section in document order. Done
- * is the server's word, as everywhere; a draft is counted only in its
- * segment's colour. The list of documents and the course page's card say the
- * same in the same words (design §8).
- */
-export function documentProgress(blocks: DocBlock[]): DocumentProgress {
-	return progressOf(
-		blocks.map((block) => ({
-			key: block.key,
-			title: block.title,
-			state: sectionState(block),
-		}))
-	)
-}
 
 /** A section as a list of documents sends it: its state, or only `filled`. */
 export interface ListedSection {
@@ -353,8 +316,8 @@ const isState = (state: unknown): state is SectionState =>
 	typeof state === 'string' && STATES.includes(state)
 
 /**
- * Where a section a list sent stands: the server's `state`, the head's rule
- * worked out on its side; with only `filled`, done or not started. Null when
+ * Where a section a list sent stands: the server's `state`, `sectionState`'s
+ * rule worked out on its side; with only `filled`, done or not started. Null when
  * the server said neither — to a visitor, or before it counts the viewer
  * enrolled.
  * Why: a server from before `state` (on the way out) says which sections are
@@ -369,9 +332,10 @@ export function listedState(
 }
 
 /**
- * The same line and bar from the sections a list sent, in order: «My
- * documents» and the course page (learning-services#953), each section by
- * `listedState`.
+ * «Done 3 of 6 sections» with a segment per section, from the sections a list
+ * sent, in order: «My documents» and the course page say it in the same words
+ * (design §8, learning-services#953), each section by `listedState`. Done is
+ * the server's word; a draft is counted only in its segment's colour.
  */
 export function sectionsProgress(sections: ListedSection[]): DocumentProgress {
 	return progressOf(
@@ -388,8 +352,7 @@ export function sectionsProgress(sections: ListedSection[]): DocumentProgress {
  * Why: a server from before the sections' states (on the way out) sends how
  * many sections are done, not which ones nor whether the rest hold a draft
  * (learning-services#953). The done segments go first and the rest read as
- * not started: the count agrees with the document's head, the colours can't
- * show a draft.
+ * not started: the count is right, the colours can't show a draft.
  */
 export function countsProgress(done: number, total: number): DocumentProgress {
 	const all = Math.max(0, Math.floor(total))
@@ -463,55 +426,6 @@ export const AGENT_ADDED: PluralForms = {
 	other: 'The agent added {0} answers',
 }
 
-/** A record with required answers still empty: one line of the gaps panel. */
-export interface Gap {
-	blockKey: string
-	sectionTitle: string
-	/** A row's id, `ONE_RECORD` for a «one». */
-	recordId: string
-	/** The record's name, as `recordTitle` gives it. */
-	title: string
-	/** Whether the record is a row of a «many», named after its section. */
-	many: boolean
-	missing: DocColumn[]
-	/** The section's questions, so the line labels them as the record does. */
-	columns?: DocColumn[]
-}
-
-/**
- * Every record with a gap, in document order. A section not started has
- * none: it reads as «filled in lesson N» in its own quiet block. Counted, an
- * empty «one» would list every required field while an empty «many» lists
- * nothing, and a new document would open as a list of debts.
- */
-export function documentGaps(blocks: DocBlock[]): Gap[] {
-	return blocks.flatMap((block) => {
-		if (sectionState(block) === 'empty') return []
-		return recordsOf(block).flatMap((record): Gap[] => {
-			const missing = missingOf(block, record)
-			if (!missing.length) return []
-			return [
-				{
-					blockKey: block.key,
-					sectionTitle: block.title,
-					recordId: record.id,
-					title: recordTitle(block, record),
-					many: isMany(block),
-					missing,
-					columns: block.columns,
-				},
-			]
-		})
-	})
-}
-
-/**
- * The number on the «Show unfilled» switch: empty required answers in all.
- * Takes the gaps, so the page lists them once for both the panel and this.
- */
-export const gapCount = (gaps: Gap[]): number =>
-	gaps.reduce((n, gap) => n + gap.missing.length, 0)
-
 /**
  * The section that gets the «fill» buttons: the first empty one after the
  * last the student wrote in. With nothing empty after it, the first one
@@ -524,35 +438,6 @@ export function nextEmptySection(blocks: DocBlock[]): string | null {
 	const after = states.findIndex((state, i) => i > last && state === 'empty')
 	const next = after >= 0 ? after : states.indexOf('empty')
 	return next >= 0 ? blocks[next].key : null
-}
-
-/** «без ответа 4 вопроса»: the gap counted when naming it would be too long. */
-export const UNANSWERED: PluralForms = {
-	one: '{0} unanswered question',
-	few: '{0} unanswered questions [few]',
-	many: '{0} unanswered questions [many]',
-	other: '{0} unanswered questions',
-}
-
-/**
- * A gap as the panel's line: «Договорённость — «Кто отвечает» и «С кем
- * договорились»», «Передачи и сбои → Замеры менеджеру — без ответа 4 вопроса».
- * Up to two answers are named; more would not fit a line, so they are
- * counted. The shapes are messages too: a language may order them its way.
- */
-export function gapText(gap: Gap): string {
-	const place = gap.many
-		? __('{0} → {1}').format(gap.sectionTitle, gap.title)
-		: gap.sectionTitle
-	const names = gap.missing.map((column) => shortLabel(column, gap.columns))
-	if (!names.length) return place
-	const detail =
-		names.length > 2
-			? plural(names.length, UNANSWERED)
-			: names.length === 2
-			? __('“{0}” and “{1}”').format(names[0], names[1])
-			: __('“{0}”').format(names[0])
-	return __('{0} — {1}').format(place, detail)
 }
 
 /** The formats the document downloads in (`lms_frappe_app.www.artifacts.download`). */

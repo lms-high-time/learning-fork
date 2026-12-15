@@ -19,7 +19,7 @@
 				/>
 				<span class="text-lg-semibold text-ink-gray-9">{{ doc.title }}</span>
 			</div>
-			<!-- The count and its bar are the document head's, and what the
+			<!-- The count and its bar are «My documents»', and what the
 			agent wrote since the student looked (design §8). -->
 			<template v-if="enrolled && doc.blocks_total">
 				<DocProgress
