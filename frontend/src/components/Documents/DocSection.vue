@@ -106,11 +106,21 @@
 				:steps="steps"
 				@go="reach"
 			/>
+			<DocSearch
+				v-if="many"
+				v-model="search.query.value"
+				:offered="search.offered.value"
+				:count="search.count.value"
+				:heading="headingId"
+			/>
+			<!-- Hidden rather than unmounted: a card keeps what is open in it,
+				and one opened from elsewhere shows with its answer. -->
 			<div
 				v-for="record in records"
 				:id="many ? recordAnchor(block.key, record.id) : undefined"
 				:key="record.id"
 				class="doc-section-record"
+				:hidden="!search.shows(record.id) || undefined"
 			>
 				<DocRecord
 					:ref="(card) => keep(record.id, card)"
@@ -178,12 +188,14 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import ChainStrip from '@/components/Documents/ChainStrip.vue'
 import DocRecord from '@/components/Documents/DocRecord.vue'
+import DocSearch from '@/components/Documents/DocSearch.vue'
 import {
 	answerId,
 	parseAnswerId,
 	type AnswerEditor,
 } from '@/composables/useAnswerEditor'
 import type { DocumentApi } from '@/composables/useDocument'
+import { useRecordSearch } from '@/composables/useRecordSearch'
 import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
 	chainSteps,
@@ -267,6 +279,9 @@ const headingId = useId()
 const many = computed(() => isMany(props.block))
 const state = computed(() => sectionState(props.block))
 const records = computed(() => recordsOf(props.block))
+// Over a long section's cards (learning-services#963). What takes the reader
+// to a card or adds one clears it: the card must be in sight.
+const search = useRecordSearch(() => props.block, props.editor)
 
 const started = ref(false)
 watch(
@@ -311,6 +326,7 @@ watch(
 		if (shown) return
 		round++
 		unread.value = []
+		search.clear()
 		// A row on its way to the last document holds nothing back here.
 		adding.value = false
 		addRun++
@@ -417,6 +433,7 @@ async function add() {
 	// Nor while another answer is in conflict with the agent: the editor
 	// would not open the new row, and it would wait blank on the page.
 	if (props.editor.conflict.value !== null) return props.editor.toConflict()
+	search.clear()
 	adding.value = true
 	const run = ++addRun
 	const from = document.activeElement
@@ -518,9 +535,10 @@ const focusLost = () => {
 
 function onRemoved(id: string, entry: RemovedRecord) {
 	started.value = true
-	// Its place as it was deleted: the row is gone from the list by the time
-	// the deletion's answer comes.
-	const at = records.value.findIndex((r) => r.id === id)
+	// Its place as it was deleted, among the cards in sight: the row is gone
+	// from the list by the time the deletion's answer comes.
+	const inSight = () => records.value.filter((r) => search.shows(r.id))
+	const at = inSight().findIndex((r) => r.id === id)
 	const begun = round
 	let restored: Promise<boolean> | null = null
 	emit('removed', {
@@ -555,7 +573,7 @@ function onRemoved(id: string, entry: RemovedRecord) {
 		// whose card a read has yet to bring, leaves it lost: handed on still.
 		if (restored) await restored
 		if (!still(begun) || !focusLost()) return
-		const list = records.value
+		const list = inSight()
 		const index = at < 0 ? list.length : at
 		const target = list[index] ?? list[index - 1]
 		if (target) cards.get(target.id)?.focus()
@@ -580,10 +598,12 @@ function onRemoved(id: string, entry: RemovedRecord) {
  * Opens the record's card for the page to scroll to: an address that names a
  * record (`#record-…`). False when the section shows no such card — not
  * started, or the record is gone — and the page goes to the section instead.
+ * A card the search left out is in sight with the next render.
  */
 function reveal(id: string): boolean {
 	const card = cards.get(id)
 	if (!card || quiet.value) return false
+	if (!search.shows(id)) search.clear()
 	card.expand()
 	return true
 }
@@ -627,6 +647,8 @@ async function restore(
 	const seen = props.api.reads.value
 	const id = await addRecord(values)
 	if (!id) return false
+	// What was typed in the search may not be in it: it is back in sight.
+	search.keep(id)
 	const focusCard = (row: string) => cards.get(row)?.focus()
 	await arrived({ id, from, editing, then: focusCard, holds: false }, seen)
 	return true

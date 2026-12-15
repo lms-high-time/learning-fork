@@ -1867,6 +1867,36 @@ describe('«In short»', () => {
 		expect(document.querySelector('textarea')).toBeNull()
 	})
 
+	it('shows the record of a line the search has hidden', async () => {
+		if (server.doc.blocks[1].rows === 'many')
+			for (let i = 3; i <= 8; i++)
+				server.doc.blocks[1].items.push({ id: `A${i}`, step: `Шаг ${i}` })
+		await openPage()
+		const search = document.querySelector<HTMLInputElement>(
+			'input[type="search"]'
+		)!
+		const type = async (text: string) => {
+			search.value = text
+			search.dispatchEvent(new Event('input'))
+			await flushPromises()
+		}
+		const card = document.getElementById('record-handoffs-A1')!
+		await type('Шаг 7')
+		expect(card.hidden).toBe(true)
+		link(1).click()
+		await flushPromises()
+		expect(card.hidden).toBe(false)
+		expect(document.activeElement).toBe(
+			document.getElementById(answerBoxId(answerId('handoffs', 'A1', 'step')))
+		)
+		// An address that names a hidden record does the same.
+		await type('Шаг 7')
+		await router.push('/documents/c1/handoff_doc#record-handoffs-A1')
+		await flushPromises()
+		expect(card.hidden).toBe(false)
+		expect(document.activeElement).toBe(card)
+	})
+
 	it('follows the document as the student saves and the agent writes', async () => {
 		await openPage()
 		link(2).click()

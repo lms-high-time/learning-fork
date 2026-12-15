@@ -22,6 +22,7 @@ import {
 	nextEmptySection,
 	pairedAnswers,
 	questionGroups,
+	RECORDS_FOUND,
 	recordsOf,
 	sectionState,
 	SHORT_ANSWER,
@@ -759,6 +760,13 @@ describe('gap text on a Russian page', () => {
 		expect(plural(1, NEWS_MORE)).toBe('Ещё 1 запись')
 		expect(plural(4, NEWS_MORE)).toBe('Ещё 4 записи')
 		expect(plural(11, NEWS_MORE)).toBe('Ещё 11 записей')
+	})
+
+	it('counts the records a search found', () => {
+		expect(plural(1, RECORDS_FOUND)).toBe('Найдена 1 запись')
+		expect(plural(2, RECORDS_FOUND)).toBe('Найдено 2 записи')
+		expect(plural(5, RECORDS_FOUND)).toBe('Найдено 5 записей')
+		expect(plural(21, RECORDS_FOUND)).toBe('Найдена 21 запись')
 	})
 
 	it('says how much is done with the noun after the total', () => {

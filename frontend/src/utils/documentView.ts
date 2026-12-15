@@ -18,6 +18,7 @@ import {
 	type DocumentData,
 } from '@/utils/documentTable'
 import { plural, pluralMessage, type PluralForms } from '@/utils/plural'
+import { searchText } from '@/utils/searchText'
 
 /** One record of a section: a row of a «many», the fields of a «one». */
 export interface DocRecord {
@@ -175,8 +176,26 @@ export function chainSteps(block: DocBlock): ChainStep[] {
 }
 
 /** Whether anything is written in the record. */
-const isWritten = (block: DocBlock, record: DocRecord): boolean =>
+export const isWritten = (block: DocBlock, record: DocRecord): boolean =>
 	block.columns.some((column) => !isBlank(record.values[column.key]))
+
+/** Whether one of the record's answers has the text, as `searchText` gave it. */
+export const recordMatches = (
+	block: DocBlock,
+	record: DocRecord,
+	needle: string
+): boolean =>
+	block.columns.some((column) =>
+		searchText(String(record.values[column.key] ?? '')).includes(needle)
+	)
+
+/** The records a long section's search found. */
+export const RECORDS_FOUND: PluralForms = {
+	one: '{0} record found',
+	few: '{0} records found [few]',
+	many: '{0} records found [many]',
+	other: '{0} records found',
+}
 
 /**
  * The required answers of a record still empty, in column order. A row added

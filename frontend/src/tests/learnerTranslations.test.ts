@@ -136,6 +136,7 @@ const LEARNER_FILES: readonly string[] = [
 	'components/Documents/GapsPanel.vue',
 	'components/Documents/DocLead.vue',
 	'components/Documents/DocOutline.vue',
+	'components/Documents/DocSearch.vue',
 	'components/Documents/DocUndoToast.vue',
 	'components/Documents/DocumentRow.vue',
 	'components/Documents/DocProgress.vue',

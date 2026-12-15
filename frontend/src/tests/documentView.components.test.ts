@@ -3139,6 +3139,245 @@ describe('DocSection', () => {
 		})
 	})
 
+	// learning-services#963: a long section has a search over its cards.
+	describe('searching the records', () => {
+		const NAMES = ['Марина', 'Олег', 'Семён', 'Нина', 'Пётр', 'Ольга']
+		const long = (names = NAMES): ManyBlock => ({
+			...handoffs(),
+			items: names.map((who, i) => ({
+				id: `A${i + 1}`,
+				who,
+				what: i === 1 ? 'Смета\nна кухню' : 'Замеры',
+			})),
+		})
+		const input = (view: VueWrapper) =>
+			view.find<HTMLInputElement>('input[type="search"]')
+		const type = async (view: VueWrapper, text: string) => {
+			await input(view).setValue(text)
+			await flushPromises()
+		}
+		const titles = (view: VueWrapper) =>
+			view
+				.findAll<HTMLElement>('.doc-section-record')
+				.filter((card) => !card.element.hidden)
+				.map((card) => card.get('.doc-record-title').text())
+		const found = (view: VueWrapper) => view.get('[aria-live="polite"]').text()
+
+		beforeEach(() => withSections(long()))
+
+		it('is offered from six records written, named with its section', async () => {
+			const { view } = section('handoffs')
+			const names = input(view)
+				.attributes('aria-labelledby')!
+				.split(' ')
+				.map((id) => document.getElementById(id)?.textContent?.trim())
+			expect(names).toEqual(['Find in records', '1 Передачи и сбои'])
+
+			// A blank row, added and left, is not a record to search.
+			const five = long(NAMES.slice(0, 5))
+			withSections({ ...five, items: [...five.items, { id: 'A9' }] })
+			await flushPromises()
+			expect(input(view).exists()).toBe(false)
+		})
+
+		it('finds by any answer, whatever the case, the spaces and «ё»', async () => {
+			const { view } = section('handoffs')
+			expect(found(view)).toBe('')
+			await type(view, '  семен ')
+			expect(titles(view)).toEqual(['Семён'])
+			expect(found(view)).toBe('1 record found')
+			await type(view, 'ПЁТР')
+			expect(titles(view)).toEqual(['Пётр'])
+			// Not the title alone, and across a line break in the answer.
+			await type(view, 'смета на')
+			expect(titles(view)).toEqual(['Олег'])
+			await type(view, 'ол')
+			expect(titles(view)).toEqual(['Олег', 'Ольга'])
+			expect(found(view)).toBe('2 records found')
+			await type(view, '   ')
+			expect(titles(view)).toEqual(NAMES)
+			expect(found(view)).toBe('')
+		})
+
+		it('says so when nothing is found, and clears by its button', async () => {
+			const { view } = section('handoffs')
+			await type(view, 'Юрий')
+			expect(titles(view)).toEqual([])
+			expect(found(view)).toBe('No records found')
+			const clear = view.get('button[aria-label="Clear the search"]')
+			expect(pressKeepsFocus(clear)).toBe(true)
+			await clear.trigger('click')
+			expect(titles(view)).toEqual(NAMES)
+			expect(input(view).element.value).toBe('')
+			expect(document.activeElement).toBe(input(view).element)
+		})
+
+		it('clears on Esc, and leaves Esc alone with nothing to clear', async () => {
+			const { view } = section('handoffs')
+			await type(view, 'Олег')
+			const held = await key(input(view).element, {
+				key: 'Escape',
+				isComposing: true,
+			})
+			expect(held.defaultPrevented).toBe(false)
+			expect(titles(view)).toEqual(['Олег'])
+			const esc = await key(input(view).element, { key: 'Escape' })
+			expect(esc.defaultPrevented).toBe(true)
+			expect(titles(view)).toEqual(NAMES)
+			const again = await key(input(view).element, { key: 'Escape' })
+			expect(again.defaultPrevented).toBe(false)
+		})
+
+		it('hides no record whose answer is open, saving or refused', async () => {
+			let land = (_: Write) => {}
+			optimisticCells(() => new Promise<Write>((resolve) => (land = resolve)))
+			const { view } = section('handoffs')
+			editor.open(answerId('handoffs', 'A1', 'what'))
+			await flushPromises()
+			await type(view, 'Олег')
+			expect(titles(view)).toEqual(['Марина', 'Олег'])
+			// Only what matches is counted.
+			expect(found(view)).toBe('1 record found')
+			editor.draft.value = 'Чертёж'
+			void editor.save()
+			await flushPromises()
+			expect(editor.editing.value).toBeNull()
+			await type(view, 'Нина')
+			expect(titles(view)).toEqual(['Марина', 'Нина'])
+			land(null)
+			await flushPromises()
+			await type(view, 'Ольга')
+			expect(view.text()).toContain('Not saved. Your text is still here.')
+			expect(titles(view)).toEqual(['Марина', 'Ольга'])
+			await type(view, '')
+			await type(view, 'Ольга')
+			expect(titles(view)).toEqual(['Марина', 'Ольга'])
+		})
+
+		it('keeps a record found until the text changes, though its answer does', async () => {
+			optimisticCells()
+			const { view } = section('handoffs')
+			await type(view, 'кухню')
+			editor.open(answerId('handoffs', 'A2', 'what'))
+			await flushPromises()
+			editor.draft.value = 'Замеры'
+			await editor.save()
+			await flushPromises()
+			expect(titles(view)).toEqual(['Олег'])
+			await type(view, 'кухн')
+			expect(titles(view)).toEqual([])
+		})
+
+		it('shows a record opened from elsewhere, the focus in its field', async () => {
+			const { view } = section('handoffs')
+			await type(view, 'Олег')
+			;(document.activeElement as HTMLElement).blur()
+			editor.open(answerId('handoffs', 'A4', 'note'))
+			await flushPromises()
+			expect(titles(view)).toEqual(['Олег', 'Нина'])
+			expect(document.activeElement).toBe(field(view))
+		})
+
+		it('clears for a record the page leads to, if it is hidden', async () => {
+			const { view } = section('handoffs')
+			const card = view.getComponent(DocSection)
+			const reveal = (id: string) =>
+				(card.vm as unknown as { reveal(id: string): boolean }).reveal(id)
+			await type(view, 'Олег')
+			expect(reveal('A2')).toBe(true)
+			await flushPromises()
+			expect(titles(view)).toEqual(['Олег'])
+			expect(reveal('A4')).toBe(true)
+			await flushPromises()
+			expect(titles(view)).toEqual(NAMES)
+			expect(input(view).element.value).toBe('')
+			expect(
+				view.get('#record-handoffs-A4 h3 > button').attributes('aria-expanded')
+			).toBe('true')
+		})
+
+		it('clears for a record added', async () => {
+			const { view } = section('handoffs')
+			await type(view, 'Олег')
+			await button(view, 'Add record').trigger('click')
+			await flushPromises()
+			expect(titles(view)).toEqual([...NAMES, 'Untitled'])
+			expect(document.activeElement).toBe(field(view))
+		})
+
+		it('keeps a step’s number, not its place among those found', async () => {
+			withSections({ ...long(), chain: { who: 'what' } })
+			const { view } = section('handoffs')
+			await type(view, 'Ольга')
+			const shown = view
+				.findAll<HTMLElement>('.doc-section-record')
+				.filter((card) => !card.element.hidden)
+			expect(shown.map((c) => c.get('.doc-record-step').text())).toEqual([
+				'Step 6',
+			])
+		})
+
+		it('is empty again in another document', async () => {
+			const { view } = section('handoffs')
+			await type(view, 'Олег')
+			api.showsOpened.value = false
+			readLands(long())
+			api.showsOpened.value = true
+			await flushPromises()
+			expect(input(view).element.value).toBe('')
+			expect(titles(view)).toEqual(NAMES)
+		})
+
+		it('hands the focus on to the next card in sight after a deletion', async () => {
+			const { view } = section('handoffs')
+			await type(view, 'ол')
+			for (const title of ['Олег', 'Ольга']) {
+				const card = view
+					.findAll('.doc-section-record')
+					.find((c) => c.get('.doc-record-title').text() === title)!
+				const name = card.get('h3 > button')
+				if (name.attributes('aria-expanded') === 'false')
+					await name.trigger('click')
+				const gone = button(card, 'Delete record')
+				;(gone.element as HTMLElement).focus()
+				await gone.trigger('click')
+				await flushPromises()
+				// Ольга's card, then with none in sight «Add record».
+				expect(document.activeElement?.textContent?.trim()).toBe(
+					title === 'Олег' ? 'Ольга' : 'Add record'
+				)
+			}
+		})
+
+		it('shows a record returned though the text is not in it', async () => {
+			withSections(long([...NAMES, 'Юрий']))
+			const { view, removed } = section('handoffs')
+			const card = view.get('#record-handoffs-A1')
+			await card.get('h3 > button').trigger('click')
+			await button(card, 'Delete record').trigger('click')
+			await flushPromises()
+			await type(view, 'Олег')
+			expect(await removed.mock.calls[0][0].restore()).toBe(true)
+			await flushPromises()
+			expect(titles(view)).toEqual(['Олег', 'Марина'])
+		})
+
+		it('stays under six records while there is a text in it or the focus', async () => {
+			const { view } = section('handoffs')
+			input(view).element.focus()
+			await type(view, 'Олег')
+			withSections(long(NAMES.slice(0, 4)))
+			await flushPromises()
+			expect(titles(view)).toEqual(['Олег'])
+			await type(view, '')
+			expect(input(view).exists()).toBe(true)
+			input(view).element.blur()
+			await flushPromises()
+			expect(input(view).exists()).toBe(false)
+			expect(titles(view)).toEqual(NAMES.slice(0, 4))
+		})
+	})
+
 	describe('groups and the chain of steps', () => {
 		const groupedDeal = () => ({
 			...deal({ owner: 'Марина', kind: 'Сбой', cause: 'Нет шаблона' }),

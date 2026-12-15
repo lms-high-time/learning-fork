@@ -12194,6 +12194,34 @@ msgstr "Всё обязательное заполнено."
 msgid "Nothing required is missing so far."
 msgstr "Пока обязательных пробелов нет."
 
+#: frontend/src/components/Documents/DocSearch.vue
+msgid "Find in records"
+msgstr "Найти в записях"
+
+#: frontend/src/components/Documents/DocSearch.vue
+msgid "Clear the search"
+msgstr "Очистить поиск"
+
+#: frontend/src/components/Documents/DocSearch.vue
+msgid "No records found"
+msgstr "Ничего не найдено"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} record found"
+msgstr "Найдена {0} запись"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} records found [few]"
+msgstr "Найдено {0} записи"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} records found [many]"
+msgstr "Найдено {0} записей"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} records found"
+msgstr "Найдено {0} записи"
+
 #: frontend/src/components/Documents/DocLead.vue
 msgid "In short"
 msgstr "Коротко"
