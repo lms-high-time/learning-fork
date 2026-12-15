@@ -22,6 +22,8 @@ const { server, call, toast, screen, session } = vi.hoisted(() => ({
 		/** The next reads fail. */
 		readFails: false,
 		reads: 0,
+		/** The parameters of the course map's last request. */
+		mapParams: null as Record<string, unknown> | null,
 		/** The parameters of the last read. */
 		params: null as Record<string, unknown> | null,
 		created: 0,
@@ -127,6 +129,7 @@ vi.mock('frappe-ui', async () => {
 					data: null as unknown,
 					loading: false,
 					fetch: async () => {
+						server.mapParams = params()
 						const { course } = params()
 						map.loading = true
 						await server.mapGate
@@ -784,6 +787,17 @@ describe('the header', () => {
 		expect(preview().getAttribute('href')).toBe(
 			'/documents/c1/handoff_doc/preview?space=acme'
 		)
+		expect(server.mapParams).toEqual({ course: 'c1', space: 'acme' })
+	})
+
+	// Codex review: the course map is the space's too.
+	it('asks for the course map again in another space', async () => {
+		await openPage('/documents/c1/handoff_doc?space=acme')
+		expect(server.mapParams).toEqual({ course: 'c1', space: 'acme' })
+		await router.push('/documents/c1/handoff_doc')
+		await flushPromises()
+		await flushPromises()
+		expect(server.mapParams).toEqual({ course: 'c1', space: 'personal' })
 	})
 
 	// The page's `.sr-only` words are positioned: with no positioned box up
@@ -1106,6 +1120,28 @@ describe('leaving with an open edit', () => {
 		await flushPromises()
 		expect(confirm).toHaveBeenCalledTimes(1)
 		expect(router.currentRoute.value.name).toBe('Document')
+	})
+
+	// Codex review (#961): another space's copy of the same document is
+	// another document — the address's query alone changes.
+	it('saves the draft before another space’s copy opens, and asks for a refused one', async () => {
+		await openPage()
+		await typeOwner('Олег')
+		await router.push('/documents/c1/handoff_doc?space=acme')
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({ key: 'deal', space: 'personal' })
+		)
+		expect(router.currentRoute.value.query).toEqual({ space: 'acme' })
+
+		call.mockResolvedValue({ ok: false, error: { message: 'Нельзя' } })
+		const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+		await typeOwner('Марина')
+		await router.push('/documents/c1/handoff_doc')
+		await flushPromises()
+		expect(confirm).toHaveBeenCalledTimes(1)
+		expect(router.currentRoute.value.query).toEqual({ space: 'acme' })
 	})
 
 	it('asks rather than waits for a save that does not come back', async () => {

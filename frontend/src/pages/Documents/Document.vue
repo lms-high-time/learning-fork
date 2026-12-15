@@ -397,7 +397,7 @@ type CourseMapData = {
 const courseMapAnswer = ref<{ data: CourseMapData | null } | null>(null)
 let mapAsks = 0
 watch(
-	() => props.courseName,
+	[() => props.courseName, namedSpace],
 	() => {
 		const ask = ++mapAsks
 		courseMapAnswer.value = null

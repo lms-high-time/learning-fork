@@ -104,12 +104,20 @@ export function leavePrompt(editor: LeaveEditor, api: LeaveApi) {
 	return { mayLeave, holdsUnload, saveHidden }
 }
 
+/** The space the address names, if any (learning-services#961). */
+const namedSpace = (route: RouteLocationNormalized) => {
+	const space = route.query.space
+	return typeof space === 'string' && space ? space : undefined
+}
+
+// Another space's copy of the same document is another document.
 const sameDocument = (
 	to: RouteLocationNormalized,
 	from: RouteLocationNormalized
 ) =>
 	to.params.courseName === from.params.courseName &&
-	to.params.artifact === from.params.artifact
+	to.params.artifact === from.params.artifact &&
+	namedSpace(to) === namedSpace(from)
 
 /**
  * The prompt on the page's way out: the route leaving, the route opening
