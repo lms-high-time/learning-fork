@@ -561,9 +561,13 @@ async function showAll() {
 	const first = answers.value.find((a) => !shows(a))
 	fresh.value = true
 	await nextTick()
-	if (!first) return
+	if (first) focusAnswer(first.id)
+}
+
+/** Onto an answer that shows, closed: its button. */
+function focusAnswer(id: string) {
 	document
-		.getElementById(answerBoxId(first.id))
+		.getElementById(answerBoxId(id))
 		?.querySelector<HTMLElement>('button')
 		?.focus()
 }
@@ -614,6 +618,10 @@ watch(
 // first control). Only when the focus was in the record as the answers
 // changed: a reader with nothing focused, the agent's write hiding an
 // answer, is not moved.
+//
+// The other way round, an answer the agent writes may take away the control
+// in focus — «Add an answer» or «Show all questions», nothing left for it to
+// show: the focus goes to the answer that came in its stead.
 const shownIds = computed(() =>
 	answers.value.filter((a) => shows(a) && open.value).map((a) => a.id)
 )
@@ -630,8 +638,15 @@ watch(
 	(now, before) => {
 		const held = heldInside
 		heldInside = false
-		if (!held || !before.some((id) => !now.includes(id))) return
-		if (!focusLost() || removing.value) return
+		if (!held || !focusLost() || removing.value) return
+		if (!before.some((id) => !now.includes(id))) {
+			const came = now.find((id) => !before.includes(id))
+			// One opened takes the focus into its field itself.
+			if (!came || came === props.editor.editing.value) return
+			focusAnswer(came)
+			if (focusLost()) focus()
+			return
+		}
 		const line = open.value ? gapButton.value : null
 		if (line) line.focus()
 		else focus()

@@ -1624,6 +1624,33 @@ describe('DocRecord', () => {
 			)
 		})
 
+		it('hands its focus to the answer the agent fills in its stead', async () => {
+			const row = (note: string, kind = '') =>
+				withSections({
+					...handoffs(),
+					items: [{ id: 'A2', who: 'Олег', what: 'Смета', kind, note }],
+				})
+			const answer = (key: string) =>
+				document.getElementById(answerBoxId(answerId('handoffs', 'A2', key)))
+			// The cause is asked for once the kind is there: not yet.
+			row('')
+			const { view } = record('A2', { alone: true })
+			const all = allButton(view)!.element as HTMLElement
+			all.focus()
+			// One more is left to show: the button stays, and the focus on it.
+			row('Звонит')
+			await flushPromises()
+			expect(document.activeElement).toBe(all)
+			// The kind is filled, and the cause it asks for has the gap line.
+			row('Звонит', 'Сбой')
+			await flushPromises()
+			expect(allButton(view)).toBeUndefined()
+			expect(document.activeElement).toBe(
+				answer('kind')!.querySelector('button')
+			)
+			expect(editor.editing.value).toBeNull()
+		})
+
 		it('is not there when the gap line opens the only empty answer, or none is', () => {
 			expect(allButton(record('A1').view)).toBeUndefined()
 			withSections(
