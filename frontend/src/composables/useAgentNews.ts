@@ -2,14 +2,26 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { call, toast } from 'frappe-ui'
 import type { DocumentApi } from '@/composables/useDocument'
 import { answerId } from '@/composables/useAnswerEditor'
-import type { DocumentData } from '@/utils/documentTable'
-import { recordsOf } from '@/utils/documentView'
+import { isMany, type DocumentData } from '@/utils/documentTable'
+import {
+	recordAnchor,
+	recordsOf,
+	recordTitle,
+	sectionAnchor,
+	shortLabel,
+} from '@/utils/documentView'
 import type { ContractAnswer } from '@/utils/postForm'
 
 /** An answer new from the agent: its id on the page and its text now. */
 export interface NewAnswerSeen {
 	id: string
 	value: string
+	/** The section's key. */
+	block: string
+	/** The record's id: a row's, `ONE_RECORD` for a «one». */
+	record: string
+	/** The answer's short label, as the record shows it. */
+	label: string
 }
 
 /**
@@ -37,17 +49,81 @@ export function newAnswers(doc: DocumentData | null): NewAnswerSeen[] {
 				.map((column) => ({
 					id: answerId(block.key, record.id, column.key),
 					value: String(record.values[column.key] ?? ''),
+					block: block.key,
+					record: record.id,
+					label: shortLabel(column, block.columns),
 				}))
 		})
 	)
 }
 
+/** A record the agent changed: one line of the banner's list. */
+export interface NewsRecord {
+	/** Unique on the page: the section's key and the record's id. */
+	key: string
+	block: string
+	record: string
+	/** A row of a «many»: the page opens its card. */
+	many: boolean
+	/** «Section → Record» for a row, the section's title for a «one». */
+	title: string
+	/** Where the line leads: the record's card, or the section. */
+	anchor: string
+	/** The short labels of its new answers, in the record's order. */
+	labels: string[]
+	/** The ids of its new answers. */
+	ids: string[]
+}
+
+/**
+ * The records the answers are in, one line each in document order (a «one»
+ * is one record, its section).
+ */
+export function newsRecords(
+	doc: DocumentData | null,
+	answers: NewAnswerSeen[]
+): NewsRecord[] {
+	if (!doc) return []
+	const lines = new Map<string, NewsRecord>()
+	for (const answer of answers) {
+		const key = `${answer.block}\u0000${answer.record}`
+		let line = lines.get(key)
+		if (!line) {
+			const block = doc.blocks.find((b) => b.key === answer.block)
+			const record = block
+				? recordsOf(block).find((r) => r.id === answer.record)
+				: undefined
+			if (!block || !record) continue
+			const many = isMany(block)
+			line = {
+				key,
+				block: block.key,
+				record: record.id,
+				many,
+				title: many
+					? __('{0} → {1}').format(block.title, recordTitle(block, record))
+					: block.title,
+				anchor: many
+					? recordAnchor(block.key, record.id)
+					: sectionAnchor(block.key),
+				labels: [],
+				ids: [],
+			}
+			lines.set(key, line)
+		}
+		line.labels.push(answer.label)
+		line.ids.push(answer.id)
+	}
+	return [...lines.values()]
+}
+
 /**
  * «Since your last visit, the agent added N answers» (learning-services#953,
- * design §1): which answers are new, the ones shown one by one, and «Mark as
- * seen». An answer shown one by one loses its mark on the page; the server
- * hears of it only with «Mark as seen», which the page sends itself once the
- * last one is shown.
+ * design §1): which answers are new, the records they are in
+ * (learning-services#961), and «Mark as seen». A record opened from the
+ * list loses its answers' marks on the page; the server hears of it only
+ * with «Mark as seen», which the page sends itself once the last one is
+ * opened.
  *
  * Marked seen up to the document the page shows — its `modified` — not up to
  * the moment of the click: what the agent wrote in between is still new
@@ -59,14 +135,11 @@ export function useAgentNews(
 	course: Ref<string>,
 	artifact: Ref<string>
 ) {
-	// Each answer shown one by one, with the text it was shown with: one the
-	// agent rewrote since is new again.
+	// Each answer shown — its record opened from the list — with the text it
+	// was shown with: one the agent rewrote since is new again.
 	const shown = ref<ReadonlyMap<string, string>>(new Map())
 	const hidden = ref(false)
 	const marking = ref(false)
-	// Taking them one by one: from the first one shown until «Mark as seen»
-	// or another document. The page keeps the next step in reach meanwhile.
-	const stepping = ref(false)
 	let round = 0
 
 	// Another document opened: the last one's news is not its.
@@ -77,7 +150,6 @@ export function useAgentNews(
 			round++
 			shown.value = new Map()
 			hidden.value = false
-			stepping.value = false
 			// A mark still on its way is the last document's: this one's
 			// «Mark as seen» does not wait for it.
 			marking.value = false
@@ -96,27 +168,35 @@ export function useAgentNews(
 		() => new Set(pending.value.map((news) => news.id))
 	)
 
+	/** The records the answers still new are in, in document order. */
+	const records = computed(() => newsRecords(api.document.value, pending.value))
+
 	/**
-	 * The next new answer to show, its mark gone. One `held` (the student's
-	 * refused text shows in its place) is skipped while another is left: shown,
-	 * it would not show the agent's text. With only those left, the first is
-	 * returned and keeps its mark. Null with none left.
+	 * Shows the answers — their record opened — and they lose their marks.
+	 * One `held` (the student's text shows in its place: open, saving, or
+	 * refused) keeps it: shown, it would not show the agent's text. Returns
+	 * the ids shown.
 	 */
-	function next(held: (id: string) => boolean = () => false): string | null {
-		const news =
-			pending.value.find((item) => !held(item.id)) ?? pending.value[0]
-		if (!news) return null
-		stepping.value = true
-		if (!held(news.id))
-			shown.value = new Map([...shown.value, [news.id, news.value]])
-		return news.id
+	function show(
+		ids: string[],
+		held: (id: string) => boolean = () => false
+	): string[] {
+		const now = pending.value.filter(
+			(news) => ids.includes(news.id) && !held(news.id)
+		)
+		if (now.length)
+			shown.value = new Map([
+				...shown.value,
+				...now.map((news): [string, string] => [news.id, news.value]),
+			])
+		return now.map((news) => news.id)
 	}
 
-	/** Marks the answer new again: «Mark as seen» after it failed. */
-	function unshow(id: string) {
-		if (!shown.value.has(id)) return
+	/** Marks the answers new again: «Mark as seen» after them failed. */
+	function unshow(ids: string[]) {
+		if (!ids.some((id) => shown.value.has(id))) return
 		const rest = new Map(shown.value)
-		rest.delete(id)
+		for (const id of ids) rest.delete(id)
 		shown.value = rest
 	}
 
@@ -151,7 +231,6 @@ export function useAgentNews(
 		if (round !== begun) return true
 		hidden.value = true
 		shown.value = new Map()
-		stepping.value = false
 		// Quietly: a change it finds is told by its own event, which knows
 		// who wrote.
 		api.refresh().then(
@@ -163,7 +242,7 @@ export function useAgentNews(
 				// No read after it. What was marked is seen in whatever read
 				// the page shows now — a live one may have come in meanwhile,
 				// from before the mark — unless the agent has rewritten it
-				// since: by its text, as an answer shown one by one.
+				// since: by its text, as an answer shown from the list.
 				shown.value = new Map(marked.map((news) => [news.id, news.value]))
 				hidden.value = false
 			}
@@ -176,10 +255,10 @@ export function useAgentNews(
 		count: computed(() => pending.value.length),
 		/** The ids of the answers marked new. */
 		marked,
-		/** Taken one by one, and some are still new: the next step is due. */
-		stepping: computed(() => stepping.value && pending.value.length > 0),
+		/** The records they are in: the banner's list. */
+		records,
 		marking,
-		next,
+		show,
 		unshow,
 		markSeen,
 	}

@@ -9,6 +9,7 @@ import type {
 import { plural } from '@/utils/plural'
 import {
 	AGENT_NEWS,
+	NEWS_MORE,
 	chainSteps,
 	documentGaps,
 	documentProgress,
@@ -660,14 +661,20 @@ describe('gap text on a Russian page', () => {
 
 	it('says what the agent added since the last visit', () => {
 		expect(plural(1, AGENT_NEWS)).toBe(
-			'С вашего прошлого визита агент дописал 1 ответ.'
+			'С вашего прошлого визита агент дописал 1 ответ:'
 		)
 		expect(plural(4, AGENT_NEWS)).toBe(
-			'С вашего прошлого визита агент дописал 4 ответа.'
+			'С вашего прошлого визита агент дописал 4 ответа:'
 		)
 		expect(plural(11, AGENT_NEWS)).toBe(
-			'С вашего прошлого визита агент дописал 11 ответов.'
+			'С вашего прошлого визита агент дописал 11 ответов:'
 		)
+	})
+
+	it('counts the records of the list left out', () => {
+		expect(plural(1, NEWS_MORE)).toBe('Ещё 1 запись')
+		expect(plural(4, NEWS_MORE)).toBe('Ещё 4 записи')
+		expect(plural(11, NEWS_MORE)).toBe('Ещё 11 записей')
 	})
 
 	it('says how much is done with the noun after the total', () => {

@@ -354,21 +354,23 @@ export const doneText = (progress: DocumentProgress): string =>
 
 /**
  * The document's banner: what the agent wrote since the student last looked
- * (learning-services#953, design §1).
+ * (learning-services#953, design §1), over the list of the records it is in
+ * (learning-services#961). Answers, as «My documents» and the course page
+ * count them (`AGENT_ADDED`): the list names each by its label.
  */
 export const AGENT_NEWS: PluralForms = {
-	one: 'Since your last visit, the agent added {0} answer.',
-	few: 'Since your last visit, the agent added {0} answers. [few]',
-	many: 'Since your last visit, the agent added {0} answers. [many]',
-	other: 'Since your last visit, the agent added {0} answers.',
+	one: 'Since your last visit, the agent added {0} answer:',
+	few: 'Since your last visit, the agent added {0} answers: [few]',
+	many: 'Since your last visit, the agent added {0} answers: [many]',
+	other: 'Since your last visit, the agent added {0} answers:',
 }
 
-/** The banner's count again, in the bar the page keeps while they are taken one by one. */
-export const AGENT_NEWS_LEFT: PluralForms = {
-	one: 'New from the agent: {0} answer left',
-	few: 'New from the agent: {0} answers left [few]',
-	many: 'New from the agent: {0} answers left [many]',
-	other: 'New from the agent: {0} answers left',
+/** The banner's list cut short: the records left out, shown on demand. */
+export const NEWS_MORE: PluralForms = {
+	one: '{0} more record',
+	few: '{0} more records [few]',
+	many: '{0} more records [many]',
+	other: '{0} more records',
 }
 
 /** The same in «My documents» and on the course page (design §8). */

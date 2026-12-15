@@ -61,8 +61,8 @@ export const answerId = (block: string, record: string, column: string) =>
 export const answerFieldId = (id: string) => 'answer-' + safeId(id)
 
 /**
- * The element id of an answer as it shows, open or not, for the page to
- * take the reader to it (the agent's new answers, one by one).
+ * The element id of an answer as it shows, open or not: the answer found on
+ * the page by its id.
  */
 export const answerBoxId = (id: string) => 'reply-' + safeId(id)
 
