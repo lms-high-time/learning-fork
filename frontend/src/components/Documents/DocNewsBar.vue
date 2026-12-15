@@ -8,7 +8,7 @@
 		ref="bar"
 		data-testid="agent-news-bar"
 		:aria-label="__('New from the agent')"
-		class="doc-news-bar sticky bottom-0 z-10 -mx-[18px] mt-8 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-outline-blue-2 bg-surface-base px-3 py-2 sm:bottom-4 sm:mx-0 sm:rounded-lg sm:border sm:shadow-lg"
+		class="doc-news-bar sticky bottom-0 z-10 -mx-4 mt-8 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-outline-blue-2 bg-surface-base px-3 py-2 sm:bottom-4 sm:mx-0 sm:rounded-lg sm:border sm:shadow-lg"
 	>
 		<!-- Each step says how many are left, without taking the reader
 			from the answer it took them to. -->

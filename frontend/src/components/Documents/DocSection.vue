@@ -596,20 +596,25 @@ async function restore(
 /* The scroll margins clear the sticky header; DocOutline's band (its
    `BAND_TOP`) starts just below where they put a section. Change both. */
 .doc-section {
-	padding-top: 3.25rem;
+	padding-top: 2.5rem;
 	scroll-margin-top: 4.5rem;
 }
 
 .doc-section-title {
 	font-family: 'Literata', Georgia, serif;
-	font-size: 1.3125rem;
+	font-size: 1.375rem;
 	font-weight: 500;
-	line-height: 1.3;
+	line-height: 1.75rem;
 }
 
 @media (max-width: 639px) {
+	.doc-section {
+		padding-top: 2rem;
+	}
+
 	.doc-section-title {
-		font-size: 1.1875rem;
+		font-size: 1.25rem;
+		line-height: 1.625rem;
 	}
 }
 

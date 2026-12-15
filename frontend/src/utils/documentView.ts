@@ -40,16 +40,32 @@ export const recordsOf = (block: DocBlock): DocRecord[] =>
 		? (block.items ?? []).map((row) => ({ id: row.id, values: row }))
 		: [{ id: ONE_RECORD, values: block.values ?? {} }]
 
+/** The course's short label, else the question up to its first colon. */
+const cutLabel = (column: DocColumn): string =>
+	column.short?.trim() ||
+	column.title.split(/:(?:\s|$)/)[0].trim() ||
+	column.title
+
 /**
  * The label a reader sees for an answer: the course's own, else the question
  * up to its first colon — the courses write «Тема: пояснение», and the
  * explanation is for the one answering, not for the one reading. Only a colon
  * that ends a phrase cuts: «10:00» and «https://…» stay whole.
+ *
+ * Given the section's questions, a label that two of them would share gives
+ * way to the question in full.
+ * Why: a course may ask two things of one topic — «Красный: при каком числе
+ * действовать сразу» and «Красный: кто получает, что делает», in
+ * no-surprises — and two answers both labelled «Красный» could not be told
+ * apart without opening them.
  */
-export const shortLabel = (column: DocColumn): string =>
-	column.short?.trim() ||
-	column.title.split(/:(?:\s|$)/)[0].trim() ||
-	column.title
+export function shortLabel(column: DocColumn, section?: DocColumn[]): string {
+	const label = cutLabel(column)
+	const shared = section?.some(
+		(other) => other.key !== column.key && cutLabel(other) === label
+	)
+	return shared ? column.title : label
+}
 
 /** A run of a record's questions under one group, as the card heads them. */
 export interface QuestionGroup {
@@ -85,6 +101,44 @@ export function questionGroups(columns: DocColumn[]): QuestionGroup[] {
 	const named = new Set(runs.map((run) => run.group).filter(Boolean))
 	if (named.size >= 2) return runs
 	return columns.length ? [{ group: null, columns: [...columns] }] : []
+}
+
+/**
+ * The longest answer that still sits in half a record card: a name, a date,
+ * a few words. In half a card such a line still reads whole; a sentence
+ * broken into a column of six-word lines does not.
+ */
+export const SHORT_ANSWER = 60
+
+/**
+ * An answer of one line and no longer than `SHORT_ANSWER` characters. A
+ * pasted Unicode line or paragraph separator breaks the line as a newline
+ * does.
+ */
+export const isShortAnswer = (text: string): boolean => {
+	const line = text.trim()
+	return !/[\n\r\u2028\u2029]/.test(line) && [...line].length <= SHORT_ANSWER
+}
+
+/**
+ * How a record card lays out its answers, in order: true for an answer set
+ * beside its neighbour, false for one that takes the card's width. Two short
+ * answers in a row pair up («Кто» beside «Срок»); any other answer stands
+ * alone, the short one before a long one too, so a line never holds half an
+ * answer and an empty half. Pairs are taken from the start: of three short
+ * answers, the first two pair and the third stands alone.
+ * Why: a card of auto-filled columns set every answer in half the card, and
+ * a paragraph broke into lines of some forty characters (#960).
+ */
+export function pairedAnswers(texts: string[]): boolean[] {
+	const paired = texts.map(() => false)
+	for (let i = 0; i + 1 < texts.length; i++) {
+		if (isShortAnswer(texts[i]) && isShortAnswer(texts[i + 1])) {
+			paired[i] = paired[i + 1] = true
+			i++
+		}
+	}
+	return paired
 }
 
 /** A step of a chain section's strip: who acts, and the record it is. */
@@ -336,6 +390,8 @@ export interface Gap {
 	/** Whether the record is a row of a «many», named after its section. */
 	many: boolean
 	missing: DocColumn[]
+	/** The section's questions, so the line labels them as the record does. */
+	columns?: DocColumn[]
 }
 
 /**
@@ -358,6 +414,7 @@ export function documentGaps(blocks: DocBlock[]): Gap[] {
 					title: recordTitle(block, record),
 					many: isMany(block),
 					missing,
+					columns: block.columns,
 				},
 			]
 		})
@@ -403,7 +460,7 @@ export function gapText(gap: Gap): string {
 	const place = gap.many
 		? __('{0} → {1}').format(gap.sectionTitle, gap.title)
 		: gap.sectionTitle
-	const names = gap.missing.map(shortLabel)
+	const names = gap.missing.map((column) => shortLabel(column, gap.columns))
 	if (!names.length) return place
 	const detail =
 		names.length > 2

@@ -454,6 +454,28 @@ describe('the course document page', () => {
 		expect(document.activeElement).toBe(field)
 	})
 
+	it('labels an answer short to read, and its field by the question in full', async () => {
+		const deal = server.doc.blocks[0]
+		deal.columns[0] = {
+			...deal.columns[0],
+			title: 'Кто отвечает: имя того, кто держит договорённость',
+		}
+		await openPage()
+		expect(
+			byText('p', 'Кто отвечает: имя того, кто держит договорённость')
+		).toBe(undefined)
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		const named = document.getElementById(
+			field.getAttribute('aria-labelledby')!
+		)!
+		expect(named.textContent!.trim()).toBe(
+			'Кто отвечает: имя того, кто держит договорённость'
+		)
+		expect(byText('p', 'Кто отвечает')).toBeUndefined()
+	})
+
 	it('scrolls to the section the address names, the focus with it', async () => {
 		await openPage('/documents/c1/handoff_doc/summary')
 		expect(scrolled.map((el) => el.id)).toEqual(['section-summary'])

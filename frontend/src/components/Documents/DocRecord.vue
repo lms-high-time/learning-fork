@@ -96,12 +96,14 @@
 						>
 							{{ run.group }}
 						</component>
-						<div :class="many ? 'doc-record-grid' : 'flex flex-col gap-5'">
+						<div :class="many ? 'doc-record-grid' : 'doc-record-list'">
 							<DocAnswer
 								v-for="answer in run.answers"
 								:id="answer.id"
 								:key="answer.id"
+								:class="{ 'doc-record-pair': paired.has(answer.id) }"
 								:label="answer.label"
+								:question="answer.column.title"
 								:value="answer.value"
 								:required="answer.required"
 								:condition="answer.condition"
@@ -199,6 +201,7 @@ import {
 } from '@/utils/documentTable'
 import {
 	missingOf,
+	pairedAnswers,
 	questionGroups,
 	recordTitle,
 	shortLabel,
@@ -288,7 +291,7 @@ const values = computed(() => props.record.values)
 /** A conditional answer's hint names its condition as the reader sees it. */
 function conditionLabel(key: string): string {
 	const column = props.block.columns.find((c) => c.key === key)
-	return column ? shortLabel(column) : key
+	return column ? shortLabel(column, props.block.columns) : key
 }
 
 const answers = computed<Answer[]>(() =>
@@ -298,7 +301,7 @@ const answers = computed<Answer[]>(() =>
 		return {
 			id: answerId(props.block.key, props.record.id, column.key),
 			column,
-			label: column.title,
+			label: shortLabel(column, props.block.columns),
 			value: String(values.value[column.key] ?? ''),
 			required,
 			// Only a condition that fired is named: an answer not required
@@ -388,6 +391,24 @@ const runs = computed(() =>
 	grouped.value.map((run) => ({ ...run, shown: run.answers.some(shows) }))
 )
 
+// A card's short answers in pairs, the rest across the card
+// (`pairedAnswers`). Counted among the answers that show, a hidden one
+// taking no place in the grid; by the text the answer shows, not the draft
+// being typed, so the card does not reflow under the student's hands. A
+// «one» sets its answers in one column.
+const paired = computed(() => {
+	const set = new Set<string>()
+	if (!many.value) return set
+	for (const run of runs.value) {
+		const shown = run.answers.filter(shows)
+		const pairs = pairedAnswers(
+			shown.map((a) => props.editor.valueOf(a.id, a.value))
+		)
+		shown.forEach((a, i) => pairs[i] && set.add(a.id))
+	}
+	return set
+})
+
 // The title is in the heading already, so the line takes the next two.
 const summary = computed(() => {
 	const named = titleColumn(props.block.columns)?.key
@@ -395,7 +416,10 @@ const summary = computed(() => {
 		.filter((c) => c.key !== named && !isBlank(values.value[c.key]))
 		.slice(0, 2)
 		.map((c) =>
-			__('{0}: {1}').format(shortLabel(c), String(values.value[c.key]).trim())
+			__('{0}: {1}').format(
+				shortLabel(c, props.block.columns),
+				String(values.value[c.key]).trim()
+			)
 		)
 		.join(' · ')
 })
@@ -465,10 +489,14 @@ function toggle() {
 	if (!holds.value) open.value = false
 }
 
-// The first gap's question and the record it is in — a row's title, a «one»
-// section's own: two records may miss the same question first.
+// The first gap's label, as the gaps panel names it, and the record it is
+// in — a row's title, a «one» section's own: two records may miss the same
+// question first.
 const gapName = computed(() =>
-	__('{0} — {1}').format(missing.value[0]?.title ?? '', title.value)
+	__('{0} — {1}').format(
+		missing.value[0] ? shortLabel(missing.value[0], props.block.columns) : '',
+		title.value
+	)
 )
 
 function answerGap() {
@@ -674,11 +702,33 @@ async function remove() {
 	}
 }
 
-/* As many columns as fit at 240px; one on a phone (design §1, §9). */
+/* A «one»'s answers in a column, a card's in two at most: short answers
+   in pairs, every other across the card (`paired`). One column where half
+   the card would be under 15rem — a phone (design §1, §9). */
+.doc-record-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
 .doc-record-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+	grid-template-columns: repeat(
+		auto-fit,
+		minmax(min(100%, max(15rem, calc((100% - 1.75rem) / 2))), 1fr)
+	);
 	gap: 1rem 1.75rem;
+}
+
+.doc-record-grid > :not(.doc-record-pair) {
+	grid-column: 1 / -1;
+}
+
+@media (min-width: 640px) {
+	.doc-record-list,
+	.doc-record-grid {
+		row-gap: 1.25rem;
+	}
 }
 
 .doc-record-link {

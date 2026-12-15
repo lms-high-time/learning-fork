@@ -119,10 +119,11 @@
 		<!-- The contents and the sections mount and unmount together: another
 			document opened shows the loader in between, so the outline watches
 			the sections the page has just made, never ones it has since
-			replaced under the same keys. -->
+			replaced under the same keys. 16px at the sides on a phone: an
+			answer's line there is short already (#960). -->
 		<div
 			v-else
-			class="mx-auto flex w-full max-w-[78rem] gap-10 px-[18px] pb-28 sm:px-6 lg:px-8"
+			class="mx-auto flex w-full max-w-[78rem] gap-10 px-4 pb-28 sm:px-6 lg:px-8"
 		>
 			<aside :class="drawer ? 'hidden' : 'doc-page-aside'">
 				<DocOutline

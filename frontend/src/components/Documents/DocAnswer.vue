@@ -1,6 +1,14 @@
 <template>
-	<div v-if="visible" :id="answerBoxId(id)" ref="root">
-		<p :id="labelId" class="mb-1 text-p-sm text-ink-gray-6">{{ label }}</p>
+	<div v-if="visible" :id="answerBoxId(id)" ref="root" class="doc-answer-box">
+		<!-- Read, the answer goes by its short label; open, by the question
+			it answers, in full: the field is labelled by this line. -->
+		<p
+			:id="labelId"
+			class="doc-answer-label mb-1 text-ink-gray-7"
+			:class="{ 'has-mark': filled && !editing, 'is-saving': saving }"
+		>
+			{{ editing ? question : label }}
+		</p>
 		<span
 			v-if="isNew"
 			:id="newId"
@@ -102,16 +110,18 @@
 			<span class="min-w-0 flex-1 whitespace-pre-line break-words">{{
 				shown
 			}}</span>
-			<span
-				v-if="saving"
-				class="mt-1.5 shrink-0 font-sans text-p-xs text-ink-gray-6"
-				>{{ __('Saving…') }}</span
-			>
-			<span
-				v-else
-				class="doc-answer-pen lucide-pencil mt-1.5 size-4 shrink-0 text-ink-blue-8"
-				aria-hidden="true"
-			/>
+			<!-- Part of the answer's button wherever it shows: on a phone it
+				stands on the label's line (see `.doc-answer-mark`). -->
+			<span class="doc-answer-mark">
+				<span v-if="saving" class="font-sans text-p-xs text-ink-gray-6">{{
+					__('Saving…')
+				}}</span>
+				<span
+					v-else
+					class="doc-answer-pen lucide-pencil size-4 text-ink-blue-8"
+					aria-hidden="true"
+				/>
+			</span>
 		</button>
 
 		<!-- Named by its visible text, then the question: the text starts the
@@ -175,8 +185,14 @@ import { usePointerPress } from '@/composables/usePointerPress'
 const props = defineProps<{
 	/** The answer's id, `answerId(block, record, column)`. */
 	id: string
-	/** The question. */
+	/** The answer's label as a reader sees it, `shortLabel(column)`. */
 	label: string
+	/**
+	 * The question in full, `column.title`: it labels the open field, as
+	 * what the student is answering. The same text as `label` for a
+	 * question with nothing to cut, and then shown once all the same.
+	 */
+	question: string
 	/** The answer as the document holds it. */
 	value: string
 	/** Required now: always, or by a condition that has fired. */
@@ -435,14 +451,81 @@ onMounted(() => {
 /* The document's font: an answer reads as a paragraph of it (design §1). */
 .doc-answer-serif {
 	font-family: 'Literata', Georgia, serif;
-	/* The app's 420 is tuned for Inter; on Literata it reads as bold and an
-	   answer outweighed the heading above it. */
+	/* Literata's own 400 file (index.css), lighter than the 500 the
+	   headings take: the answer is text to read, not a title. Set rather
+	   than inherited: the app's 420 would land on the same file today, but
+	   only by the ranges' cut at 449. */
 	font-weight: 400;
+}
+
+/* The label is quieter than the answer and heavier than the page's small
+   print: it names, the answer is what is read (#960). */
+.doc-answer-label {
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.25rem;
+}
+
+/* A line of an answer holds 60–72 characters of Russian text at 17px: past
+   that the eye loses the next line's start, short of it the text reads
+   as a column. Of the 41rem the pencil and its gap take 26px, which leaves
+   the text about 39rem (#960). The label, the field and its buttons keep
+   to it too; the section's heading and the cards keep the article's
+   width. */
+.doc-answer-box {
+	position: relative;
+	max-width: 41rem;
+}
+
+/* Beside the text, level with its first line. */
+.doc-answer-mark {
+	display: flex;
+	flex-shrink: 0;
+	margin-top: 0.375rem;
+	white-space: nowrap;
+}
+
+/* On a phone the pencil (and «Saving…») leaves the text's line for the
+   label's, at its end; the text takes the whole width. It is still inside
+   the answer's button: one control an answer, the same focus and tab
+   order, and a press on it opens the answer. Its box is at least 40px by
+   40px for a finger, from the label's top down over the text's first
+   line (the same button); the icon in it sits on the label's 20px line.
+   Not reaching above the label: a card's title button is 4px over it.
+   Why: at 390px the pencil and its gap took 26px of some 350, and a line
+   of the answer came out at about 32 characters (#960). */
+@media (max-width: 639px) {
+	.doc-answer-mark {
+		position: absolute;
+		top: 0;
+		inset-inline-end: 0;
+		align-items: center;
+		justify-content: flex-end;
+		min-width: 2.5rem;
+		height: 2.5rem;
+		margin-top: 0;
+		padding-bottom: 1.25rem;
+	}
+
+	.doc-answer-label.has-mark {
+		padding-inline-end: 2.5rem;
+	}
+
+	.doc-answer-label.has-mark.is-saving {
+		padding-inline-end: 5.5rem;
+	}
 }
 
 .doc-answer-text {
 	font-size: 1rem;
-	line-height: 1.65;
+	line-height: 1.5625rem;
+}
+
+@media (min-width: 640px) {
+	.doc-answer-text {
+		font-size: 1.0625rem;
+		line-height: 1.6875rem;
+	}
 }
 
 /* The answer reads as text, not as a control: no button chrome, just a
@@ -452,7 +535,9 @@ onMounted(() => {
 	gap: 0.625rem;
 	align-items: flex-start;
 	width: calc(100% + 1rem);
-	margin: 0 -0.5rem;
+	/* The tint's top padding is taken back: the text sits 4px under the
+	   label, as the label's own margin says. */
+	margin: -0.25rem -0.5rem 0;
 	padding: 0.25rem 0.5rem;
 	border-radius: 0.375rem;
 	text-align: start;
