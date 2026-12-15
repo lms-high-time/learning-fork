@@ -96,7 +96,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Button, Dropdown, LoadingIndicator, usePageMeta } from 'frappe-ui'
 import { useContractResource } from '@/composables/useContractResource'
 import { useSpace } from '@/stores/space'
@@ -106,10 +106,10 @@ import { documentDownloadUrl, type DownloadFormat } from '@/utils/documentView'
 // The course document as its recipient will see it, and its files
 // (learning-services#949, design §4): the sheet the PDF is printed from, in a
 // frame, under a bar that downloads it. The space is chosen as the document
-// page chooses it (`useDocument`), not carried in the address: an address
-// kept, or one Back returns to, would hold a space the student has since
-// switched away from, and the sheet and its files would be another copy than
-// the one «Back to the document» opens.
+// page chooses it (`useDocument`): the switcher's, or the one the document's
+// address named (a link from the agent, learning-services#961), which the
+// document page passes on and «Back to the document» takes back — the sheet,
+// its files and the document are one copy.
 
 const props = defineProps<{
 	courseName: string
@@ -117,7 +117,14 @@ const props = defineProps<{
 }>()
 
 const router = useRouter()
+const route = useRoute()
 const spaces = useSpace()
+
+/** The space the address names, as the document page passed it on. */
+const named = computed(() => {
+	const space = route.query.space
+	return typeof space === 'string' && space ? space : undefined
+})
 
 // The space the sheet was asked in: its files are asked in the same one.
 const space = ref<string | undefined>()
@@ -177,13 +184,13 @@ function measure() {
 }
 
 watch(
-	[() => props.courseName, () => props.artifact],
+	[() => props.courseName, () => props.artifact, named],
 	() => {
 		frameHeight.value = null
 		void sheet.load({
 			before: async () => {
 				await spaces.load()
-				space.value = spaces.paramFor(props.courseName)
+				space.value = named.value || spaces.paramFor(props.courseName)
 			},
 		})
 	},
@@ -271,6 +278,7 @@ function backToDocument() {
 		void router.push({
 			name: 'Document',
 			params: { courseName: props.courseName, artifact: props.artifact },
+			...(named.value ? { query: { space: named.value } } : {}),
 		})
 }
 

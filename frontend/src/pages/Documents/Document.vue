@@ -347,7 +347,17 @@ const props = defineProps<{
 const session = sessionStore()
 const drawer = useContentsDrawer()
 const route = useRoute()
-const api = useDocument(toRef(props, 'courseName'), toRef(props, 'artifact'))
+// The space the address names: a link the agent sent back leads to the copy
+// it wrote in, whichever space the switcher is on (learning-services#961).
+const namedSpace = computed(() => {
+	const space = route.query.space
+	return typeof space === 'string' && space ? space : undefined
+})
+const api = useDocument(
+	toRef(props, 'courseName'),
+	toRef(props, 'artifact'),
+	namedSpace
+)
 const editor = useAnswerEditor(api)
 const doc = api.document
 const news = useAgentNews(
@@ -374,7 +384,7 @@ const courseMap = createResource({
 	makeParams: () =>
 		withSpace(
 			{ course: props.courseName },
-			api.space.value ?? spaces.paramFor(props.courseName)
+			api.space.value ?? namedSpace.value ?? spaces.paramFor(props.courseName)
 		),
 	auto: false,
 })
@@ -474,11 +484,14 @@ const STATUS_DOT: Record<SaveTone, string> = {
 	failed: 'bg-surface-red-7',
 }
 
-// No space in the address: the preview chooses it as this page does, so a
-// kept address cannot hold one the student has since switched away from.
+// No space in the address, unless this page's names one: the preview
+// chooses it as this page does, so a kept address cannot hold one the
+// student has since switched away from — and a space the address named
+// (a link from the agent) goes on with it, the preview showing this copy.
 const previewRoute = computed(() => ({
 	name: 'DocumentPreview',
 	params: { courseName: props.courseName, artifact: props.artifact },
+	...(namedSpace.value ? { query: { space: namedSpace.value } } : {}),
 }))
 // The header says it short — «Unfilled», the status as a dot, the preview as
 // «PDF» — when the page is narrow, not the window:

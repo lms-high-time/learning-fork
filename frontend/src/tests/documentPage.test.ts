@@ -22,6 +22,8 @@ const { server, call, toast, screen, session } = vi.hoisted(() => ({
 		/** The next reads fail. */
 		readFails: false,
 		reads: 0,
+		/** The parameters of the last read. */
+		params: null as Record<string, unknown> | null,
 		created: 0,
 		/** The course map answers once this settles. */
 		mapGate: Promise.resolve() as Promise<unknown>,
@@ -91,7 +93,7 @@ vi.mock('frappe-ui', async () => {
 			...structuredClone(server.doc),
 			version: server.version,
 			modified: server.modified,
-			space: 'personal',
+			space: (server.params?.space as string | undefined) ?? 'personal',
 		},
 	})
 	return {
@@ -140,6 +142,12 @@ vi.mock('frappe-ui', async () => {
 				loading: false,
 				reload: async () => {
 					server.reads++
+					server.params =
+						(
+							options as unknown as {
+								makeParams?: () => Record<string, unknown>
+							}
+						).makeParams?.() ?? null
 					await Promise.resolve()
 					if (server.readFails) {
 						const error = new Error('down')
@@ -342,6 +350,7 @@ beforeEach(() => {
 	server.modified = '2026-12-01T10:00:00'
 	server.readFails = false
 	server.reads = 0
+	server.params = null
 	server.created = 0
 	server.mapGate = Promise.resolve()
 	session.isLoggedIn = true
@@ -747,6 +756,34 @@ describe('the header', () => {
 		await flushPromises()
 		expect(router.currentRoute.value.name).toBe('DocumentPreview')
 		expect(router.currentRoute.value.query).toEqual({})
+	})
+
+	// learning-services#961: a link the agent sends back names the space the
+	// document is in; the page reads that space's document, writes to it, and
+	// the preview shows the same copy.
+	it('opens the document in the space its address names', async () => {
+		await openPage('/documents/c1/handoff_doc?space=acme#section-deal')
+		expect(server.params).toEqual(
+			expect.objectContaining({
+				course: 'c1',
+				artifact: 'handoff_doc',
+				space: 'acme',
+			})
+		)
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		byText('button', 'Save')!.click()
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({ key: 'deal', space: 'acme' })
+		)
+		expect(preview().getAttribute('href')).toBe(
+			'/documents/c1/handoff_doc/preview?space=acme'
+		)
 	})
 
 	// The page's `.sr-only` words are positioned: with no positioned box up
