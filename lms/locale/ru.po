@@ -12194,6 +12194,14 @@ msgstr "Всё обязательное заполнено."
 msgid "Nothing required is missing so far."
 msgstr "Пока обязательных пробелов нет."
 
+#: frontend/src/components/Documents/DocLead.vue
+msgid "In short"
+msgstr "Коротко"
+
+#: frontend/src/components/Documents/DocLead.vue
+msgid "not decided yet"
+msgstr "ещё не определено"
+
 #: frontend/src/components/Documents/DocOutline.vue
 msgid "Contents"
 msgstr "Содержание"

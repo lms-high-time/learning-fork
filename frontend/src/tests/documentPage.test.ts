@@ -1732,6 +1732,162 @@ describe('new from the agent', () => {
 	})
 })
 
+// learning-services#963: the page opens with what the student found out.
+describe('«In short»', () => {
+	const lead = () =>
+		document.querySelector<HTMLElement>('[data-testid="document-lead"]')
+	const rows = () => Array.from(lead()!.querySelectorAll('li'))
+	const texts = () =>
+		rows().map((li) => li.textContent!.replace(/\s+/g, ' ').trim())
+	const link = (i: number) => rows()[i].querySelector('a')!
+
+	beforeEach(() => {
+		const handoffs = server.doc.blocks[1]
+		// A blank row first: added on the page and left.
+		if (handoffs.rows === 'many') handoffs.items.unshift({ id: 'A0' })
+		server.doc.summary = [
+			{ label: 'Кто держит', section: 'deal', column: 'owner' },
+			{ label: 'На какой передаче', section: 'handoffs', column: 'step' },
+			{ label: 'Что меняем', section: 'handoffs', column: 'fix' },
+			{ label: 'Что проверить', section: 'later', column: 'text' },
+			{ label: 'Раздела нет', section: 'gone', column: 'text' },
+		]
+	})
+
+	it('opens the document before its sections, each label with its answer', async () => {
+		await openPage()
+		const title = document.getElementById(
+			lead()!.getAttribute('aria-labelledby')!
+		)!
+		expect(title.tagName).toBe('H2')
+		expect(title.textContent!.trim()).toBe('In short')
+		expect(texts()).toEqual([
+			'Кто держит: Марина',
+			'На какой передаче: Замеры менеджеру',
+			'Что меняем: not decided yet',
+			'Что проверить: not decided yet',
+			'Раздела нет: not decided yet',
+		])
+		const first = document.querySelector('article section[id]')!
+		expect(
+			lead()!.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+		// An answer the document has no place for leads nowhere.
+		expect(
+			rows().map((li) => li.querySelector('a')?.getAttribute('href') ?? null)
+		).toEqual([
+			'#section-deal',
+			'#record-handoffs-A1',
+			'#record-handoffs-A1',
+			'#section-later',
+			null,
+		])
+	})
+
+	it('is not there when the course sets none', async () => {
+		server.doc.summary = null
+		await openPage()
+		expect(lead()).toBeNull()
+	})
+
+	it('takes the reader to a decided answer, its card opened, not its field', async () => {
+		await openPage()
+		const card = document.querySelector<HTMLElement>(
+			'#record-handoffs-A1 h3 > button'
+		)!
+		card.click()
+		await flushPromises()
+		expect(card.getAttribute('aria-expanded')).toBe('false')
+		scrolled = []
+		link(1).click()
+		await flushPromises()
+		const answer = document.getElementById(
+			answerBoxId(answerId('handoffs', 'A1', 'step'))
+		)!
+		expect(card.getAttribute('aria-expanded')).toBe('true')
+		expect(scrolled).toEqual([answer])
+		expect(document.activeElement).toBe(answer)
+		expect(document.querySelector('textarea')).toBeNull()
+	})
+
+	it('opens an answer not decided yet where its record is started', async () => {
+		await openPage()
+		link(2).click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		expect(field.closest('#record-handoffs-A1')).not.toBeNull()
+		expect(document.activeElement).toBe(field)
+	})
+
+	it('takes the reader to the choice to make while an answer is in conflict', async () => {
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values.owner = 'Нина'
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		link(2).focus()
+		link(2).click()
+		await flushPromises()
+		expect(document.querySelectorAll('textarea')).toHaveLength(1)
+		expect(document.activeElement).toBe(document.querySelector('textarea'))
+	})
+
+	it('leads to the heading of a section not started, opening nothing', async () => {
+		await openPage()
+		scrolled = []
+		link(3).click()
+		await flushPromises()
+		const section = document.getElementById('section-later')!
+		expect(scrolled).toEqual([section])
+		expect(document.activeElement).toBe(section)
+		expect(document.querySelector('textarea')).toBeNull()
+		expect(section.textContent).toContain('Nothing is written here yet.')
+	})
+
+	it('leaves a click with a modifier to the browser', async () => {
+		await openPage()
+		scrolled = []
+		for (const i of [1, 2]) {
+			const event = new MouseEvent('click', {
+				bubbles: true,
+				cancelable: true,
+				ctrlKey: true,
+			})
+			link(i).dispatchEvent(event)
+			await flushPromises()
+			expect(event.defaultPrevented).toBe(false)
+		}
+		expect(scrolled).toEqual([])
+		expect(document.querySelector('textarea')).toBeNull()
+	})
+
+	it('follows the document as the student saves and the agent writes', async () => {
+		await openPage()
+		link(2).click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Список замеров'
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		byText('button', 'Save')!.click()
+		await flushPromises()
+		expect(texts()[2]).toBe('Что меняем: Список замеров')
+
+		if (server.doc.blocks[3].rows === 'one')
+			server.doc.blocks[3].values.text = 'Через неделю'
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(texts()[3]).toBe('Что проверить: Через неделю')
+	})
+})
+
 describe('DocUndoToast', () => {
 	function offered() {
 		const onReturn = vi.fn(() => true)

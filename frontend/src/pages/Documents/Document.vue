@@ -228,6 +228,8 @@
 					</button>
 				</section>
 
+				<DocLead v-if="lead.length" class="mt-6" :lines="lead" @go="openLead" />
+
 				<GapsPanel
 					v-if="showEmpty"
 					class="mt-8"
@@ -278,6 +280,7 @@ import {
 	usePageMeta,
 } from 'frappe-ui'
 import PageHeader from '@/components/Layouts/PageHeader.vue'
+import DocLead from '@/components/Documents/DocLead.vue'
 import DocOutline, {
 	DOC_OUTLINE_PANEL_ID,
 } from '@/components/Documents/DocOutline.vue'
@@ -291,7 +294,11 @@ import GapsPanel from '@/components/Documents/GapsPanel.vue'
 import DocProgress from '@/components/Documents/DocProgress.vue'
 import { useDocument } from '@/composables/useDocument'
 import { useAgentNews, type NewsRecord } from '@/composables/useAgentNews'
-import { useAnswerEditor } from '@/composables/useAnswerEditor'
+import {
+	answerBoxId,
+	answerId,
+	useAnswerEditor,
+} from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { useLeavePrompt } from '@/composables/useLeavePrompt'
 import { useSaveStatus, type SaveTone } from '@/composables/useSaveStatus'
@@ -307,6 +314,8 @@ import {
 	documentGaps,
 	documentProgress,
 	gapCount,
+	leadLines,
+	type LeadPlace,
 	nextEmptySection,
 	NEWS_MORE,
 	recordAnchor,
@@ -764,6 +773,29 @@ async function markNewSeen() {
 	const at = document.activeElement
 	if (at && at !== document.body) return
 	title.value?.focus({ preventScroll: true })
+}
+
+// ---------------------------------------------------------------- in short
+//
+// What the document found out, before its sections (learning-services#963). A
+// line takes the reader to its answer as the news does. One not decided yet
+// opens there for writing — in a section the student has started; one not
+// started is filled by its lesson, and the line leads to its heading, which
+// says so.
+
+const lead = computed(() => leadLines(doc.value))
+
+async function openLead(place: LeadPlace, decided: boolean) {
+	if (place.many) sectionViews.get(place.block)?.reveal(place.record)
+	const answer = answerId(place.block, place.record, place.column)
+	// Not opened with nothing to choose first: the answer's own write is on
+	// its way, and the reader is taken to it.
+	if (!decided && place.started)
+		if (editor.open(answer) || editor.toConflict()) return
+	await nextTick()
+	reachAnchor(place.started ? answerBoxId(answer) : place.anchor, {
+		fallback: place.anchor,
+	})
 }
 
 // Leaving saves the open answer, and asks before a text would be lost.

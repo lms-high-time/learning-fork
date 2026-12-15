@@ -81,7 +81,8 @@ export interface DocumentData {
 	version?: number
 	/**
 	 * The course's «In short»: answers to show first, each a column of a
-	 * section's first record (design §5.3). For the preview.
+	 * section's first record (design §5.3). The page opens with them
+	 * (`leadLines`), and so does the sheet.
 	 */
 	summary?: { label: string; section: string; column: string }[] | null
 	/**

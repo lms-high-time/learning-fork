@@ -16,6 +16,7 @@ import {
 	doneText,
 	gapCount,
 	gapText,
+	leadLines,
 	type Gap,
 	missingOf,
 	nextEmptySection,
@@ -317,6 +318,89 @@ describe('the chain of steps', () => {
 		expect(chainSteps(handoffs([doneHandoff]))).toEqual([])
 		expect(chainSteps(chained([doneHandoff], null))).toEqual([])
 		expect(chainSteps(agreement({}))).toEqual([])
+	})
+})
+
+// learning-services#963. The sheet's rule (`_коротко_html`): a «one»'s field,
+// a «many»'s column in its first record with anything written.
+describe('«In short»', () => {
+	const item = (section: string, column: string) => ({
+		label: 'Что меняем',
+		section,
+		column,
+	})
+	const line = (item: { section: string; column: string }, block: DocBlock) =>
+		leadLines({
+			summary: [{ label: 'Что меняем', ...item }],
+			blocks: [block],
+		})[0]
+
+	it('reads a «one»’s field, trimmed', () => {
+		expect(
+			line(item('deal', 'deal_owner'), agreement({ deal_owner: ' Ольга\n' }))
+		).toEqual({
+			label: 'Что меняем',
+			value: 'Ольга',
+			place: {
+				block: 'deal',
+				record: 'one',
+				column: 'deal_owner',
+				many: false,
+				started: true,
+				anchor: 'section-deal',
+			},
+		})
+	})
+
+	it('reads a «many»’s column in its first record not blank', () => {
+		const found = line(
+			item('handoffs', 'handoff_fix'),
+			handoffs([{ id: 'h0', handoff_fix: '  ' }, doneHandoff, brokenHandoff])
+		)
+		expect(found.value).toBe('Шаблон письма')
+		expect(found.place).toMatchObject({
+			record: 'h2',
+			many: true,
+			started: true,
+			anchor: 'record-handoffs-h2',
+		})
+	})
+
+	it('is undecided when that record has no answer, whatever the next has', () => {
+		const found = line(
+			item('handoffs', 'handoff_fix'),
+			handoffs([brokenHandoff, doneHandoff])
+		)
+		expect(found.value).toBe('')
+		expect(found.place).toMatchObject({ record: 'h1', started: true })
+	})
+
+	it('leads to the section when nothing is written in it', () => {
+		for (const block of [handoffs([]), handoffs([{ id: 'h0' }])])
+			expect(line(item('handoffs', 'handoff_fix'), block)).toMatchObject({
+				value: '',
+				place: { started: false, anchor: 'section-handoffs' },
+			})
+		expect(line(item('deal', 'deal_owner'), agreement({}))).toMatchObject({
+			value: '',
+			place: { started: false, anchor: 'section-deal' },
+		})
+	})
+
+	it('keeps an item the document has no place for, leading nowhere', () => {
+		const block = agreement({ deal_owner: 'Ольга' })
+		for (const gone of [item('gone', 'deal_owner'), item('deal', 'gone')])
+			expect(line(gone, block)).toEqual({
+				label: 'Что меняем',
+				value: '',
+				place: null,
+			})
+	})
+
+	it('has no lines in a document whose course sets none', () => {
+		expect(leadLines({ summary: null, blocks: [] })).toEqual([])
+		expect(leadLines({ blocks: [] })).toEqual([])
+		expect(leadLines(null)).toEqual([])
 	})
 })
 

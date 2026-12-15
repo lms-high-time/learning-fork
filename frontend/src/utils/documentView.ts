@@ -15,6 +15,7 @@ import {
 	type CellValue,
 	type DocBlock,
 	type DocColumn,
+	type DocumentData,
 } from '@/utils/documentTable'
 import { plural, pluralMessage, type PluralForms } from '@/utils/plural'
 
@@ -199,6 +200,68 @@ export function recordTitle(block: DocBlock, record: DocRecord): string {
 	const column = titleColumn(block.columns)
 	const value = column ? record.values[column.key] : null
 	return isBlank(value) ? __('Untitled') : String(value).trim()
+}
+
+/** Where an answer of «In short» is in the document. */
+export interface LeadPlace {
+	block: string
+	/** A row's id, `ONE_RECORD` for a «one» or a section with no record yet. */
+	record: string
+	column: string
+	/** Whether the record is a row of a «many»: the page opens its card. */
+	many: boolean
+	/**
+	 * Something is written in the record, so its empty answer can be opened
+	 * there. One not started is left to the lesson that fills it.
+	 */
+	started: boolean
+	/** The element its link names: the record's card, or the section. */
+	anchor: string
+}
+
+/** A line of «In short»: what the course asks first, and the answer to it. */
+export interface LeadLine {
+	label: string
+	/** The answer, trimmed; empty when there is none yet. */
+	value: string
+	/** Null when the document has no such section or column. */
+	place: LeadPlace | null
+}
+
+/**
+ * The course's «In short» (learning-services#963) read off the document as it
+ * stands: a «one»'s field, a «many»'s column in its first record that has
+ * anything written. The printed sheet opens with the same lines, worked out
+ * on the server by the same rule (`_коротко_html` in lms_frappe_app's
+ * agent_learning/artifacts/export.py): change one, change the other. An
+ * answer empty there is empty here, though a later record may have one; an
+ * item whose section or column the document does not have stays, undecided.
+ */
+export function leadLines(
+	doc: Pick<DocumentData, 'summary' | 'blocks'> | null
+): LeadLine[] {
+	return (doc?.summary ?? []).map(({ label, section, column }) => {
+		const block = doc?.blocks.find((b) => b.key === section)
+		if (!block?.columns.some((c) => c.key === column))
+			return { label, value: '', place: null }
+		const record = recordsOf(block).find((r) => isWritten(block, r))
+		const many = isMany(block)
+		return {
+			label,
+			value: String(record?.values[column] ?? '').trim(),
+			place: {
+				block: block.key,
+				record: record?.id ?? ONE_RECORD,
+				column,
+				many,
+				started: !!record,
+				anchor:
+					many && record
+						? recordAnchor(block.key, record.id)
+						: sectionAnchor(block.key),
+			},
+		}
+	})
 }
 
 export type SectionState = 'done' | 'draft' | 'empty'

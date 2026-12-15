@@ -475,6 +475,9 @@ onMounted(() => {
 .doc-answer-box {
 	position: relative;
 	max-width: 41rem;
+	/* Reached from «In short»: clear of the sticky header, as a record's
+	   card is (DocSection). */
+	scroll-margin-top: 4.5rem;
 }
 
 /* Beside the text, level with its first line. */
