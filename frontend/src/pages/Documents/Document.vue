@@ -48,29 +48,6 @@
 					}}</span>
 				</span>
 				<template v-if="shown">
-					<button
-						type="button"
-						role="switch"
-						class="doc-page-control doc-page-switch text-ink-gray-8 hover:bg-surface-gray-2"
-						:aria-checked="showEmpty"
-						:aria-describedby="gapCountValue ? gapCountId : undefined"
-						@click="showEmpty = !showEmpty"
-					>
-						<span class="doc-page-track" aria-hidden="true">
-							<span class="doc-page-thumb" />
-						</span>
-						<span v-if="compact">{{ __('Unfilled') }}</span>
-						<span v-else>{{ __('Show unfilled') }}</span>
-						<span
-							v-if="gapCountValue"
-							class="rounded-full bg-surface-amber-2 px-1.5 text-p-xs font-medium text-ink-amber-9"
-							aria-hidden="true"
-							>{{ gapCountValue }}</span
-						>
-					</button>
-					<span v-if="gapCountValue" :id="gapCountId" class="sr-only">{{
-						plural(gapCountValue, UNANSWERED)
-					}}</span>
 					<!-- To the sheet as its recipient sees it, and its files: a link,
 						so leaving saves the open answer as any link out does, and
 						the preview shows it. In a short header «PDF», its name in
@@ -144,12 +121,11 @@
 						{{ doc.title }}
 					</h1>
 					<p
-						v-if="doc.purpose"
+						v-if="doc.purpose && openedEmpty"
 						class="mt-2.5 max-w-[68ch] whitespace-pre-line text-p-base text-ink-gray-7"
 					>
 						{{ doc.purpose }}
 					</p>
-					<DocProgress :progress="progress" class="mt-5 max-w-[28rem]" />
 					<div class="doc-page-meta text-p-sm text-ink-gray-6">
 						<p data-testid="document-meta" class="doc-page-meta-line">
 							<span class="doc-page-meta-item">
@@ -228,13 +204,7 @@
 					</button>
 				</section>
 
-				<GapsPanel
-					v-if="showEmpty"
-					class="mt-8"
-					:gaps="gaps"
-					:blocks="doc.blocks"
-					:editor="editor"
-				/>
+				<DocLead v-if="lead.length" class="mt-6" :lines="lead" @go="openLead" />
 
 				<DocSection
 					v-for="(block, i) in doc.blocks"
@@ -246,7 +216,6 @@
 					:lesson="lessonOf(block)"
 					:current-lesson="currentLesson"
 					:next="block.key === nextSection"
-					:show-empty="showEmpty"
 					:editor="editor"
 					:api="api"
 					:marked="news.marked.value"
@@ -278,6 +247,7 @@ import {
 	usePageMeta,
 } from 'frappe-ui'
 import PageHeader from '@/components/Layouts/PageHeader.vue'
+import DocLead from '@/components/Documents/DocLead.vue'
 import DocOutline, {
 	DOC_OUTLINE_PANEL_ID,
 } from '@/components/Documents/DocOutline.vue'
@@ -287,11 +257,13 @@ import DocSection, {
 import DocUndoToast, {
 	type UndoOffer,
 } from '@/components/Documents/DocUndoToast.vue'
-import GapsPanel from '@/components/Documents/GapsPanel.vue'
-import DocProgress from '@/components/Documents/DocProgress.vue'
 import { useDocument } from '@/composables/useDocument'
 import { useAgentNews, type NewsRecord } from '@/composables/useAgentNews'
-import { useAnswerEditor } from '@/composables/useAnswerEditor'
+import {
+	answerBoxId,
+	answerId,
+	useAnswerEditor,
+} from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { useLeavePrompt } from '@/composables/useLeavePrompt'
 import { useSaveStatus, type SaveTone } from '@/composables/useSaveStatus'
@@ -304,32 +276,33 @@ import { changedAt } from '@/utils/documentList'
 import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
 	AGENT_NEWS,
-	documentGaps,
-	documentProgress,
-	gapCount,
+	leadLines,
+	type LeadPlace,
 	nextEmptySection,
+	sectionState,
 	NEWS_MORE,
 	recordAnchor,
 	recordsOf,
 	sectionAnchor,
-	UNANSWERED,
 } from '@/utils/documentView'
 
 // The course document read whole (learning-services#920, design §1–§3): its
 // head, then every section in order, each answer edited in place on click.
-// The header says how the last save went, shows the empty answers on demand
-// with the gaps listed above the sections, and leads to the document's
-// preview, where it is downloaded (learning-services#949). The
-// address may name a section (`view`, `#section-…`, `#block-…`) or a record
-// (`#record-…`): the page opens there.
+// The head says what the student found out — the course's «In short» — and
+// not how much of the template is filled: an unanswered question is said
+// where it is answered, in its record (learning-services#963). The page's
+// header says how the last save went and leads to the document's preview,
+// where it is downloaded (learning-services#949). The address may name a
+// section (`view`, `#section-…`, `#block-…`) or a record (`#record-…`): the
+// page opens there.
 
 /**
  * Narrower than this, the header says it short (px of the page's width).
- * Was 800 with «Download»; «Preview and PDF» is some 75px wider, and the
- * breadcrumbs keep the room they had (measured on the stand: at 804px the
- * title was already cut).
+ * Was 880 with the «Show unfilled» switch, some 250px in Russian, and kept a
+ * little of its room for the breadcrumbs: at 720px, with the contents'
+ * button and the longest status in full, they still have some 300px.
  */
-const COMPACT_BELOW = 880
+const COMPACT_BELOW = 720
 
 const props = defineProps<{
 	courseName: string
@@ -468,14 +441,24 @@ function lessonOf(block: DocBlock) {
 }
 
 const blocks = computed(() => doc.value?.blocks ?? [])
-const gaps = computed(() => documentGaps(blocks.value))
-const gapCountValue = computed(() => gapCount(gaps.value))
-const gapCountId = useId()
-const progress = computed(() => documentProgress(blocks.value))
 const nextSection = computed(() => nextEmptySection(blocks.value))
+
+// What the document is for is said to the one about to start it. Above a
+// started one it took a phone's first screen from what the document found
+// out (learning-services#963). Settled as the document opens: gone with the
+// first answer saved, it would move the page under the one writing.
+const openedEmpty = ref(false)
+watch(
+	() => !!doc.value,
+	() => {
+		openedEmpty.value = blocks.value.every(
+			(block) => sectionState(block) === 'empty'
+		)
+	},
+	{ immediate: true }
+)
 const changed = computed(() => changedAt(doc.value?.modified)?.full ?? '')
 
-const showEmpty = ref(false)
 const contentsOpen = ref(false)
 const contentsButton = ref<HTMLButtonElement | null>(null)
 
@@ -496,11 +479,11 @@ const previewRoute = computed(() => ({
 	params: { courseName: props.courseName, artifact: props.artifact },
 	...(namedSpace.value ? { query: { space: namedSpace.value } } : {}),
 }))
-// The header says it short — «Unfilled», the status as a dot, the preview as
-// «PDF» — when the page is narrow, not the window:
-// beside the sidebar a tablet leaves the page some 540px, and the long words
-// pushed the breadcrumbs under the buttons. Measured before the first paint;
-// unmeasured, as with no ResizeObserver, it says it all.
+// The header says it short — the status as a dot, the preview as «PDF» —
+// when the page is narrow, not the window: beside the sidebar a tablet
+// leaves the page some 540px, and the long words pushed the breadcrumbs
+// under the buttons. Measured before the first paint; unmeasured, as with no
+// ResizeObserver, it says it all.
 const page = ref<HTMLElement | null>(null)
 const pageWidth = ref(Infinity)
 useResizeObserver(page, ([entry]) => {
@@ -766,6 +749,30 @@ async function markNewSeen() {
 	title.value?.focus({ preventScroll: true })
 }
 
+// ---------------------------------------------------------------- in short
+//
+// What the document found out, before its sections (learning-services#963). A
+// line takes the reader to its answer as the news does. One not decided yet
+// opens there for writing — in a section the student has started; one not
+// started is filled by its lesson, and the line leads to its heading, which
+// says so.
+
+const lead = computed(() => leadLines(doc.value))
+
+async function openLead(place: LeadPlace, decided: boolean) {
+	if (place.many) sectionViews.get(place.block)?.reveal(place.record)
+	const answer = answerId(place.block, place.record, place.column)
+	// The conflict first: the answer in it may be this very one, open already.
+	// Not opened with nothing to choose: the answer's own write is on its way,
+	// and the reader is taken to it.
+	if (!decided && place.started)
+		if (editor.toConflict() || editor.open(answer)) return
+	await nextTick()
+	reachAnchor(place.started ? answerBoxId(answer) : place.anchor, {
+		fallback: place.anchor,
+	})
+}
+
 // Leaving saves the open answer, and asks before a text would be lost.
 useLeavePrompt(editor, api)
 
@@ -854,44 +861,6 @@ usePageMeta(() => ({
 	border-radius: 0.5rem;
 	font-size: 0.875rem;
 	white-space: nowrap;
-}
-
-.doc-page-track {
-	display: inline-flex;
-	align-items: center;
-	width: 1.75rem;
-	height: 1rem;
-	padding: 2px;
-	border-radius: 9999px;
-	background-color: var(--surface-gray-4);
-	transition: background-color 0.15s ease;
-}
-
-.doc-page-thumb {
-	width: 0.75rem;
-	height: 0.75rem;
-	border-radius: 9999px;
-	background-color: var(--surface-base);
-	transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.doc-page-switch[aria-checked='true'] .doc-page-track {
-	background-color: var(--surface-blue-6);
-}
-
-.doc-page-switch[aria-checked='true'] .doc-page-thumb {
-	transform: translateX(0.75rem);
-}
-
-[dir='rtl'] .doc-page-switch[aria-checked='true'] .doc-page-thumb {
-	transform: translateX(-0.75rem);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.doc-page-track,
-	.doc-page-thumb {
-		transition: none;
-	}
 }
 
 /* «Mark as seen» after the list on a phone, where the line takes the width;

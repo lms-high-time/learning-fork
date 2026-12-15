@@ -97,32 +97,36 @@
 			</button>
 		</div>
 
-		<div v-else class="flex flex-col gap-3.5">
-			<!-- A chain of one step says nothing its card does not. -->
-			<ChainStrip
-				v-if="steps.length > 1"
-				:section="block.key"
+		<!-- Closer on a phone, where a hairline parts the records. -->
+		<div v-else class="flex flex-col gap-1.5 sm:gap-3.5">
+			<DocSearch
+				v-if="many"
+				v-model="search.query.value"
+				class="mb-2 sm:mb-0"
+				:offered="search.offered.value"
+				:count="search.count.value"
 				:heading="headingId"
-				:steps="steps"
-				@go="reach"
 			/>
+			<!-- Hidden rather than unmounted: a card keeps what is open in it,
+				and one opened from elsewhere shows with its answer. -->
 			<div
 				v-for="record in records"
 				:id="many ? recordAnchor(block.key, record.id) : undefined"
 				:key="record.id"
 				class="doc-section-record"
+				:hidden="!search.shows(record.id) || undefined"
 			>
 				<DocRecord
 					:ref="(card) => keep(record.id, card)"
 					:block="block"
 					:record="record"
-					:show-empty="showEmpty"
 					:editor="editor"
 					:api="api"
 					:alone="records.length === 1"
-					:step="stepOf.get(record.id) ?? null"
+					:step="steps.get(record.id) ?? null"
 					:groups="groups"
 					:marked="marked"
+					:needle="search.needle.value"
 					@removed="(entry) => onRemoved(record.id, entry)"
 					@discarded="(handle) => emit('discarded', handle)"
 					@ask="ask(record)"
@@ -176,17 +180,17 @@ export interface SectionRemoved extends RemovedRecord {
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import ChainStrip from '@/components/Documents/ChainStrip.vue'
 import DocRecord from '@/components/Documents/DocRecord.vue'
+import DocSearch from '@/components/Documents/DocSearch.vue'
 import {
 	answerId,
 	parseAnswerId,
 	type AnswerEditor,
 } from '@/composables/useAnswerEditor'
 import type { DocumentApi } from '@/composables/useDocument'
+import { useRecordSearch } from '@/composables/useRecordSearch'
 import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
-	chainSteps,
 	ONE_RECORD,
 	questionGroups,
 	recordAnchor,
@@ -194,9 +198,9 @@ import {
 	recordTitle,
 	sectionAnchor,
 	sectionState,
+	stepNumbers,
 	type DocRecord as RecordData,
 } from '@/utils/documentView'
-import { reachAnchor } from '@/utils/reachAnchor'
 import {
 	askRequest,
 	copyForAgent,
@@ -216,8 +220,7 @@ import {
 // alternative to the agent, ahead of it starting is a choice the page should
 // not push. Either opens the section for writing — a «one» shows its blank
 // questions, a «many» gets a record (or the blank one it has) — and opens the
-// first question. With empty answers shown, a section not started shows its
-// questions as every other does (the prototype's reading of the switch).
+// first question.
 //
 // Once open on the page — written in, started, deleted from or returned to —
 // the section stays open while it is there. A blank row leaves it empty to
@@ -243,7 +246,6 @@ const props = withDefaults(
 		currentLesson?: string | null
 		/** The next section to fill: it offers the agent and the hand. */
 		next: boolean
-		showEmpty: boolean
 		editor: AnswerEditor
 		api: Pick<DocumentApi, 'addRow' | 'deleteRow' | 'showsOpened' | 'reads'>
 		/** The ids of the answers the agent wrote since the student looked. */
@@ -267,6 +269,9 @@ const headingId = useId()
 const many = computed(() => isMany(props.block))
 const state = computed(() => sectionState(props.block))
 const records = computed(() => recordsOf(props.block))
+// Over a long section's cards (learning-services#963). What takes the reader
+// to a card or adds one clears it: the card must be in sight.
+const search = useRecordSearch(() => props.block, props.editor)
 
 const started = ref(false)
 watch(
@@ -276,8 +281,8 @@ watch(
 	},
 	{ immediate: true }
 )
-// One of its answers open (an undo brings one back after the switch went
-// off), or a text of its refused: the section shows it, and stays open.
+// One of its answers open (an undo brings one back), or a text of its
+// refused: the section shows it, and stays open.
 const owns = (id: string) => parseAnswerId(id)?.block === props.block.key
 const holding = computed(() => {
 	const open = props.editor.editing.value
@@ -294,11 +299,7 @@ watch(
 	{ immediate: true }
 )
 const quiet = computed(
-	() =>
-		state.value === 'empty' &&
-		!started.value &&
-		!holding.value &&
-		!props.showEmpty
+	() => state.value === 'empty' && !started.value && !holding.value
 )
 
 // Each document the page opens is a new round: a row added or returned for
@@ -311,6 +312,7 @@ watch(
 		if (shown) return
 		round++
 		unread.value = []
+		search.clear()
 		// A row on its way to the last document holds nothing back here.
 		adding.value = false
 		addRun++
@@ -417,6 +419,7 @@ async function add() {
 	// Nor while another answer is in conflict with the agent: the editor
 	// would not open the new row, and it would wait blank on the page.
 	if (props.editor.conflict.value !== null) return props.editor.toConflict()
+	search.clear()
 	adding.value = true
 	const run = ++addRun
 	const from = document.activeElement
@@ -518,9 +521,10 @@ const focusLost = () => {
 
 function onRemoved(id: string, entry: RemovedRecord) {
 	started.value = true
-	// Its place as it was deleted: the row is gone from the list by the time
-	// the deletion's answer comes.
-	const at = records.value.findIndex((r) => r.id === id)
+	// Its place as it was deleted, among the cards in sight: the row is gone
+	// from the list by the time the deletion's answer comes.
+	const inSight = () => records.value.filter((r) => search.shows(r.id))
+	const at = inSight().findIndex((r) => r.id === id)
 	const begun = round
 	let restored: Promise<boolean> | null = null
 	emit('removed', {
@@ -555,7 +559,7 @@ function onRemoved(id: string, entry: RemovedRecord) {
 		// whose card a read has yet to bring, leaves it lost: handed on still.
 		if (restored) await restored
 		if (!still(begun) || !focusLost()) return
-		const list = records.value
+		const list = inSight()
 		const index = at < 0 ? list.length : at
 		const target = list[index] ?? list[index - 1]
 		if (target) cards.get(target.id)?.focus()
@@ -580,36 +584,21 @@ function onRemoved(id: string, entry: RemovedRecord) {
  * Opens the record's card for the page to scroll to: an address that names a
  * record (`#record-…`). False when the section shows no such card — not
  * started, or the record is gone — and the page goes to the section instead.
+ * A card the search left out is in sight with the next render.
  */
 function reveal(id: string): boolean {
 	const card = cards.get(id)
 	if (!card || quiet.value) return false
+	if (!search.shows(id)) search.clear()
 	card.expand()
 	return true
 }
 defineExpose({ reveal })
 
-/** The chain of steps over the cards, for a section the course marks so. */
-const steps = computed(() => chainSteps(props.block))
 /** The questions' groups, the same in every card: worked out once here. */
 const groups = computed(() => questionGroups(props.block.columns))
-/** Each card's «Step N», by record id: worked out once for the section. */
-const stepOf = computed(
-	() => new Map(steps.value.map((step) => [step.id, step.number]))
-)
-
-/**
- * A step of the chain chosen: its card opens, and the reader goes to it with
- * the focus, as from the contents. A card gone meanwhile leads to the
- * section.
- */
-async function reach(id: string) {
-	reveal(id)
-	await nextTick()
-	reachAnchor(recordAnchor(props.block.key, id), {
-		fallback: sectionAnchor(props.block.key),
-	})
-}
+/** Each card's «Step N», in a section the course marks as a chain. */
+const steps = computed(() => stepNumbers(props.block))
 
 // Waits for cards that outlived their deletion: none once the section goes.
 const stoppers = new Set<() => void>()
@@ -627,6 +616,8 @@ async function restore(
 	const seen = props.api.reads.value
 	const id = await addRecord(values)
 	if (!id) return false
+	// What was typed in the search may not be in it: it is back in sight.
+	search.keep(id)
 	const focusCard = (row: string) => cards.get(row)?.focus()
 	await arrived({ id, from, editing, then: focusCard, holds: false }, seen)
 	return true

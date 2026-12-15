@@ -10,7 +10,7 @@ import {
 import type { DocBlock, DocumentData } from '@/utils/documentTable'
 
 // learning-services#920: the course document as one page — every section in
-// order, each answer edited in place, the gaps on demand, the save status in
+// order, each answer edited in place, the save status in
 // the header (design §1–§3). The page runs on the real `useDocument` and
 // `useAnswerEditor`; only the server under them is faked.
 
@@ -326,7 +326,6 @@ async function openPage(path = '/documents/c1/handoff_doc') {
 
 const status = () =>
 	document.querySelector('[data-testid="save-status"]')!.textContent!.trim()
-const toggle = () => document.querySelector<HTMLElement>('[role="switch"]')!
 const preview = () =>
 	document.querySelector<HTMLElement>('[data-testid="preview-button"]')!
 const byText = (selector: string, text: string) =>
@@ -406,45 +405,86 @@ describe('the course document page', () => {
 		expect(meta.textContent).not.toContain('·')
 	})
 
-	it('heads the document with its title, purpose, progress and course', async () => {
+	it('heads the document with its title and course', async () => {
 		await openPage()
 		expect(document.querySelector('h1')!.textContent).toBe('Регламент передачи')
 		const text = document.body.textContent!
-		expect(text).toContain('Как работа переходит из рук в руки.')
-		expect(text).toContain('Done 1 of 4 sections')
 		expect(text).toContain('Передача работы')
 		expect(text).toMatch(/Changed .*2026/)
-		const segments = document.querySelectorAll(
-			'[data-testid="progress"] > span'
-		)
-		expect(Array.from(segments).map((s) => s.getAttribute('title'))).toEqual([
-			'Договорённость',
-			'Передачи и сбои',
-			'Итог',
-			'Потом',
-		])
 	})
 
-	it('hides empty answers; the switch shows them and opens the gaps panel', async () => {
+	// learning-services#963: what the document is for is said to the one about
+	// to start it; a started one opens with what it found out.
+	describe('what the document is for', () => {
+		const PURPOSE = 'Как работа переходит из рук в руки.'
+		const emptied = () =>
+			blocks().map((block) =>
+				block.rows === 'many'
+					? { ...block, items: [{ id: 'A1', step: '', fix: '' }] }
+					: { ...block, values: {}, filled: false }
+			) as DocBlock[]
+
+		it('is said while nothing is written, a blank row or not', async () => {
+			server.doc.blocks = emptied()
+			await openPage()
+			expect(document.querySelector('article header')!.textContent).toContain(
+				PURPOSE
+			)
+		})
+
+		it('is not said once something is written', async () => {
+			await openPage()
+			expect(document.body.textContent).not.toContain(PURPOSE)
+		})
+
+		it('stays until the page is left when the first answer is written', async () => {
+			server.doc.blocks = emptied()
+			await openPage()
+			apply({ key: 'deal', fields: { owner: 'Марина' } })
+			socket.emit('artifact_updated', {
+				course: 'c1',
+				artifact: 'handoff_doc',
+				source: 'agent',
+			})
+			await flushPromises()
+			await flushPromises()
+			expect(document.body.textContent).toContain('Марина')
+			expect(document.body.textContent).toContain(PURPOSE)
+		})
+
+		it('is asked anew of another document opened on the page', async () => {
+			server.doc.blocks = emptied()
+			await openPage()
+			expect(document.body.textContent).toContain(PURPOSE)
+			server.doc.blocks = blocks()
+			await router.push('/documents/c1/other_doc')
+			await flushPromises()
+			await flushPromises()
+			expect(document.body.textContent).toContain('Марина')
+			expect(document.body.textContent).not.toContain(PURPOSE)
+		})
+	})
+
+	// learning-services#963: the page does not count what is left of the
+	// template; a record says what it lacks, in its place.
+	it('has no progress, no switch and no list of gaps', async () => {
 		await openPage()
+		expect(document.querySelector('[data-testid="progress"]')).toBeNull()
+		expect(document.querySelector('[role="switch"]')).toBeNull()
+		const text = document.body.textContent!
+		expect(text).not.toContain('Done 1 of 4 sections')
+		expect(text).not.toContain('unfilled')
 		expect(byText('p', 'С кем договорились')).toBeUndefined()
-		expect(byText('h2', 'What is left to fill in')).toBeUndefined()
-		const control = toggle()
-		expect(control.getAttribute('aria-checked')).toBe('false')
-		// The required gaps: «С кем договорились» and the first row's «Мера».
-		expect(control.textContent).toContain('2')
-		control.click()
-		await flushPromises()
-		expect(control.getAttribute('aria-checked')).toBe('true')
-		expect(answerOf('С кем договорились')?.textContent).toContain(
-			'Add an answer'
+		expect(document.getElementById('section-deal')!.textContent).toContain(
+			'1 question unanswered'
 		)
-		expect(byText('h2', 'What is left to fill in')).toBeDefined()
 	})
 
 	it('names a conditional answer required only once its condition is filled', async () => {
 		await openPage()
-		toggle().click()
+		Array.from(document.querySelectorAll<HTMLElement>('#section-deal button'))
+			.find((b) => b.textContent!.trim().startsWith('Show all questions'))!
+			.click()
 		await flushPromises()
 		expect(answerOf('Причина')!.textContent).not.toContain('needed')
 		server.doc.blocks[0].rows === 'one' &&
@@ -850,8 +890,6 @@ describe('the header', () => {
 			pageWidth(544)
 			await openPage()
 			await saved()
-			expect(toggle().textContent).toContain('Unfilled')
-			expect(toggle().textContent).not.toContain('Show unfilled')
 			expect(preview().textContent!.trim()).toBe('PDF')
 			expect(
 				document.querySelector('[data-testid="save-status"] .rounded-full')
@@ -871,17 +909,15 @@ describe('the header', () => {
 			expect(box.getAttribute('title')).toBe('Not saved')
 		})
 
-		// «Preview and PDF» is wider than «Download» was: the header says it
-		// short a little earlier, and the breadcrumbs keep their room.
-		it('says «PDF» just above the old 800px', async () => {
-			pageWidth(860)
+		it('says «PDF» just under 720px', async () => {
+			pageWidth(719)
 			await openPage()
 			expect(preview().textContent!.trim()).toBe('PDF')
-			expect(toggle().textContent).toContain('Unfilled')
 		})
 
-		it('says «Preview and PDF» from 880px', async () => {
-			pageWidth(880)
+		// Without the switch it fits sooner (learning-services#963).
+		it('says «Preview and PDF» from 720px', async () => {
+			pageWidth(720)
 			await openPage()
 			expect(preview().textContent!.trim()).toBe('Preview and PDF')
 		})
@@ -890,7 +926,6 @@ describe('the header', () => {
 			pageWidth(1056)
 			await openPage()
 			await saved()
-			expect(toggle().textContent).toContain('Show unfilled')
 			expect(preview().textContent!.trim()).toBe('Preview and PDF')
 			expect(
 				document.querySelector('[data-testid="save-status"] .rounded-full')
@@ -1729,6 +1764,215 @@ describe('new from the agent', () => {
 		await flushPromises()
 		expect(document.body.textContent).toContain('Из другой вкладки')
 		expect(status()).toBe('')
+	})
+})
+
+// learning-services#963: the page opens with what the student found out.
+describe('«In short»', () => {
+	const lead = () =>
+		document.querySelector<HTMLElement>('[data-testid="document-lead"]')
+	const rows = () => Array.from(lead()!.querySelectorAll('li'))
+	const texts = () =>
+		rows().map((li) => li.textContent!.replace(/\s+/g, ' ').trim())
+	const link = (i: number) => rows()[i].querySelector('a')!
+
+	beforeEach(() => {
+		const handoffs = server.doc.blocks[1]
+		// A blank row first: added on the page and left.
+		if (handoffs.rows === 'many') handoffs.items.unshift({ id: 'A0' })
+		server.doc.summary = [
+			{ label: 'Кто держит', section: 'deal', column: 'owner' },
+			{ label: 'На какой передаче', section: 'handoffs', column: 'step' },
+			{ label: 'Что меняем', section: 'handoffs', column: 'fix' },
+			{ label: 'Что проверить', section: 'later', column: 'text' },
+			{ label: 'Раздела нет', section: 'gone', column: 'text' },
+		]
+	})
+
+	it('opens the document before its sections, each label with its answer', async () => {
+		await openPage()
+		const title = document.getElementById(
+			lead()!.getAttribute('aria-labelledby')!
+		)!
+		expect(title.tagName).toBe('H2')
+		expect(title.textContent!.trim()).toBe('In short')
+		// Said, not implied: Safari drops the role with the markers.
+		expect(lead()!.querySelector('ul')!.getAttribute('role')).toBe('list')
+		expect(texts()).toEqual([
+			'Кто держит: Марина',
+			'На какой передаче: Замеры менеджеру',
+			'Что меняем: not decided yet',
+			'Что проверить: not decided yet',
+			'Раздела нет: not decided yet',
+		])
+		const first = document.querySelector('article section[id]')!
+		expect(
+			lead()!.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+		// An answer the document has no place for leads nowhere.
+		expect(
+			rows().map((li) => li.querySelector('a')?.getAttribute('href') ?? null)
+		).toEqual([
+			'#section-deal',
+			'#record-handoffs-A1',
+			'#record-handoffs-A1',
+			'#section-later',
+			null,
+		])
+	})
+
+	it('is not there when the course sets none', async () => {
+		server.doc.summary = null
+		await openPage()
+		expect(lead()).toBeNull()
+	})
+
+	it('takes the reader to a decided answer, its card opened, not its field', async () => {
+		await openPage()
+		const card = document.querySelector<HTMLElement>(
+			'#record-handoffs-A1 h3 > button'
+		)!
+		card.click()
+		await flushPromises()
+		expect(card.getAttribute('aria-expanded')).toBe('false')
+		scrolled = []
+		link(1).click()
+		await flushPromises()
+		const answer = document.getElementById(
+			answerBoxId(answerId('handoffs', 'A1', 'step'))
+		)!
+		expect(card.getAttribute('aria-expanded')).toBe('true')
+		expect(scrolled).toEqual([answer])
+		expect(document.activeElement).toBe(answer)
+		expect(document.querySelector('textarea')).toBeNull()
+	})
+
+	it('opens an answer not decided yet where its record is started', async () => {
+		await openPage()
+		link(2).click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		expect(field.closest('#record-handoffs-A1')).not.toBeNull()
+		expect(document.activeElement).toBe(field)
+	})
+
+	it('takes the reader to the choice to make while an answer is in conflict', async () => {
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values.owner = 'Нина'
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		link(2).focus()
+		link(2).click()
+		await flushPromises()
+		expect(document.querySelectorAll('textarea')).toHaveLength(1)
+		expect(document.activeElement).toBe(document.querySelector('textarea'))
+	})
+
+	it('takes the reader to the field when the line is of the answer in conflict', async () => {
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values.with = 'С Олегом'
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values.owner = ''
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(texts()[0]).toBe('Кто держит: not decided yet')
+		link(0).focus()
+		link(0).click()
+		await flushPromises()
+		expect(document.activeElement).toBe(document.querySelector('textarea'))
+	})
+
+	it('leads to the heading of a section not started, opening nothing', async () => {
+		await openPage()
+		scrolled = []
+		link(3).click()
+		await flushPromises()
+		const section = document.getElementById('section-later')!
+		expect(scrolled).toEqual([section])
+		expect(document.activeElement).toBe(section)
+		expect(document.querySelector('textarea')).toBeNull()
+		expect(section.textContent).toContain('Nothing is written here yet.')
+	})
+
+	it('leaves a click with a modifier to the browser', async () => {
+		await openPage()
+		scrolled = []
+		for (const i of [1, 2]) {
+			const event = new MouseEvent('click', {
+				bubbles: true,
+				cancelable: true,
+				ctrlKey: true,
+			})
+			link(i).dispatchEvent(event)
+			await flushPromises()
+			expect(event.defaultPrevented).toBe(false)
+		}
+		expect(scrolled).toEqual([])
+		expect(document.querySelector('textarea')).toBeNull()
+	})
+
+	it('shows the record of a line the search has hidden', async () => {
+		if (server.doc.blocks[1].rows === 'many')
+			for (let i = 3; i <= 8; i++)
+				server.doc.blocks[1].items.push({ id: `A${i}`, step: `Шаг ${i}` })
+		await openPage()
+		const search = document.querySelector<HTMLInputElement>(
+			'input[type="search"]'
+		)!
+		const type = async (text: string) => {
+			search.value = text
+			search.dispatchEvent(new Event('input'))
+			await flushPromises()
+		}
+		const card = document.getElementById('record-handoffs-A1')!
+		await type('Шаг 7')
+		expect(card.hidden).toBe(true)
+		link(1).click()
+		await flushPromises()
+		expect(card.hidden).toBe(false)
+		expect(document.activeElement).toBe(
+			document.getElementById(answerBoxId(answerId('handoffs', 'A1', 'step')))
+		)
+		// An address that names a hidden record does the same.
+		await type('Шаг 7')
+		await router.push('/documents/c1/handoff_doc#record-handoffs-A1')
+		await flushPromises()
+		expect(card.hidden).toBe(false)
+		expect(document.activeElement).toBe(card)
+	})
+
+	it('follows the document as the student saves and the agent writes', async () => {
+		await openPage()
+		link(2).click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Список замеров'
+		field.dispatchEvent(new Event('input'))
+		await flushPromises()
+		byText('button', 'Save')!.click()
+		await flushPromises()
+		expect(texts()[2]).toBe('Что меняем: Список замеров')
+
+		if (server.doc.blocks[3].rows === 'one')
+			server.doc.blocks[3].values.text = 'Через неделю'
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(texts()[3]).toBe('Что проверить: Через неделю')
 	})
 })
 

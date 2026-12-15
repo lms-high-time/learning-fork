@@ -54,7 +54,7 @@ export const answerId = (block: string, record: string, column: string) =>
 
 /**
  * The element id of an answer's field while it is open, for the page to
- * reach it (the gaps panel, to an answer in conflict). Letters, digits and
+ * reach it (`toConflict`). Letters, digits and
  * hyphens stay; every other character, `_` included, is written as `_hex_`:
  * the id is unique per answer and safe in a CSS selector as well.
  */
@@ -568,7 +568,7 @@ export function useAnswerEditor(api: AnswerApi) {
 	 * handed over as lost (`dropped`). The page brings them back with the
 	 * record if the student returns it.
 	 *
-	 * Until the deletion ends, the answers do not open — from the gaps panel,
+	 * Until the deletion ends, the answers do not open — from «In short»,
 	 * by an undo: the field would hold the server's text while the refused
 	 * one waits to come back, and saving it would release that one for good.
 	 * The handle ends it with the outcome. Taken, the answers stay closed.
@@ -692,8 +692,8 @@ export function useAnswerEditor(api: AnswerApi) {
 			failed.value[id] ?? reading.get(id) ?? value,
 		/**
 		 * Whether an answer is on the page: filled, open, with a write in
-		 * flight or refused — each holds something to see — or empty when the
-		 * page shows empty answers.
+		 * flight or refused — each holds something to see — or empty when its
+		 * record shows empty answers.
 		 */
 		shows: (id: string, value: string, showEmpty: boolean) =>
 			showEmpty ||

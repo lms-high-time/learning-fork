@@ -10221,10 +10221,6 @@ msgid "Built lesson by lesson on your own project, with your agent. It stays you
 msgstr "Собирается урок за уроком на вашем проекте вместе с агентом и остаётся у вас после курса."
 
 #: frontend/src/pages/Documents/Document.vue
-msgid "Show unfilled"
-msgstr "Показать незаполненное"
-
-#: frontend/src/pages/Documents/Document.vue
 msgid "now"
 msgstr "сейчас"
 
@@ -11994,35 +11990,11 @@ msgstr "Не сохранено"
 msgid "Could not load the document"
 msgstr "Не удалось загрузить документ"
 
-#: frontend/src/utils/documentView.ts
-msgid "“{0}”"
-msgstr "«{0}»"
-
-#: frontend/src/utils/documentView.ts
-msgid "“{0}” and “{1}”"
-msgstr "«{0}» и «{1}»"
-
-#: frontend/src/utils/documentView.ts
-msgid "{0} unanswered question"
-msgstr "без ответа {0} вопрос"
-
-#: frontend/src/utils/documentView.ts
-msgid "{0} unanswered questions [few]"
-msgstr "без ответа {0} вопроса"
-
-#: frontend/src/utils/documentView.ts
-msgid "{0} unanswered questions [many]"
-msgstr "без ответа {0} вопросов"
-
-#: frontend/src/utils/documentView.ts
-msgid "{0} unanswered questions"
-msgstr "без ответа {0} вопроса"
-
-#: frontend/src/utils/documentView.ts
+#: frontend/src/composables/useAgentNews.ts
 msgid "{0} → {1}"
 msgstr "{0} → {1}"
 
-#: frontend/src/utils/documentView.ts
+#: frontend/src/components/Documents/DocRecord.vue
 msgid "{0} — {1}"
 msgstr "{0} — {1}"
 
@@ -12087,17 +12059,16 @@ msgid "{0} questions unanswered"
 msgstr "Без ответа {0} вопроса"
 
 #: frontend/src/components/Documents/DocRecord.vue
+msgid "Show all questions"
+msgstr "Показать все вопросы"
+
+#: frontend/src/components/Documents/DocRecord.vue
 msgid "Delete record"
 msgstr "Удалить запись"
 
 #: frontend/src/components/Documents/DocRecord.vue
-#: frontend/src/components/Documents/ChainStrip.vue
 msgid "Step {0}"
 msgstr "Шаг {0}"
-
-#: frontend/src/components/Documents/ChainStrip.vue
-msgid "Chain of steps"
-msgstr "Цепочка шагов"
 
 #: frontend/src/components/Documents/DocSection.vue
 #: frontend/src/components/Documents/DocOutline.vue
@@ -12182,17 +12153,41 @@ msgstr "Запрос скопирован — вставьте его в чат 
 msgid "Could not copy. Tell your agent: “{0}”"
 msgstr "Скопировать не удалось. Напишите агенту: «{0}»"
 
-#: frontend/src/components/Documents/GapsPanel.vue
-msgid "What is left to fill in"
-msgstr "Что осталось заполнить"
+#: frontend/src/components/Documents/DocSearch.vue
+msgid "Find in records"
+msgstr "Найти в записях"
 
-#: frontend/src/components/Documents/GapsPanel.vue
-msgid "Everything required is filled in."
-msgstr "Всё обязательное заполнено."
+#: frontend/src/components/Documents/DocSearch.vue
+msgid "Clear the search"
+msgstr "Очистить поиск"
 
-#: frontend/src/components/Documents/GapsPanel.vue
-msgid "Nothing required is missing so far."
-msgstr "Пока обязательных пробелов нет."
+#: frontend/src/components/Documents/DocSearch.vue
+msgid "No records found"
+msgstr "Ничего не найдено"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} record found"
+msgstr "Найдена {0} запись"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} records found [few]"
+msgstr "Найдено {0} записи"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} records found [many]"
+msgstr "Найдено {0} записей"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} records found"
+msgstr "Найдено {0} записи"
+
+#: frontend/src/components/Documents/DocLead.vue
+msgid "In short"
+msgstr "Коротко"
+
+#: frontend/src/components/Documents/DocLead.vue
+msgid "not decided yet"
+msgstr "ещё не определено"
 
 #: frontend/src/components/Documents/DocOutline.vue
 msgid "Contents"
@@ -12221,10 +12216,6 @@ msgstr "Готово {0} из {1} разделов"
 #: frontend/src/utils/documentView.ts
 msgid "Done {0} of {1} sections"
 msgstr "Готово {0} из {1} раздела"
-
-#: frontend/src/pages/Documents/Document.vue
-msgid "Unfilled"
-msgstr "Пустые"
 
 #: frontend/src/pages/Documents/Document.vue
 msgid "The agent wrote at {0}"

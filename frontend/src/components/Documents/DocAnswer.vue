@@ -199,7 +199,10 @@ const props = defineProps<{
 	required: boolean
 	/** The column whose answer made this one required; null otherwise. */
 	condition: string | null
-	/** Empty answers show as «Add an answer»; otherwise nothing renders. */
+	/**
+	 * The record shows its empty answers, as «Add an answer»; otherwise an
+	 * empty one renders nothing.
+	 */
 	showEmpty: boolean
 	/** Written by the agent since the student last looked. */
 	isNew: boolean
@@ -434,7 +437,7 @@ watch(filled, () => {
 	})
 })
 
-// A card opened from the gaps panel mounts with its answer already open: no
+// A section started by hand mounts with its answer already open: no
 // change of `editing` moves the focus then. The field takes it, unless the
 // student is typing in another one.
 onMounted(() => {
@@ -475,6 +478,9 @@ onMounted(() => {
 .doc-answer-box {
 	position: relative;
 	max-width: 41rem;
+	/* Reached from «In short»: clear of the sticky header, as a record's
+	   card is (DocSection). */
+	scroll-margin-top: 4.5rem;
 }
 
 /* Beside the text, level with its first line. */
@@ -491,7 +497,7 @@ onMounted(() => {
    order, and a press on it opens the answer. Its box is at least 40px by
    40px for a finger, from the label's top down over the text's first
    line (the same button); the icon in it sits on the label's 20px line.
-   Not reaching above the label: a card's title button is 4px over it.
+   Not reaching above the label: a card's title button is just over it.
    Why: at 390px the pencil and its gap took 26px of some 350, and a line
    of the answer came out at about 32 characters (#960). */
 @media (max-width: 639px) {

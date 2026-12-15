@@ -1,7 +1,6 @@
 // «Мои документы» as a list (learning-services#462): each document says why
-// it is there, how far it is and when it last changed. How far is the
-// document head's count (`summaryProgress`, design §8). Kept apart from the
-// page so the wording and the order are tested without a server.
+// it is there, how far it is and when it last changed. How far is the course
+// page's count (`summaryProgress`, design §8). Kept apart from the page so the wording and the order are tested without a server.
 
 import { pageLang } from '@/utils/lang'
 
