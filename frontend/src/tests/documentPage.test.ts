@@ -1383,6 +1383,17 @@ describe('new from the agent', () => {
 		]
 		await openPage()
 		expect(banner()!.textContent).toContain('the agent added 3 answers:')
+		// The line, the list it explains, then «Mark as seen»: the order a
+		// phone shows them in (from 640px the button moves up beside the line).
+		expect(
+			Array.from(banner()!.children).map((el) =>
+				el.tagName === 'UL' ? 'list' : el.textContent!.trim()
+			)
+		).toEqual([
+			'Since your last visit, the agent added 3 answers:',
+			'list',
+			'Mark as seen',
+		])
 		// A «one» by its section, a row by its section and title; the answers
 		// by their short labels, in the record's order.
 		expect(lines()).toEqual([

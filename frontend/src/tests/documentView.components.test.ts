@@ -2151,6 +2151,33 @@ describe('DocRecord', () => {
 		expect(toggle(view).get('.doc-record-step').text()).toBe('Step 2')
 		expect(toggle(view).get('.doc-record-title').text()).toBe('Олег')
 	})
+
+	// #961: on a phone the chips leave the title its width — they go up into
+	// a line over it, with the step (the CSS moves them by these classes).
+	it('puts its chips in a line over the title, the step with them', () => {
+		withSections({ ...handoffs(), chain: { who: 'what' } })
+		const chipped = record('A1', { step: 1 }).view
+		const over = chipped.get('.doc-record-over')
+		// After the heading, as before: read after the title.
+		expect(
+			chipped.get('h3').element.compareDocumentPosition(over.element) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+		const shown = over.get('.doc-record-over-step')
+		expect(shown.text()).toBe('Step 1')
+		expect(shown.attributes('aria-hidden')).toBe('true')
+		expect(over.text()).toContain('unanswered: 1')
+		// The title's button still says its step, hidden from the eye there.
+		const step = toggle(chipped).get('.doc-record-step')
+		expect(step.text()).toBe('Step 1')
+		expect(step.classes()).toContain('doc-record-step-moved')
+
+		const plain = record('A2', { step: 2 }).view
+		expect(plain.find('.doc-record-over').exists()).toBe(false)
+		expect(toggle(plain).get('.doc-record-step').classes()).not.toContain(
+			'doc-record-step-moved'
+		)
+	})
 })
 
 const LESSON = { number: 5, title: 'Передать работу', route: '/lesson/5' }

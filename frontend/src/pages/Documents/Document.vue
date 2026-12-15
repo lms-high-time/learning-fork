@@ -180,29 +180,21 @@
 					§1): the records it is in, each a link there that takes its
 					answers' marks off (learning-services#961); «Mark as seen»
 					takes them all. -->
+				<!-- The list after the line it explains; «Mark as seen» last on a
+					phone, beside the line from a tablet up. -->
 				<section
 					v-if="news.count.value"
-					class="mt-6 rounded-lg bg-surface-blue-1 px-4 py-3.5"
+					class="doc-page-news mt-6 rounded-lg bg-surface-blue-1 px-4 py-3.5"
 					:aria-labelledby="newsId"
 					data-testid="agent-news"
 				>
-					<div class="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-						<p
-							:id="newsId"
-							class="min-w-[15rem] flex-1 text-p-base text-ink-blue-9"
-						>
-							{{ plural(news.count.value, AGENT_NEWS) }}
-						</p>
-						<button
-							type="button"
-							class="doc-page-control border border-outline-blue-2 bg-surface-base text-ink-blue-9 hover:bg-surface-blue-2"
-							:aria-disabled="news.marking.value || undefined"
-							@click="markNewSeen"
-						>
-							{{ __('Mark as seen') }}
-						</button>
-					</div>
-					<ul ref="newsList" class="mt-2 flex flex-col">
+					<p
+						:id="newsId"
+						class="doc-page-news-title text-p-base text-ink-blue-9"
+					>
+						{{ plural(news.count.value, AGENT_NEWS) }}
+					</p>
+					<ul ref="newsList" class="doc-page-news-list flex flex-col">
 						<li
 							v-for="item in newsShown"
 							:key="item.key"
@@ -225,6 +217,14 @@
 						@click="showAllNews"
 					>
 						{{ plural(newsLeftOut, NEWS_MORE) }}
+					</button>
+					<button
+						type="button"
+						class="doc-page-control doc-page-news-seen border border-outline-blue-2 bg-surface-base text-ink-blue-9 hover:bg-surface-blue-2"
+						:aria-disabled="news.marking.value || undefined"
+						@click="markNewSeen"
+					>
+						{{ __('Mark as seen') }}
 					</button>
 				</section>
 
@@ -891,6 +891,47 @@ usePageMeta(() => ({
 	.doc-page-track,
 	.doc-page-thumb {
 		transition: none;
+	}
+}
+
+/* «Mark as seen» after the list on a phone, where the line takes the width;
+   beside the line from 640px, as the header's controls are. */
+.doc-page-news {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-areas: 'title' 'list' 'more' 'seen';
+	align-items: center;
+}
+
+.doc-page-news-title {
+	grid-area: title;
+}
+
+.doc-page-news-list {
+	grid-area: list;
+	margin-top: 0.5rem;
+}
+
+.doc-page-news-more {
+	grid-area: more;
+	justify-self: start;
+}
+
+.doc-page-news-seen {
+	grid-area: seen;
+	justify-self: start;
+	margin-top: 0.625rem;
+}
+
+@media (min-width: 640px) {
+	.doc-page-news {
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas: 'title seen' 'list list' 'more more';
+		column-gap: 1rem;
+	}
+
+	.doc-page-news-seen {
+		margin-top: 0;
 	}
 }
 

@@ -8,8 +8,11 @@
 		"
 	>
 		<template v-if="many">
-			<div class="flex items-center gap-2.5">
-				<h3 class="min-w-0 flex-1">
+			<!-- On a phone the chips go up into a line over the title, with a
+				chain's «Step N»: the title keeps the width up to the agent's
+				sign. From 640px they sit beside the title. -->
+			<div class="doc-record-head">
+				<h3 class="doc-record-heading">
 					<button
 						ref="toggleButton"
 						type="button"
@@ -27,10 +30,12 @@
 						/>
 						<span class="flex min-w-0 flex-col">
 							<!-- A chain's record says its place first (design §1); the
-								comma parts the words for a screen reader. -->
+								comma parts the words for a screen reader. Moved to the
+								chips' line on a phone, it is still the title's word. -->
 							<span
 								v-if="step"
 								class="doc-record-step text-p-xs font-medium text-ink-gray-6"
+								:class="{ 'doc-record-step-moved': chipped }"
 								>{{ __('Step {0}').format(String(step)) }}</span
 							><span v-if="step" class="sr-only">, </span>
 							<span
@@ -40,12 +45,13 @@
 						</span>
 					</button>
 				</h3>
-				<!-- The chips stack rather than squeeze the title on a phone: at
-					most half the line, each kept whole (Codex review, #961). -->
-				<span
-					v-if="newHidden || missing.length"
-					class="flex min-w-0 max-w-[45%] flex-wrap justify-end gap-1.5"
-				>
+				<span v-if="chipped" class="doc-record-over">
+					<span
+						v-if="step"
+						class="doc-record-over-step text-p-xs font-medium text-ink-gray-6"
+						aria-hidden="true"
+						>{{ __('Step {0}').format(String(step)) }}</span
+					>
 					<!-- The agent's new answers out of sight in the collapsed card:
 						its title says so, to the eye and to the title's button. -->
 					<span
@@ -342,6 +348,9 @@ const newHidden = computed(
 		!open.value &&
 		answers.value.some((a) => props.marked.has(a.id))
 )
+
+/** The title's chips: the agent's news out of sight, the gaps. */
+const chipped = computed(() => newHidden.value || missing.value.length > 0)
 
 // The course's groups as runs of neighbours, in column order; fewer than two
 // groups head nothing (design §5.1, `questionGroups`). The section works
@@ -709,7 +718,66 @@ async function remove() {
 	line-height: 1.4;
 }
 
+/* The title, its chips and «Ask the agent». On a phone the chips are a
+   line over the title, from where the title's text starts (past the
+   chevron), and a chain's «Step N» moves up with them; from 640px they sit
+   between the title and the agent's sign. */
+.doc-record-head {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas: 'over over' 'title ask';
+	column-gap: 0.625rem;
+	align-items: center;
+}
+
+.doc-record-heading {
+	grid-area: title;
+	min-width: 0;
+}
+
+.doc-record-over {
+	display: flex;
+	flex-wrap: wrap;
+	grid-area: over;
+	gap: 0.25rem 0.375rem;
+	align-items: center;
+	margin: 0.5rem 0 -0.375rem;
+	padding-inline-start: 1.75rem;
+}
+
+@media (max-width: 639px) {
+	.doc-record-step-moved {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border-width: 0;
+	}
+}
+
+@media (min-width: 640px) {
+	.doc-record-head {
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-template-areas: 'title over ask';
+	}
+
+	.doc-record-over {
+		flex-wrap: nowrap;
+		margin: 0;
+		padding: 0;
+	}
+
+	.doc-record-over-step {
+		display: none;
+	}
+}
+
 .doc-record-ask {
+	grid-area: ask;
 	display: inline-flex;
 	flex-shrink: 0;
 	align-items: center;
