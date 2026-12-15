@@ -207,18 +207,23 @@ describe('the document preview', () => {
 		])
 	})
 
-	// An address kept from before a switch of spaces — or one Back returns
-	// to — would show another copy than the one «Back to the document» opens.
-	it('takes no space from the address', async () => {
+	// learning-services#961: the document page opened at a space its address
+	// names (a link the agent sent back) passes it on: the sheet and its files
+	// are the copy the student was reading, and the way back opens that copy.
+	it('takes the space the address names', async () => {
 		spaces.paramFor.mockReturnValue('personal')
 		await openPreview('/documents/c1/handoff_doc/preview?space=acme')
 		expect(server.fetched[0].params).toEqual({
 			course: 'c1',
 			artifact: 'handoff_doc',
-			space: 'personal',
+			space: 'acme',
 		})
 		document.querySelector<HTMLElement>('[data-testid="download-pdf"]')!.click()
-		expect(location.href).toContain('&space=personal')
+		expect(location.href).toContain('&space=acme')
+		document.querySelector<HTMLElement>('[data-testid="preview-back"]')!.click()
+		await flushPromises()
+		expect(router.currentRoute.value.name).toBe('Document')
+		expect(router.currentRoute.value.query).toEqual({ space: 'acme' })
 	})
 
 	it('shows the server’s sheet as it is, in a frame that runs no script', async () => {

@@ -62,7 +62,16 @@ export interface BlockWrite {
 	fields?: Record<string, string>
 }
 
-export function useDocument(course: Ref<string>, artifact: Ref<string>) {
+/**
+ * `named`, when given and set, is the space the page's address names (a link
+ * the agent sent back, learning-services#961): the document is read there,
+ * whatever the switcher says. Otherwise the space is chosen as everywhere.
+ */
+export function useDocument(
+	course: Ref<string>,
+	artifact: Ref<string>,
+	named?: Ref<string | undefined>
+) {
 	const spaces = useSpace()
 	const session = sessionStore()
 	const resource = createResource({
@@ -72,7 +81,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 		makeParams: () => ({
 			course: course.value,
 			artifact: artifact.value,
-			space: spaces.paramFor(course.value),
+			space: named?.value || spaces.paramFor(course.value),
 		}),
 		auto: false,
 		// Without it a failed read is silent: the page keeps what it showed,
@@ -86,7 +95,7 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	// after any read in flight, so the last document's answer cannot land on
 	// this one's page. A failed read has had its toast from `onError`.
 	watch(
-		[course, artifact],
+		[course, artifact, () => named?.value],
 		() => {
 			spaces
 				.load()
@@ -223,8 +232,9 @@ export function useDocument(course: Ref<string>, artifact: Ref<string>) {
 	// Synchronous, so the generation changes exactly with the route. Apart
 	// from the read above: a route that changes the course and the document
 	// at once fires a synchronous watcher twice, and the read would go twice.
+	// Another space named is another document.
 	watch(
-		[course, artifact],
+		[course, artifact, () => named?.value],
 		() => {
 			generation.value++
 			lastWrite.value = null

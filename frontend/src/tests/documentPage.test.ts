@@ -22,6 +22,10 @@ const { server, call, toast, screen, session } = vi.hoisted(() => ({
 		/** The next reads fail. */
 		readFails: false,
 		reads: 0,
+		/** The parameters of the course map's last request. */
+		mapParams: null as Record<string, unknown> | null,
+		/** The parameters of the last read. */
+		params: null as Record<string, unknown> | null,
 		created: 0,
 		/** The course map answers once this settles. */
 		mapGate: Promise.resolve() as Promise<unknown>,
@@ -91,7 +95,7 @@ vi.mock('frappe-ui', async () => {
 			...structuredClone(server.doc),
 			version: server.version,
 			modified: server.modified,
-			space: 'personal',
+			space: (server.params?.space as string | undefined) ?? 'personal',
 		},
 	})
 	return {
@@ -125,6 +129,7 @@ vi.mock('frappe-ui', async () => {
 					data: null as unknown,
 					loading: false,
 					fetch: async () => {
+						server.mapParams = params()
 						const { course } = params()
 						map.loading = true
 						await server.mapGate
@@ -140,6 +145,12 @@ vi.mock('frappe-ui', async () => {
 				loading: false,
 				reload: async () => {
 					server.reads++
+					server.params =
+						(
+							options as unknown as {
+								makeParams?: () => Record<string, unknown>
+							}
+						).makeParams?.() ?? null
 					await Promise.resolve()
 					if (server.readFails) {
 						const error = new Error('down')
@@ -342,6 +353,7 @@ beforeEach(() => {
 	server.modified = '2026-12-01T10:00:00'
 	server.readFails = false
 	server.reads = 0
+	server.params = null
 	server.created = 0
 	server.mapGate = Promise.resolve()
 	session.isLoggedIn = true
@@ -749,6 +761,45 @@ describe('the header', () => {
 		expect(router.currentRoute.value.query).toEqual({})
 	})
 
+	// learning-services#961: a link the agent sends back names the space the
+	// document is in; the page reads that space's document, writes to it, and
+	// the preview shows the same copy.
+	it('opens the document in the space its address names', async () => {
+		await openPage('/documents/c1/handoff_doc?space=acme#section-deal')
+		expect(server.params).toEqual(
+			expect.objectContaining({
+				course: 'c1',
+				artifact: 'handoff_doc',
+				space: 'acme',
+			})
+		)
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		byText('button', 'Save')!.click()
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({ key: 'deal', space: 'acme' })
+		)
+		expect(preview().getAttribute('href')).toBe(
+			'/documents/c1/handoff_doc/preview?space=acme'
+		)
+		expect(server.mapParams).toEqual({ course: 'c1', space: 'acme' })
+	})
+
+	// Codex review: the course map is the space's too.
+	it('asks for the course map again in another space', async () => {
+		await openPage('/documents/c1/handoff_doc?space=acme')
+		expect(server.mapParams).toEqual({ course: 'c1', space: 'acme' })
+		await router.push('/documents/c1/handoff_doc')
+		await flushPromises()
+		await flushPromises()
+		expect(server.mapParams).toEqual({ course: 'c1', space: 'personal' })
+	})
+
 	// The page's `.sr-only` words are positioned: with no positioned box up
 	// to the app's scrolling `main`, they hang off the root, the whole app
 	// grows taller and wider than the window and scrolls with the page —
@@ -1071,6 +1122,28 @@ describe('leaving with an open edit', () => {
 		expect(router.currentRoute.value.name).toBe('Document')
 	})
 
+	// Codex review (#961): another space's copy of the same document is
+	// another document — the address's query alone changes.
+	it('saves the draft before another space’s copy opens, and asks for a refused one', async () => {
+		await openPage()
+		await typeOwner('Олег')
+		await router.push('/documents/c1/handoff_doc?space=acme')
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({ key: 'deal', space: 'personal' })
+		)
+		expect(router.currentRoute.value.query).toEqual({ space: 'acme' })
+
+		call.mockResolvedValue({ ok: false, error: { message: 'Нельзя' } })
+		const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+		await typeOwner('Марина')
+		await router.push('/documents/c1/handoff_doc')
+		await flushPromises()
+		expect(confirm).toHaveBeenCalledTimes(1)
+		expect(router.currentRoute.value.query).toEqual({ space: 'acme' })
+	})
+
 	it('asks rather than waits for a save that does not come back', async () => {
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 		try {
@@ -1235,7 +1308,8 @@ describe('leaving with an open edit', () => {
 })
 
 // learning-services#953, design §1: what the agent wrote since the student
-// last looked — a banner over the sections, marks on the answers.
+// last looked — a banner over the sections that lists the records it
+// changed (learning-services#961), marks on the answers.
 describe('new from the agent', () => {
 	const OWNER = answerBoxId(answerId('deal', 'one', 'owner'))
 	const FIX = answerBoxId(answerId('handoffs', 'A2', 'fix'))
@@ -1246,6 +1320,14 @@ describe('new from the agent', () => {
 			(s) => s.textContent === 'new from the agent'
 		)
 	const button = (label: string) => byText('button', label)!
+	const lines = () =>
+		Array.from(banner()?.querySelectorAll('li') ?? []).map((li) =>
+			li.textContent!.replace(/\s+/g, ' ').trim()
+		)
+	const link = (title: string) =>
+		Array.from(banner()!.querySelectorAll<HTMLAnchorElement>('li a')).find(
+			(a) => a.textContent!.trim() === title
+		)!
 	const seen = vi.fn()
 
 	beforeEach(() => {
@@ -1275,15 +1357,12 @@ describe('new from the agent', () => {
 
 	it('counts the new answers and marks them, a collapsed card on its title', async () => {
 		await openPage()
-		expect(banner()!.textContent).toContain(
-			'Since your last visit, the agent added 2 answers.'
-		)
-		// Named by its line.
+		// Answers, as «My documents» and the course page count them.
 		const line = document.getElementById(
 			banner()!.getAttribute('aria-labelledby')!
 		)!
 		expect(line.textContent!.trim()).toBe(
-			'Since your last visit, the agent added 2 answers.'
+			'Since your last visit, the agent added 2 answers:'
 		)
 		expect(document.getElementById(OWNER)!.textContent).toContain(
 			'new from the agent'
@@ -1296,24 +1375,58 @@ describe('new from the agent', () => {
 		expect(toggle.getAttribute('aria-describedby')).toBe(chip.id)
 	})
 
-	it('goes through them one by one in document order, each losing its mark', async () => {
+	it('lists the records it changed in document order, with what changed', async () => {
+		server.doc.new_since_visit = [
+			{ block: 'handoffs', row: 'A2', column: 'fix' },
+			{ block: 'deal', row: null, column: 'owner' },
+			{ block: 'handoffs', row: 'A2', column: 'step' },
+		]
 		await openPage()
-		button('Show one by one').click()
+		expect(banner()!.textContent).toContain('the agent added 3 answers:')
+		// The line, the list it explains, then «Mark as seen»: the order a
+		// phone shows them in (from 640px the button moves up beside the line).
+		expect(
+			Array.from(banner()!.children).map((el) =>
+				el.tagName === 'UL' ? 'list' : el.textContent!.trim()
+			)
+		).toEqual([
+			'Since your last visit, the agent added 3 answers:',
+			'list',
+			'Mark as seen',
+		])
+		// A «one» by its section, a row by its section and title; the answers
+		// by their short labels, in the record's order.
+		expect(lines()).toEqual([
+			'Договорённость, Кто отвечает',
+			'Передачи и сбои → Счёт бухгалтерии, Передача, Мера',
+		])
+		expect(link('Договорённость').getAttribute('href')).toBe('#section-deal')
+		expect(
+			link('Передачи и сбои → Счёт бухгалтерии').getAttribute('href')
+		).toBe('#record-handoffs-A2')
+	})
+
+	it('takes the reader to a record, its marks gone, and marks the document seen once all are opened', async () => {
+		await openPage()
+		link('Передачи и сбои → Счёт бухгалтерии').click()
 		await flushPromises()
-		const owner = document.getElementById(OWNER)!
-		expect(document.activeElement).toBe(owner.querySelector('button'))
-		expect(scrolled).toContain(owner.querySelector('button'))
-		expect(owner.textContent).not.toContain('new from the agent')
-		expect(banner()!.textContent).toContain('added 1 answer.')
+		// The collapsed card opens; the reader and the focus go to it.
+		const card = document.getElementById('record-handoffs-A2')!
+		expect(document.getElementById(FIX)!.closest('[hidden]')).toBeNull()
+		expect(document.activeElement).toBe(card)
+		expect(scrolled).toContain(card)
+		expect(document.getElementById(FIX)!.textContent).not.toContain(
+			'new from the agent'
+		)
+		// The line goes; the count follows it.
+		expect(lines()).toEqual(['Договорённость, Кто отвечает'])
+		expect(banner()!.textContent).toContain('added 1 answer:')
 		expect(seen).not.toHaveBeenCalled()
 
-		button('Show one by one').click()
+		link('Договорённость').click()
 		await flushPromises()
-		// The collapsed card opens for it.
-		const fix = document.getElementById(FIX)!
-		expect(fix.closest('[hidden]')).toBeNull()
-		expect(document.activeElement).toBe(fix.querySelector('button'))
-		// The last one shown: the document is marked seen up to what it shows.
+		expect(document.activeElement).toBe(document.getElementById('section-deal'))
+		// The last one opened: the document is marked seen up to what it shows.
 		expect(seen).toHaveBeenCalledWith({
 			course: 'c1',
 			artifact: 'handoff_doc',
@@ -1324,199 +1437,70 @@ describe('new from the agent', () => {
 		expect(marks()).toEqual([])
 	})
 
-	describe('the bar that keeps the next step in reach', () => {
-		const bar = () =>
-			document.querySelector<HTMLElement>('[data-testid="agent-news-bar"]')
-		const inBar = (label: string) =>
-			Array.from(bar()!.querySelectorAll('button')).find((b) =>
-				b.textContent!.includes(label)
-			)!
-
-		beforeEach(() => {
-			server.doc.new_since_visit = [
-				{ block: 'deal', row: null, column: 'owner' },
-				{ block: 'handoffs', row: 'A1', column: 'step' },
-				{ block: 'handoffs', row: 'A2', column: 'fix' },
-			]
+	it('leaves a link opened in another tab to the browser', async () => {
+		await openPage()
+		const event = new MouseEvent('click', {
+			bubbles: true,
+			cancelable: true,
+			ctrlKey: true,
 		})
+		link('Договорённость').dispatchEvent(event)
+		await flushPromises()
+		expect(event.defaultPrevented).toBe(false)
+		expect(lines()).toHaveLength(2)
+		expect(document.getElementById(OWNER)!.textContent).toContain(
+			'new from the agent'
+		)
+	})
 
-		it('comes with the first step and takes the reader to each next one', async () => {
-			await openPage()
-			expect(bar()).toBeNull()
-
-			button('Show one by one').click()
-			await flushPromises()
-			// A region of its own, its count said politely as it changes.
-			expect(bar()!.tagName).toBe('SECTION')
-			expect(bar()!.getAttribute('aria-label')).toBe('New from the agent')
-			const count = bar()!.querySelector('[aria-live="polite"]')!
-			expect(count.textContent!.trim()).toBe(
-				'New from the agent: 2 answers left'
-			)
-			// Its scroll padding clears it for the keyboard's focus.
-			expect(
-				document.documentElement.style.getPropertyValue(
-					'scroll-padding-block-end'
-				)
-			).not.toBe('')
-
-			inBar('Next answer').click()
-			await flushPromises()
-			const step = document.getElementById(
-				answerBoxId(answerId('handoffs', 'A1', 'step'))
-			)!
-			expect(document.activeElement).toBe(step.querySelector('button'))
-			expect(scrolled).toContain(step.querySelector('button'))
-			expect(count.textContent!.trim()).toBe(
-				'New from the agent: 1 answer left'
-			)
-			expect(seen).not.toHaveBeenCalled()
-
-			inBar('Next answer').click()
-			await flushPromises()
-			const fix = document.getElementById(FIX)!
-			expect(fix.closest('[hidden]')).toBeNull()
-			expect(document.activeElement).toBe(fix.querySelector('button'))
-			// The last one shown: marked seen, and the bar goes with the banner.
-			expect(seen).toHaveBeenCalledTimes(1)
-			expect(bar()).toBeNull()
-			expect(banner()).toBeNull()
-			expect(
-				document.documentElement.style.getPropertyValue(
-					'scroll-padding-block-end'
-				)
-			).toBe('')
-		})
-
-		it('marks the rest seen and leaves the focus on the answer last shown', async () => {
-			await openPage()
-			button('Show one by one').click()
-			await flushPromises()
-			const owner = document.getElementById(OWNER)!.querySelector('button')!
-			inBar('Mark as seen').focus()
-			inBar('Mark as seen').click()
-			await flushPromises()
-			expect(seen).toHaveBeenCalledTimes(1)
-			expect(bar()).toBeNull()
-			expect(banner()).toBeNull()
-			expect(marks()).toEqual([])
-			expect(document.activeElement).toBe(owner)
-		})
-
-		it('stays while marking seen fails, for another try', async () => {
-			seen.mockReturnValue({ ok: false, error: { message: 'Нельзя' } })
-			await openPage()
-			button('Show one by one').click()
-			await flushPromises()
-			inBar('Mark as seen').click()
-			await flushPromises()
-			expect(toast.error).toHaveBeenCalledWith('Нельзя')
-			expect(bar()!.textContent).toContain('2 answers left')
-		})
-
-		it('is not there for «Mark as seen» from the banner alone', async () => {
-			await openPage()
-			button('Mark as seen').click()
-			await flushPromises()
-			expect(bar()).toBeNull()
-		})
-
-		// Codex review: from the answer a step took the reader to, the bar's
-		// buttons are past the rest of the document for a keyboard.
-		describe('Alt+N', () => {
-			const press = (
-				at: EventTarget,
-				init: KeyboardEventInit = { key: 'n', code: 'KeyN', altKey: true }
-			) => {
-				const event = new KeyboardEvent('keydown', {
-					bubbles: true,
-					cancelable: true,
-					...init,
+	it('shows the first records of a long list, the rest on demand', async () => {
+		if (server.doc.blocks[1].rows === 'many')
+			for (let i = 3; i <= 8; i++)
+				server.doc.blocks[1].items.push({
+					id: `A${i}`,
+					step: `Передача ${i}`,
+					fix: 'Мера',
 				})
-				at.dispatchEvent(event)
-				return event
-			}
-			const step = () =>
-				document
-					.getElementById(answerBoxId(answerId('handoffs', 'A1', 'step')))!
-					.querySelector('button')
+		server.doc.new_since_visit = [
+			{ block: 'deal', row: null, column: 'owner' },
+			...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({
+				block: 'handoffs',
+				row: `A${i}`,
+				column: 'fix',
+			})),
+		]
+		await openPage()
+		expect(lines()).toHaveLength(5)
+		const more = button('4 more records')
+		expect(more.getAttribute('aria-expanded')).toBe('false')
+		more.click()
+		await flushPromises()
+		expect(lines()).toHaveLength(9)
+		expect(button('4 more records')).toBeUndefined()
+		// The focus goes on to the first record that came into view.
+		expect(document.activeElement).toBe(link('Передачи и сбои → Передача 5'))
+	})
 
-			it('takes the next step from the answer the last one reached', async () => {
-				await openPage()
-				const show = button('Show one by one')
-				expect(show.getAttribute('aria-keyshortcuts')).toBe('Alt+N')
-				expect(
-					document.getElementById(show.getAttribute('aria-describedby')!)!
-						.textContent
-				).toBe('Next answer: Alt+N')
-
-				expect(press(document.body).defaultPrevented).toBe(true)
-				await flushPromises()
-				const owner = document.getElementById(OWNER)!.querySelector('button')
-				expect(document.activeElement).toBe(owner)
-				expect(inBar('Next answer').getAttribute('aria-keyshortcuts')).toBe(
-					'Alt+N'
-				)
-				expect(bar()!.querySelector('kbd')!.textContent).toBe('Alt+N')
-
-				press(owner!)
-				await flushPromises()
-				expect(document.activeElement).toBe(step())
-				// A Mac's ⌥N writes a dead key; a Russian layout's N is «т».
-				press(step()!, { key: 'Dead', code: 'KeyN', altKey: true })
-				await flushPromises()
-				expect(document.activeElement).toBe(
-					document.getElementById(FIX)!.querySelector('button')
-				)
-				expect(seen).toHaveBeenCalledTimes(1)
-				expect(bar()).toBeNull()
-				// None left: the key is the page's no more.
-				expect(press(document.body).defaultPrevented).toBe(false)
-			})
-
-			it('leaves the key to a text field and to other modifiers', async () => {
-				await openPage()
-				answerOf('Кто отвечает')!.click()
-				await flushPromises()
-				const field = document.querySelector('textarea')!
-				expect(press(field).defaultPrevented).toBe(false)
-				expect(
-					press(document.body, {
-						key: 'n',
-						code: 'KeyN',
-						altKey: true,
-						ctrlKey: true,
-					}).defaultPrevented
-				).toBe(false)
-				expect(
-					press(document.body, { key: 'n', code: 'KeyN' }).defaultPrevented
-				).toBe(false)
-				await flushPromises()
-				expect(bar()).toBeNull()
-			})
-
-			it('is not the page’s under a dialog', async () => {
-				await openPage()
-				const dialog = document.createElement('div')
-				dialog.setAttribute('role', 'dialog')
-				dialog.setAttribute('aria-modal', 'true')
-				const inside = document.createElement('button')
-				dialog.append(inside)
-				document.body.append(dialog)
-				expect(press(inside).defaultPrevented).toBe(false)
-				await flushPromises()
-				expect(bar()).toBeNull()
-			})
-		})
+	it('lists all of a list one longer than it shows at first', async () => {
+		if (server.doc.blocks[1].rows === 'many')
+			for (let i = 3; i <= 6; i++)
+				server.doc.blocks[1].items.push({ id: `A${i}`, step: `П ${i}` })
+		server.doc.new_since_visit = [1, 2, 3, 4, 5, 6].map((i) => ({
+			block: 'handoffs',
+			row: `A${i}`,
+			column: 'step',
+		}))
+		await openPage()
+		expect(lines()).toHaveLength(6)
 	})
 
 	// Codex review: an answer the agent rewrote after it was shown is new
 	// again, and the last one shown is not marked seen without it.
 	it('puts an answer the agent rewrote back among the new', async () => {
 		await openPage()
-		button('Show one by one').click()
+		link('Договорённость').click()
 		await flushPromises()
-		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(banner()!.textContent).toContain('added 1 answer:')
 		if (server.doc.blocks[0].rows === 'one')
 			server.doc.blocks[0].values = { owner: 'Олег' }
 		server.version++
@@ -1526,26 +1510,28 @@ describe('new from the agent', () => {
 			source: 'agent',
 		})
 		await flushPromises()
-		expect(banner()!.textContent).toContain('added 2 answers.')
+		expect(banner()!.textContent).toContain('added 2 answers:')
+		expect(lines()[0]).toBe('Договорённость, Кто отвечает')
 		expect(document.getElementById(OWNER)!.textContent).toContain(
 			'new from the agent'
 		)
 	})
 
-	it('brings the banner back when marking seen after the last one fails', async () => {
+	it('brings the record back when marking seen after the last one fails', async () => {
 		seen.mockReturnValue({ ok: false, error: { message: 'Нельзя' } })
 		await openPage()
-		button('Show one by one').click()
+		link('Договорённость').click()
 		await flushPromises()
-		button('Show one by one').click()
+		link('Передачи и сбои → Счёт бухгалтерии').click()
 		await flushPromises()
 		expect(seen).toHaveBeenCalledTimes(1)
 		expect(toast.error).toHaveBeenCalledWith('Нельзя')
-		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(banner()!.textContent).toContain('added 1 answer:')
+		expect(lines()).toEqual(['Передачи и сбои → Счёт бухгалтерии, Мера'])
 		expect(button('Mark as seen')).toBeTruthy()
 	})
 
-	it('skips an answer whose refused text shows in place of the agent’s', async () => {
+	it('keeps the mark of an answer whose refused text shows in place of the agent’s', async () => {
 		await openPage()
 		call.mockImplementation(async (method: string, args: never) =>
 			method.endsWith('artifact_seen')
@@ -1561,22 +1547,22 @@ describe('new from the agent', () => {
 		byText('button', 'Save')!.click()
 		await flushPromises()
 		expect(document.getElementById(OWNER)!.textContent).toContain('Моё')
-		button('Show one by one').click()
+		link('Договорённость').click()
 		await flushPromises()
-		expect(document.activeElement).toBe(
-			document.getElementById(FIX)!.querySelector('button')
-		)
-		// Not shown: the owner keeps its mark, nothing is marked seen.
+		// Not shown: the owner keeps its mark and its line.
 		expect(document.getElementById(OWNER)!.textContent).toContain(
 			'new from the agent'
 		)
-		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(lines()[0]).toBe('Договорённость, Кто отвечает')
+		link('Передачи и сбои → Счёт бухгалтерии').click()
+		await flushPromises()
+		expect(banner()!.textContent).toContain('added 1 answer:')
 		expect(seen).not.toHaveBeenCalled()
 	})
 
 	// Codex review: a save on its way shows the student's text; refused, it
 	// would stay in place of the agent's, which was never shown.
-	it('skips an answer whose save is on its way', async () => {
+	it('keeps the mark of an answer whose save is on its way', async () => {
 		await openPage()
 		let release!: () => void
 		const gate = new Promise<void>((resolve) => (release = resolve))
@@ -1593,13 +1579,12 @@ describe('new from the agent', () => {
 		await flushPromises()
 		byText('button', 'Save')!.click()
 		await flushPromises()
-		button('Show one by one').click()
+		link('Договорённость').click()
 		await flushPromises()
-		expect(document.activeElement).toBe(
-			document.getElementById(FIX)!.querySelector('button')
-		)
-		// The last one left is the one saving: nothing is marked seen.
-		expect(banner()!.textContent).toContain('added 1 answer.')
+		link('Передачи и сбои → Счёт бухгалтерии').click()
+		await flushPromises()
+		// The one left is the one saving: nothing is marked seen.
+		expect(banner()!.textContent).toContain('added 1 answer:')
 		expect(seen).not.toHaveBeenCalled()
 		release()
 		await flushPromises()
@@ -1609,17 +1594,14 @@ describe('new from the agent', () => {
 		expect(seen).not.toHaveBeenCalled()
 	})
 
-	it('skips the answer open for editing', async () => {
+	it('keeps the mark of the answer open for editing', async () => {
 		await openPage()
 		answerOf('Кто отвечает')!.click()
 		await flushPromises()
 		expect(document.querySelector('textarea')).not.toBeNull()
-		button('Show one by one').click()
+		link('Договорённость').click()
 		await flushPromises()
-		expect(document.activeElement).toBe(
-			document.getElementById(FIX)!.querySelector('button')
-		)
-		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(lines()).toHaveLength(2)
 		expect(seen).not.toHaveBeenCalled()
 	})
 
@@ -1658,7 +1640,7 @@ describe('new from the agent', () => {
 		expect(seen).toHaveBeenCalledTimes(1)
 		await router.push('/documents/c1/other_doc')
 		await flushPromises()
-		expect(banner()!.textContent).toContain('added 2 answers.')
+		expect(banner()!.textContent).toContain('added 2 answers:')
 		button('Mark as seen').click()
 		await flushPromises()
 		expect(seen).toHaveBeenCalledTimes(2)
@@ -1670,7 +1652,6 @@ describe('new from the agent', () => {
 		release()
 		await flushPromises()
 		expect(banner()).toBeNull()
-		expect(button('Show one by one')).toBeUndefined()
 	})
 
 	// Codex review: a live read may come in while the mark is on its way,
@@ -1695,11 +1676,11 @@ describe('new from the agent', () => {
 			source: 'agent',
 		})
 		await flushPromises()
-		expect(banner()!.textContent).toContain('added 2 answers.')
+		expect(banner()!.textContent).toContain('added 2 answers:')
 		server.readFails = true
 		release()
 		await flushPromises()
-		expect(banner()!.textContent).toContain('added 1 answer.')
+		expect(banner()!.textContent).toContain('added 1 answer:')
 		expect(document.getElementById(OWNER)!.textContent).toContain(
 			'new from the agent'
 		)
@@ -1714,7 +1695,7 @@ describe('new from the agent', () => {
 		button('Mark as seen').click()
 		await flushPromises()
 		expect(toast.error).toHaveBeenCalledWith('Нельзя')
-		expect(banner()!.textContent).toContain('added 2 answers.')
+		expect(banner()!.textContent).toContain('added 2 answers:')
 	})
 
 	it('grows as the agent writes more', async () => {
@@ -1731,7 +1712,7 @@ describe('new from the agent', () => {
 			source: 'agent',
 		})
 		await flushPromises()
-		expect(banner()!.textContent).toContain('added 3 answers.')
+		expect(banner()!.textContent).toContain('added 3 answers:')
 		expect(status()).toMatch(/^The agent wrote at \S/)
 	})
 

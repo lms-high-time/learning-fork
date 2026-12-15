@@ -1,8 +1,7 @@
 import { focusedElementOwnsLayer } from '@/composables/useFocusTrap'
 
 // What a page-wide shortcut of the course document checks before it acts
-// (learning-services#920, #953): «Return» (Ctrl+Z) and the next new answer
-// (Alt+N).
+// (learning-services#920): «Return» (Ctrl+Z).
 
 /** A Mac's keyboard: ⌘ for Ctrl, ⌥ for Alt. */
 export const isMac = /Mac|iPhone|iPad|iPod/i.test(
@@ -58,17 +57,3 @@ export const isLetter = (event: KeyboardEvent, letter: string): boolean =>
 	event.key.toLowerCase() === letter ||
 	(event.code === `Key${letter.toUpperCase()}` &&
 		!/^[\x20-\x7e]$/.test(event.key))
-
-/** The next new answer, «Show one by one»'s step, from anywhere on the page. */
-export const NEXT_NEW_KEYS = 'Alt+N'
-
-/** The same as a Mac's keyboard writes it. */
-export const nextNewShortcut = isMac ? '⌥N' : 'Alt+N'
-
-/** Whether the key is the next new answer's (`NEXT_NEW_KEYS`). */
-export const isNextNew = (event: KeyboardEvent): boolean =>
-	event.altKey &&
-	!event.ctrlKey &&
-	!event.metaKey &&
-	!event.shiftKey &&
-	isLetter(event, 'n')

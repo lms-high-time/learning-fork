@@ -177,42 +177,55 @@
 				</header>
 
 				<!-- What the agent wrote since the student last looked (design
-					§1): taken one by one, each loses its mark; «Mark as seen»
+					§1): the records it is in, each a link there that takes its
+					answers' marks off (learning-services#961); «Mark as seen»
 					takes them all. -->
+				<!-- The list after the line it explains; «Mark as seen» last on a
+					phone, beside the line from a tablet up. -->
 				<section
 					v-if="news.count.value"
-					class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-lg bg-surface-blue-1 px-4 py-3.5"
+					class="doc-page-news mt-6 rounded-lg bg-surface-blue-1 px-4 py-3.5"
 					:aria-labelledby="newsId"
 					data-testid="agent-news"
 				>
 					<p
 						:id="newsId"
-						class="min-w-[15rem] flex-1 text-p-base text-ink-blue-9"
+						class="doc-page-news-title text-p-base text-ink-blue-9"
 					>
 						{{ plural(news.count.value, AGENT_NEWS) }}
 					</p>
-					<div class="flex flex-wrap gap-2">
-						<button
-							type="button"
-							class="doc-page-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
-							:aria-keyshortcuts="NEXT_NEW_KEYS"
-							:aria-describedby="newsKeysId"
-							@click="showNextNew"
+					<ul ref="newsList" class="doc-page-news-list flex flex-col">
+						<li
+							v-for="item in newsShown"
+							:key="item.key"
+							class="doc-page-news-line text-p-base"
 						>
-							{{ __('Show one by one') }}
-						</button>
-						<span :id="newsKeysId" class="sr-only">{{
-							__('Next answer: {0}').format(nextNewShortcut)
-						}}</span>
-						<button
-							type="button"
-							class="doc-page-control border border-outline-blue-2 bg-surface-base text-ink-blue-9 hover:bg-surface-blue-2"
-							:aria-disabled="news.marking.value || undefined"
-							@click="markNewSeen()"
-						>
-							{{ __('Mark as seen') }}
-						</button>
-					</div>
+							<a
+								:href="safeUrl(`#${item.anchor}`)"
+								class="doc-page-news-link text-ink-blue-9"
+								@click="(event) => openNews(event, item)"
+								>{{ item.title }}</a
+							><span class="sr-only">, </span>
+							<span class="text-ink-gray-7">{{ item.labels.join(', ') }}</span>
+						</li>
+					</ul>
+					<button
+						v-if="newsLeftOut"
+						type="button"
+						class="doc-page-news-more text-ink-blue-8 hover:text-ink-blue-9"
+						aria-expanded="false"
+						@click="showAllNews"
+					>
+						{{ plural(newsLeftOut, NEWS_MORE) }}
+					</button>
+					<button
+						type="button"
+						class="doc-page-control doc-page-news-seen border border-outline-blue-2 bg-surface-base text-ink-blue-9 hover:bg-surface-blue-2"
+						:aria-disabled="news.marking.value || undefined"
+						@click="markNewSeen"
+					>
+						{{ __('Mark as seen') }}
+					</button>
 				</section>
 
 				<GapsPanel
@@ -229,7 +242,7 @@
 					:ref="(section) => keepSection(block.key, section)"
 					:block="block"
 					:number="i + 1"
-					:document-title="doc.title"
+					:place="place"
 					:lesson="lessonOf(block)"
 					:current-lesson="currentLesson"
 					:next="block.key === nextSection"
@@ -239,16 +252,6 @@
 					:marked="news.marked.value"
 					@removed="onRemoved"
 					@discarded="onDiscarded"
-				/>
-
-				<!-- Taken one by one, the next step stays in reach: the banner
-					is at the head, far above the answer just shown. -->
-				<DocNewsBar
-					v-if="news.stepping.value"
-					:count="news.count.value"
-					:marking="news.marking.value"
-					@next="showNextNew"
-					@seen="markNewSeen(true)"
 				/>
 			</article>
 		</div>
@@ -263,16 +266,10 @@
 
 <script setup lang="ts">
 import { computed, h, nextTick, ref, toRef, useId, watch } from 'vue'
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useResizeObserver } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { reachAnchor } from '@/utils/reachAnchor'
-import {
-	inDialog,
-	isNextNew,
-	NEXT_NEW_KEYS,
-	nextNewShortcut,
-	typing,
-} from '@/utils/pageShortcut'
+import { safeUrl } from '@/utils/safeUrl'
 import {
 	Button,
 	createResource,
@@ -292,14 +289,9 @@ import DocUndoToast, {
 } from '@/components/Documents/DocUndoToast.vue'
 import GapsPanel from '@/components/Documents/GapsPanel.vue'
 import DocProgress from '@/components/Documents/DocProgress.vue'
-import DocNewsBar from '@/components/Documents/DocNewsBar.vue'
 import { useDocument } from '@/composables/useDocument'
-import { useAgentNews } from '@/composables/useAgentNews'
-import {
-	answerBoxId,
-	parseAnswerId,
-	useAnswerEditor,
-} from '@/composables/useAnswerEditor'
+import { useAgentNews, type NewsRecord } from '@/composables/useAgentNews'
+import { useAnswerEditor } from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { useLeavePrompt } from '@/composables/useLeavePrompt'
 import { useSaveStatus, type SaveTone } from '@/composables/useSaveStatus'
@@ -316,6 +308,7 @@ import {
 	documentProgress,
 	gapCount,
 	nextEmptySection,
+	NEWS_MORE,
 	recordAnchor,
 	recordsOf,
 	sectionAnchor,
@@ -347,7 +340,17 @@ const props = defineProps<{
 const session = sessionStore()
 const drawer = useContentsDrawer()
 const route = useRoute()
-const api = useDocument(toRef(props, 'courseName'), toRef(props, 'artifact'))
+// The space the address names: a link the agent sent back leads to the copy
+// it wrote in, whichever space the switcher is on (learning-services#961).
+const namedSpace = computed(() => {
+	const space = route.query.space
+	return typeof space === 'string' && space ? space : undefined
+})
+const api = useDocument(
+	toRef(props, 'courseName'),
+	toRef(props, 'artifact'),
+	namedSpace
+)
 const editor = useAnswerEditor(api)
 const doc = api.document
 const news = useAgentNews(
@@ -374,7 +377,7 @@ const courseMap = createResource({
 	makeParams: () =>
 		withSpace(
 			{ course: props.courseName },
-			api.space.value ?? spaces.paramFor(props.courseName)
+			api.space.value ?? namedSpace.value ?? spaces.paramFor(props.courseName)
 		),
 	auto: false,
 })
@@ -394,7 +397,7 @@ type CourseMapData = {
 const courseMapAnswer = ref<{ data: CourseMapData | null } | null>(null)
 let mapAsks = 0
 watch(
-	() => props.courseName,
+	[() => props.courseName, namedSpace],
 	() => {
 		const ask = ++mapAsks
 		courseMapAnswer.value = null
@@ -425,6 +428,16 @@ const lessons = computed(() =>
 	)
 )
 const currentLesson = computed(() => mapData.value?.next_lesson ?? null)
+
+// The document as a request to the agent names it (learning-services#961):
+// in words, and as the tools take it — in the space the page read.
+const place = computed(() => ({
+	course: props.courseName,
+	courseTitle: courseTitle.value,
+	artifact: props.artifact,
+	documentTitle: doc.value?.title ?? '',
+	space: api.space.value ?? null,
+}))
 
 // The lesson lines come with the map: shown before it, the sections would
 // move under the reader as it lands.
@@ -474,11 +487,14 @@ const STATUS_DOT: Record<SaveTone, string> = {
 	failed: 'bg-surface-red-7',
 }
 
-// No space in the address: the preview chooses it as this page does, so a
-// kept address cannot hold one the student has since switched away from.
+// No space in the address, unless this page's names one: the preview
+// chooses it as this page does, so a kept address cannot hold one the
+// student has since switched away from — and a space the address named
+// (a link from the agent) goes on with it, the preview showing this copy.
 const previewRoute = computed(() => ({
 	name: 'DocumentPreview',
 	params: { courseName: props.courseName, artifact: props.artifact },
+	...(namedSpace.value ? { query: { space: namedSpace.value } } : {}),
 }))
 // The header says it short — «Unfilled», the status as a dot, the preview as
 // «PDF» — when the page is narrow, not the window:
@@ -674,35 +690,56 @@ watch(
 
 // ---------------------------------------------------------------- news
 //
-// «Show one by one» takes the reader to the next answer the agent wrote, in
-// document order, as the contents and the address do: a collapsed card opens
-// for it, the focus goes to the answer, whose mark goes. From the first one
-// on, a bar at the bottom of the screen offers the next step and «Mark as
-// seen», so the reader need not scroll back to the banner. After the last
-// one the document is marked seen: the student has been shown all of it.
-// «Mark as seen» leaves the focus on the title, the banner going with it;
-// from the bar, on the answer last shown, where the reader is.
+// The banner lists the records the agent changed (learning-services#961). A
+// line takes the reader to its record as the contents do — a collapsed card
+// opens, the focus goes with them — and its answers lose their marks: the
+// line leaves the list. Once the last one is opened the document is marked
+// seen: the student has been shown all of it. A long list shows its first
+// lines, the rest on demand. «Mark as seen» leaves the focus on the title,
+// the banner going with it.
+
+/** Lines the list shows at first; one more is shown rather than «1 more». */
+const NEWS_SHOWN = 5
 
 const title = ref<HTMLElement | null>(null)
 const newsId = useId()
-const newsKeysId = useId()
-let lastShown: HTMLElement | null = null
+const newsList = ref<HTMLElement | null>(null)
+const newsOpen = ref(false)
+watch(
+	() => api.showsOpened.value,
+	(opened) => {
+		if (!opened) newsOpen.value = false
+	},
+	{ flush: 'sync' }
+)
+const newsCut = computed(
+	() => !newsOpen.value && news.records.value.length > NEWS_SHOWN + 1
+)
+const newsShown = computed(() =>
+	newsCut.value ? news.records.value.slice(0, NEWS_SHOWN) : news.records.value
+)
+const newsLeftOut = computed(() =>
+	newsCut.value ? news.records.value.length - NEWS_SHOWN : 0
+)
 
-// From the keyboard the next step is out of reach: the focus is on the
-// answer just shown, the bar past the rest of the document. Alt+N (⌥N on a
-// Mac) takes it from anywhere on the page while there is news — but not
-// from a text field, where the key writes, nor from under a layer over the
-// page.
-useEventListener(document, 'keydown', (event: KeyboardEvent) => {
-	if (!news.count.value || event.defaultPrevented || event.repeat) return
-	if (!isNextNew(event)) return
-	if (drawer.value && contentsOpen.value) return
-	if (inDialog(event.target) || typing(event.target)) return
+/** The rest of the list, the focus on the first line that came into view. */
+async function showAllNews() {
+	newsOpen.value = true
+	await nextTick()
+	newsList.value
+		?.querySelectorAll<HTMLElement>('a')
+		[NEWS_SHOWN]?.focus({ preventScroll: true })
+}
+
+/**
+ * A plain click goes to the record in the page; one with a modifier or
+ * another button is the browser's — a new tab, a new window — and takes no
+ * mark off.
+ */
+async function openNews(event: MouseEvent, item: NewsRecord) {
+	if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+	if (event.button !== 0) return
 	event.preventDefault()
-	void showNextNew()
-})
-
-async function showNextNew() {
 	// An answer that shows the student's text, not the agent's, keeps its
 	// mark until it shows the agent's again: open for editing, a save on its
 	// way — refused, it would keep the student's text in place — or a
@@ -711,38 +748,21 @@ async function showNextNew() {
 		editor.editing.value === answer ||
 		editor.isSaving(answer) ||
 		answer in editor.failed.value
-	const id = news.next(held)
-	if (!id) return
-	const at = parseAnswerId(id)
-	if (!at) return
-	const block = blocks.value.find((b) => b.key === at.block)
-	const many = !!block && isMany(block)
-	if (many) sectionViews.get(at.block)?.reveal(at.record)
+	const shownIds = news.show(item.ids, held)
+	if (item.many) sectionViews.get(item.block)?.reveal(item.record)
 	await nextTick()
-	const box = document.getElementById(answerBoxId(id))
-	// The answer itself, named by its text: from there Enter changes it.
-	const answer = box?.querySelector<HTMLElement>('button') ?? box
-	lastShown = reachAnchor(
-		answer ??
-			(many ? recordAnchor(at.block, at.record) : sectionAnchor(at.block)),
-		{ fallback: sectionAnchor(at.block) }
-	)
-	// Marked seen failed: the last one is new again, and the banner is back
-	// with its buttons for another try.
-	if (news.count.value === 0 && !(await news.markSeen())) news.unshow(id)
+	reachAnchor(item.anchor, { fallback: sectionAnchor(item.block) })
+	// Marked seen failed: the last record is new again, and the banner is
+	// back with it for another try.
+	if (shownIds.length && news.count.value === 0 && !(await news.markSeen()))
+		news.unshow(shownIds)
 }
 
-async function markNewSeen(fromBar = false) {
+async function markNewSeen() {
 	if (!(await news.markSeen())) return
 	await nextTick()
 	const at = document.activeElement
 	if (at && at !== document.body) return
-	// The answer is a button; a section reached in its place is not
-	// focusable any more once left, and the title takes the focus instead.
-	if (fromBar && lastShown?.isConnected) {
-		lastShown.focus({ preventScroll: true })
-		if (document.activeElement === lastShown) return
-	}
 	title.value?.focus({ preventScroll: true })
 }
 
@@ -874,7 +894,78 @@ usePageMeta(() => ({
 	}
 }
 
+/* «Mark as seen» after the list on a phone, where the line takes the width;
+   beside the line from 640px, as the header's controls are. */
+.doc-page-news {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-areas: 'title' 'list' 'more' 'seen';
+	align-items: center;
+}
+
+.doc-page-news-title {
+	grid-area: title;
+}
+
+.doc-page-news-list {
+	grid-area: list;
+	margin-top: 0.5rem;
+}
+
+.doc-page-news-more {
+	grid-area: more;
+	justify-self: start;
+}
+
+.doc-page-news-seen {
+	grid-area: seen;
+	justify-self: start;
+	margin-top: 0.625rem;
+}
+
+@media (min-width: 640px) {
+	.doc-page-news {
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas: 'title seen' 'list list' 'more more';
+		column-gap: 1rem;
+	}
+
+	.doc-page-news-seen {
+		margin-top: 0;
+	}
+}
+
+.doc-page-news-line {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 0.5rem;
+	align-items: baseline;
+}
+
+.doc-page-news-link,
+.doc-page-news-more {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2rem;
+	border-radius: 0.25rem;
+	text-align: start;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.doc-page-news-link {
+	font-weight: 500;
+	text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+
+.doc-page-news-more {
+	font-size: 0.875rem;
+	font-weight: 500;
+}
+
 .doc-page-control:focus-visible,
+.doc-page-news-link:focus-visible,
+.doc-page-news-more:focus-visible,
 .doc-page-link:focus-visible {
 	outline: 2px solid var(--outline-blue-6);
 	outline-offset: 2px;
