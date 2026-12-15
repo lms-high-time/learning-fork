@@ -126,6 +126,7 @@
 					:step="steps.get(record.id) ?? null"
 					:groups="groups"
 					:marked="marked"
+					:needle="search.needle.value"
 					@removed="(entry) => onRemoved(record.id, entry)"
 					@discarded="(handle) => emit('discarded', handle)"
 					@ask="ask(record)"

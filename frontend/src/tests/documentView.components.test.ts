@@ -3258,6 +3258,38 @@ describe('DocSection', () => {
 			expect(found(view)).toBe('')
 		})
 
+		it('says on a collapsed card which answer it was found by', async () => {
+			withSections({
+				...long(),
+				items: long().items.map((row, i) =>
+					i === 1
+						? { ...row, note: 'Раз в неделю <b>шлёт</b>\n\nОТЧЁТ о смете' }
+						: row
+				),
+			})
+			const { view } = section('handoffs')
+			const card = view.findAll('.doc-section-record')[1]
+			// The line under the title; the answers themselves are hidden.
+			const line = () => card.find('p.line-clamp-2')
+			const usual = line().text()
+			expect(usual).toContain('Что передаёт: Смета')
+			await type(view, 'отчет')
+			expect(titles(view)).toEqual(['Олег'])
+			// As it is written, not as it is compared; text, not markup.
+			expect(line().text()).toBe(
+				'Заметка: Раз в неделю <b>шлёт</b> ОТЧЁТ о смете'
+			)
+			// The title says why itself.
+			await type(view, 'олег')
+			expect(line().text()).toBe(usual)
+			await type(view, '')
+			expect(line().text()).toBe(usual)
+			// Opened, the card shows its answers.
+			await type(view, 'отчет')
+			await card.get('h3 > button').trigger('click')
+			expect(line().exists()).toBe(false)
+		})
+
 		it('says so when nothing is found, and clears by its button', async () => {
 			const { view } = section('handoffs')
 			await type(view, 'Юрий')

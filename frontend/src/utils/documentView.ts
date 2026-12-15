@@ -17,7 +17,7 @@ import {
 	type DocumentData,
 } from '@/utils/documentTable'
 import { pluralMessage, type PluralForms } from '@/utils/plural'
-import { searchText } from '@/utils/searchText'
+import { searchExcerpt, searchText } from '@/utils/searchText'
 
 /** One record of a section: a row of a «many», the fields of a «one». */
 export interface DocRecord {
@@ -167,6 +167,30 @@ export const recordMatches = (
 	block.columns.some((column) =>
 		searchText(String(record.values[column.key] ?? '')).includes(needle)
 	)
+
+/**
+ * Why a search found the record when its title does not say: the first of
+ * its answers with the text, by its label and the words around it. Null when
+ * the title has the text, or none of the answers does — a record kept in
+ * sight for another reason.
+ */
+export function matchedAnswer(
+	block: DocBlock,
+	record: DocRecord,
+	needle: string
+): { label: string; excerpt: string } | null {
+	if (!needle || searchText(recordTitle(block, record)).includes(needle))
+		return null
+	for (const column of block.columns) {
+		const excerpt = searchExcerpt(
+			String(record.values[column.key] ?? ''),
+			needle
+		)
+		if (excerpt !== null)
+			return { label: shortLabel(column, block.columns), excerpt }
+	}
+	return null
+}
 
 /** The records a long section's search found. */
 export const RECORDS_FOUND: PluralForms = {

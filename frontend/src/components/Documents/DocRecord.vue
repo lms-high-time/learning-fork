@@ -246,6 +246,7 @@ import {
 	type DocColumn,
 } from '@/utils/documentTable'
 import {
+	matchedAnswer,
 	missingOf,
 	pairedAnswers,
 	questionGroups,
@@ -290,8 +291,10 @@ const props = withDefaults(
 		step?: number | null
 		/** The ids of the answers the agent wrote since the student looked. */
 		marked?: ReadonlySet<string>
+		/** What the section's search looks for (`searchText`); empty for nothing. */
+		needle?: string
 	}>(),
-	{ alone: false, step: null, marked: () => new Set<string>() }
+	{ alone: false, step: null, marked: () => new Set<string>(), needle: '' }
 )
 
 const emit = defineEmits<{
@@ -454,7 +457,11 @@ const paired = computed(() => {
 })
 
 // The title is in the heading already, so the line takes the next two.
+// Found by a search for a text its title does not have, the card says where
+// it is instead: otherwise nothing on it would tell why it was found.
 const summary = computed(() => {
+	const found = matchedAnswer(props.block, props.record, props.needle)
+	if (found) return __('{0}: {1}').format(found.label, found.excerpt)
 	const named = titleColumn(props.block.columns)?.key
 	return props.block.columns
 		.filter((c) => c.key !== named && !isBlank(values.value[c.key]))

@@ -68,6 +68,8 @@ export function useRecordSearch(block: () => DocBlock, editor: AnswerEditor) {
 
 	return {
 		query,
+		/** What is looked for, as `searchText` gives it; empty for nothing. */
+		needle,
 		/** The section has enough records written to search. */
 		offered: computed(
 			() =>
