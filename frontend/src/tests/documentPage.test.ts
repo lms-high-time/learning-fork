@@ -1875,6 +1875,27 @@ describe('«In short»', () => {
 		expect(document.activeElement).toBe(document.querySelector('textarea'))
 	})
 
+	it('takes the reader to the field when the line is of the answer in conflict', async () => {
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values.with = 'С Олегом'
+		await openPage()
+		answerOf('Кто отвечает')!.click()
+		await flushPromises()
+		const field = document.querySelector('textarea')!
+		field.value = 'Олег'
+		field.dispatchEvent(new Event('input'))
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values.owner = ''
+		server.version++
+		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
+		await flushPromises()
+		expect(texts()[0]).toBe('Кто держит: not decided yet')
+		link(0).focus()
+		link(0).click()
+		await flushPromises()
+		expect(document.activeElement).toBe(document.querySelector('textarea'))
+	})
+
 	it('leads to the heading of a section not started, opening nothing', async () => {
 		await openPage()
 		scrolled = []

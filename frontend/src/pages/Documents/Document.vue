@@ -762,10 +762,11 @@ const lead = computed(() => leadLines(doc.value))
 async function openLead(place: LeadPlace, decided: boolean) {
 	if (place.many) sectionViews.get(place.block)?.reveal(place.record)
 	const answer = answerId(place.block, place.record, place.column)
-	// Not opened with nothing to choose first: the answer's own write is on
-	// its way, and the reader is taken to it.
+	// The conflict first: the answer in it may be this very one, open already.
+	// Not opened with nothing to choose: the answer's own write is on its way,
+	// and the reader is taken to it.
 	if (!decided && place.started)
-		if (editor.open(answer) || editor.toConflict()) return
+		if (editor.toConflict() || editor.open(answer)) return
 	await nextTick()
 	reachAnchor(place.started ? answerBoxId(answer) : place.anchor, {
 		fallback: place.anchor,
