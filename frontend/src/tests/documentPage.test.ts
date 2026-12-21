@@ -115,6 +115,33 @@ vi.mock('frappe-ui', async () => {
 						: h('button', { type: 'button' }, children())
 				},
 		}),
+		// The trigger, and each option as a menu item with its description.
+		Dropdown: defineComponent({
+			props: { options: Array, align: String },
+			setup:
+				(props, { slots }) =>
+				() =>
+					h('div', { 'data-testid': 'downloads' }, [
+						slots.default?.(),
+						...(
+							props.options as {
+								label: string
+								description: string
+								onClick: () => void
+							}[]
+						).map((option) =>
+							h(
+								'button',
+								{
+									type: 'button',
+									role: 'menuitem',
+									onClick: option.onClick,
+								},
+								[h('span', option.label), h('small', option.description)]
+							)
+						),
+					]),
+		}),
 		createResource: (options: {
 			url: string
 			onError?: (e: unknown) => void
@@ -326,8 +353,19 @@ async function openPage(path = '/documents/c1/handoff_doc') {
 
 const status = () =>
 	document.querySelector('[data-testid="save-status"]')!.textContent!.trim()
-const preview = () =>
-	document.querySelector<HTMLElement>('[data-testid="preview-button"]')!
+const download = () =>
+	document.querySelector<HTMLElement>('[data-testid="download-button"]')!
+const hintsButton = () =>
+	document.querySelector<HTMLElement>('[data-testid="hints-button"]')!
+/** An option of «Download», by its label. */
+const option = (label: string) =>
+	Array.from(
+		document.querySelectorAll<HTMLElement>(
+			'[data-testid="downloads"] [role="menuitem"]'
+		)
+	).find((item) => item.querySelector('span')!.textContent === label)!
+/** The links «Download» clicked for its files, by their address. */
+let downloaded: string[] = []
 const byText = (selector: string, text: string) =>
 	Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
 		(el) => el.textContent!.trim() === text
@@ -363,6 +401,17 @@ beforeEach(() => {
 	toast.success.mockReset()
 	toast.error.mockReset()
 	scrolled = []
+	downloaded = []
+	localStorage.clear()
+	// A link with `download` is the file: kept, not followed. Any other link
+	// clicks as it does.
+	const click = HTMLAnchorElement.prototype.click
+	vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+		this: HTMLAnchorElement
+	) {
+		if (this.hasAttribute('download')) downloaded.push(this.getAttribute('href')!)
+		else click.call(this)
+	})
 	Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
 		scrolled.push(this)
 	})
@@ -450,6 +499,17 @@ describe('the course document page', () => {
 			await flushPromises()
 			expect(document.body.textContent).toContain('Марина')
 			expect(document.body.textContent).toContain(PURPOSE)
+		})
+
+		// learning-services#975: a hint the student may ask for at any time.
+		it('is said at a started document with the hints on', async () => {
+			await openPage()
+			expect(document.body.textContent).not.toContain(PURPOSE)
+			hintsButton().click()
+			await flushPromises()
+			expect(document.querySelector('article header')!.textContent).toContain(
+				PURPOSE
+			)
 		})
 
 		it('is asked anew of another document opened on the page', async () => {
@@ -540,7 +600,7 @@ describe('the course document page', () => {
 		const landedWith: boolean[] = []
 		Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
 			scrolled.push(this)
-			landedWith.push(document.body.textContent!.includes('Lesson 4'))
+			landedWith.push(!!document.querySelector('[title^="Lesson 4"]'))
 		})
 		await openPage('/documents/c1/handoff_doc/summary')
 		answer()
@@ -634,7 +694,7 @@ describe('another document opened on the same page', () => {
 		answer()
 		await flushPromises()
 		expect(document.querySelector('article')).not.toBeNull()
-		expect(document.body.textContent).toContain('Lesson 4')
+		expect(document.querySelector('[title^="Lesson 4"]')).not.toBeNull()
 	})
 
 	it('opens with the contents shut', async () => {
@@ -787,19 +847,67 @@ describe('the header', () => {
 		expect(document.getElementById('document-contents-panel')).not.toBeNull()
 	})
 
-	// learning-services#949: the downloads moved to the preview. No space in
-	// the address: the preview chooses it as this page does.
-	it('leads to the preview, where the document is downloaded', async () => {
+	// learning-services#975: one quiet «Download», each format saying what
+	// goes into it, and the preview. No space in the address: the preview
+	// chooses it as this page does.
+	it('offers the three files and the preview under «Download»', async () => {
 		await openPage()
-		expect(document.querySelector('[data-testid="downloads"]')).toBeNull()
-		const link = preview()
-		expect(link.textContent!.trim()).toBe('Preview and PDF')
-		expect(link.getAttribute('href')).toBe('/documents/c1/handoff_doc/preview')
-		link.click()
+		expect(download().textContent!.trim()).toBe('Download')
+		const options = Array.from(
+			document.querySelectorAll('[data-testid="downloads"] [role="menuitem"]')
+		).map((item) => [
+			item.querySelector('span')!.textContent,
+			item.querySelector('small')!.textContent,
+		])
+		expect(options).toEqual([
+			['PDF', 'To send or print'],
+			['Excel workbook (.xlsx)', 'The whole document, as tables'],
+			['Markdown (.md)', 'The whole document, as text'],
+			['Preview', 'The sheet as its recipient will see it'],
+		])
+		option('Preview').click()
 		await flushPromises()
 		expect(router.currentRoute.value.name).toBe('DocumentPreview')
 		expect(router.currentRoute.value.query).toEqual({})
 	})
+
+	// learning-services#969: the PDF is the file to send, and leaves out what
+	// the student keeps for themselves.
+	it('says the PDF leaves out the sections for yourself', async () => {
+		server.doc.blocks = blocks().map((block, i) =>
+			i === 0 ? { ...block, private: true } : block
+		)
+		await openPage()
+		expect(option('PDF').querySelector('small')!.textContent).toBe(
+			'To send: without the sections for yourself'
+		)
+	})
+
+	it('downloads a file by a link, the page left as it is', async () => {
+		const confirm = vi.spyOn(window, 'confirm')
+		await openPage()
+		option('Excel workbook (.xlsx)').click()
+		await flushPromises()
+		expect(downloaded).toEqual([
+			'/api/method/lms_frappe_app.www.artifacts.download?course=c1&artifact=handoff_doc&format=xlsx&space=personal',
+		])
+		expect(document.querySelector('a[download]')).toBeNull()
+		expect(router.currentRoute.value.name).toBe('Document')
+		expect(confirm).not.toHaveBeenCalled()
+	})
+
+	// The PDF takes seconds to print: a second press meanwhile would only run
+	// into the server's limit on PDFs a minute.
+	it('takes no second press of the PDF while it is printed', async () => {
+		await openPage()
+		option('PDF').click()
+		await flushPromises()
+		option('PDF').click()
+		await flushPromises()
+		expect(downloaded).toHaveLength(1)
+		expect(toast.success).toHaveBeenCalledWith('Preparing PDF…')
+	})
+
 
 	// learning-services#961: a link the agent sends back names the space the
 	// document is in; the page reads that space's document, writes to it, and
@@ -824,10 +932,15 @@ describe('the header', () => {
 			'lms_frappe_app.api.student.update_artifact',
 			expect.objectContaining({ key: 'deal', space: 'acme' })
 		)
-		expect(preview().getAttribute('href')).toBe(
+		expect(server.mapParams).toEqual({ course: 'c1', space: 'acme' })
+		option('Markdown (.md)').click()
+		await flushPromises()
+		expect(downloaded[0]).toMatch(/&space=acme$/)
+		option('Preview').click()
+		await flushPromises()
+		expect(router.currentRoute.value.fullPath).toBe(
 			'/documents/c1/handoff_doc/preview?space=acme'
 		)
-		expect(server.mapParams).toEqual({ course: 'c1', space: 'acme' })
 	})
 
 	// Codex review: the course map is the space's too.
@@ -890,7 +1003,10 @@ describe('the header', () => {
 			pageWidth(544)
 			await openPage()
 			await saved()
-			expect(preview().textContent!.trim()).toBe('PDF')
+			expect(download().textContent!.trim()).toBe('')
+			expect(download().getAttribute('aria-label')).toBe('Download')
+			expect(hintsButton().textContent!.trim()).toBe('')
+			expect(hintsButton().getAttribute('aria-label')).toBe('Hints')
 			expect(
 				document.querySelector('[data-testid="save-status"] .rounded-full')
 			).not.toBeNull()
@@ -909,24 +1025,26 @@ describe('the header', () => {
 			expect(box.getAttribute('title')).toBe('Not saved')
 		})
 
-		it('says «PDF» just under 720px', async () => {
+		it('shows «Download» and «Hints» by their signs just under 720px', async () => {
 			pageWidth(719)
 			await openPage()
-			expect(preview().textContent!.trim()).toBe('PDF')
+			expect(download().textContent!.trim()).toBe('')
+			expect(hintsButton().textContent!.trim()).toBe('')
 		})
 
-		// Without the switch it fits sooner (learning-services#963).
-		it('says «Preview and PDF» from 720px', async () => {
+		it('says «Download» and «Hints» from 720px', async () => {
 			pageWidth(720)
 			await openPage()
-			expect(preview().textContent!.trim()).toBe('Preview and PDF')
+			expect(download().textContent!.trim()).toBe('Download')
+			expect(hintsButton().textContent!.trim()).toBe('Hints')
+			expect(hintsButton().hasAttribute('aria-label')).toBe(false)
 		})
 
 		it('says it all where there is room', async () => {
 			pageWidth(1056)
 			await openPage()
 			await saved()
-			expect(preview().textContent!.trim()).toBe('Preview and PDF')
+			expect(download().textContent!.trim()).toBe('Download')
 			expect(
 				document.querySelector('[data-testid="save-status"] .rounded-full')
 			).toBeNull()
@@ -1210,7 +1328,7 @@ describe('leaving with an open edit', () => {
 			(_method: string, args: never) =>
 				new Promise((resolve) => (answer = () => resolve(apply(args))))
 		)
-		preview().click()
+		option('Preview').click()
 		await flushPromises()
 		expect(call).toHaveBeenCalledWith(
 			'lms_frappe_app.api.student.update_artifact',
@@ -1220,6 +1338,28 @@ describe('leaving with an open edit', () => {
 		answer(null)
 		await flushPromises()
 		expect(router.currentRoute.value.name).toBe('DocumentPreview')
+	})
+
+	// The file holds what the student sees: the text typed goes to the server
+	// first.
+	it('saves the draft before it downloads the file', async () => {
+		await openPage()
+		await typeOwner('Олег')
+		let answer = (_: unknown) => {}
+		call.mockImplementation(
+			(_method: string, args: never) =>
+				new Promise((resolve) => (answer = () => resolve(apply(args))))
+		)
+		option('Markdown (.md)').click()
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith(
+			'lms_frappe_app.api.student.update_artifact',
+			expect.objectContaining({ key: 'deal', fields: { owner: 'Олег' } })
+		)
+		expect(downloaded).toEqual([])
+		answer(null)
+		await flushPromises()
+		expect(downloaded).toHaveLength(1)
 	})
 
 	it('leaves without asking when nothing is unsaved', async () => {

@@ -40,11 +40,7 @@ import DocOutline, {
 	DOC_OUTLINE_PANEL_ID,
 } from '@/components/Documents/DocOutline.vue'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
-import {
-	askRequest,
-	fillRequest,
-	type DocumentPlace,
-} from '@/utils/agentRequest'
+import { askRequest, type DocumentPlace } from '@/utils/agentRequest'
 
 const { toast, screen } = vi.hoisted(() => ({
 	toast: { success: vi.fn(), error: vi.fn() },
@@ -2268,7 +2264,7 @@ function section(
 	key: string,
 	props: Partial<{
 		next: boolean
-		currentLesson: string | null
+		hints: boolean
 		lesson: typeof LESSON | null
 		/** The page renders a change a moment after the store has it. */
 		lags: boolean
@@ -2291,8 +2287,8 @@ function section(
 					number: i + 1,
 					place: { ...PLACE, documentTitle: doc.title },
 					lesson: props.lesson === undefined ? LESSON : props.lesson,
-					currentLesson: props.currentLesson ?? null,
 					next: props.next ?? false,
+					hints: props.hints ?? false,
 					editor,
 					api,
 					onRemoved: removed,
@@ -2319,23 +2315,24 @@ describe('DocSection', () => {
 	const heading = (view: VueWrapper) => view.get('h2')
 	const cards = (view: VueWrapper) => view.findAll('h3 > button')
 
-	it('heads the section with its number, title, description and lesson', () => {
+	// learning-services#975: the sheet reads clean. What the section is for
+	// is a hint; its lesson is in the contents, and at a section not started.
+	it('heads the section with its number and title alone', () => {
 		withSections({ ...handoffs(), description: 'Кто кому что передаёт.' })
 		const { view } = section('handoffs')
 		expect(view.get('section').attributes('id')).toBe('section-handoffs')
 		expect(heading(view).text()).toBe('1 Передачи и сбои')
-		expect(view.text()).toContain('Кто кому что передаёт.')
-		const lesson = view.getComponent(RouterLinkStub)
-		expect(lesson.props('to')).toBe('/lesson/5')
-		expect(lesson.text()).toBe('Lesson 5 · “Передать работу”')
+		expect(view.text()).not.toContain('Кто кому что передаёт.')
+		expect(view.findComponent(RouterLinkStub).exists()).toBe(false)
 		// A row is written, the server does not count it done: a draft.
 		expect(view.text()).toContain('draft')
 	})
 
-	it('says when its lesson is the one the student is on', () => {
-		const { view } = section('handoffs', { currentLesson: 'L5' })
-		expect(view.getComponent(RouterLinkStub).text()).toBe(
-			'Now in the course · Lesson 5 · “Передать работу”'
+	it('says what it is for with the hints on', () => {
+		withSections({ ...handoffs(), description: 'Кто кому что передаёт.' })
+		const { view } = section('handoffs', { hints: true })
+		expect(view.get('[data-testid="section-description"]').text()).toBe(
+			'Кто кому что передаёт.'
 		)
 	})
 
@@ -2578,6 +2575,10 @@ describe('DocSection', () => {
 		it('is one quiet block that names its lesson, with an «empty» chip', () => {
 			const { view } = section('deal', { lesson: { ...LESSON, number: 12 } })
 			expect(quiet(view)?.text()).toBe('Filled in lesson 12 of the course.')
+			// The lesson a link from there, its title on hover.
+			const lesson = view.getComponent(RouterLinkStub)
+			expect(lesson.props('to')).toBe('/lesson/5')
+			expect(lesson.attributes('title')).toBe('Передать работу')
 			expect(view.text()).toContain('empty')
 			// No questions, no cards, no «Add record»: nothing to read yet.
 			expect(view.text()).not.toContain('Add an answer')
@@ -2590,13 +2591,13 @@ describe('DocSection', () => {
 			expect(view.text()).toContain('Nothing is written here yet.')
 		})
 
-		it('offers the agent and the hand on the next empty section only', () => {
-			// «Fill in with the agent» is its request to the agent: the
-			// heading asks for nothing besides.
+		// learning-services#975: the student comes to the document from the
+		// chat; the page does not send them back there to start.
+		it('offers to start the next empty section, early the others', () => {
 			const next = section('deal', { next: true }).view
 			expect(next.findAll('button').map((b) => b.text())).toEqual([
-				'Fill in with the agent',
-				'By hand',
+				'Ask the agent',
+				'Start',
 			])
 			const later = section('handoffs').view
 			expect(later.findAll('button').map((b) => b.text())).toEqual([
@@ -2607,7 +2608,7 @@ describe('DocSection', () => {
 
 		it('opens a «one»’s first question by hand, its questions in view', async () => {
 			const { view } = section('deal', { next: true })
-			await button(view, 'By hand').trigger('click')
+			await button(view, 'Start').trigger('click')
 			await flushPromises()
 			expect(editor.editing.value).toBe(answerId('deal', ONE_RECORD, 'owner'))
 			expect(document.activeElement).toBe(view.get('textarea').element)
@@ -2645,7 +2646,7 @@ describe('DocSection', () => {
 		it('starts a «many» on the blank row it has rather than another', async () => {
 			withSections({ ...blankHandoffs(), items: [{ id: 'A3' }] }, blankDeal())
 			const { view } = section('handoffs', { next: true })
-			await button(view, 'By hand').trigger('click')
+			await button(view, 'Start').trigger('click')
 			await flushPromises()
 			expect(api.addRow).not.toHaveBeenCalled()
 			expect(editor.editing.value).toBe(answerId('handoffs', 'A3', 'who'))
@@ -2685,7 +2686,7 @@ describe('DocSection', () => {
 			await flushPromises()
 			expect(editor.conflict.value).toBe('Агент')
 			const { view } = section('deal', { next: true })
-			await button(view, 'By hand').trigger('click')
+			await button(view, 'Start').trigger('click')
 			await flushPromises()
 			expect(quiet(view)).toBeDefined()
 		})
@@ -2711,7 +2712,7 @@ describe('DocSection', () => {
 			expect(editor.conflict.value).toBe('Агент')
 			const { view } = section('handoffs', { next: true })
 			section('other')
-			const byHand = button(view, 'By hand')
+			const byHand = button(view, 'Start')
 			;(byHand.element as HTMLElement).focus()
 			await byHand.trigger('click')
 			await flushPromises()
@@ -2728,7 +2729,7 @@ describe('DocSection', () => {
 			await flushPromises()
 			section('other')
 			const { view } = section('deal', { next: true })
-			const byHand = button(view, 'By hand')
+			const byHand = button(view, 'Start')
 			;(byHand.element as HTMLElement).focus()
 			await byHand.trigger('click')
 			await flushPromises()
@@ -2745,46 +2746,6 @@ describe('DocSection', () => {
 			await flushPromises()
 			expect(quiet(view)).toBeDefined()
 			expect(editor.editing.value).toBe(null)
-		})
-
-		// learning-services#961: the same address as «Ask the agent», the
-		// request as it was — fill the section, a question at a time.
-		const PROMPT = fillRequest(PLACE, {
-			section: { key: 'deal', title: 'Договорённость' },
-		})
-
-		it('copies a request for the agent at the section’s address', async () => {
-			const writeText = vi.fn(async () => {})
-			vi.stubGlobal('navigator', { clipboard: { writeText } })
-			const { view } = section('deal', { next: true })
-			await button(view, 'Fill in with the agent').trigger('click')
-			await flushPromises()
-			expect(writeText).toHaveBeenCalledWith(PROMPT)
-			expect(toast.success).toHaveBeenCalledWith(
-				'Request copied. Paste it into the chat with your agent.'
-			)
-		})
-
-		it('gives the request to read when it cannot copy', async () => {
-			vi.stubGlobal('navigator', {
-				clipboard: { writeText: vi.fn(async () => Promise.reject()) },
-			})
-			const { view } = section('deal', { next: true })
-			await button(view, 'Fill in with the agent').trigger('click')
-			await flushPromises()
-			// As text, not HTML: the request reaches the student whole.
-			const [message] = toast.error.mock.calls[0]
-			expect(message.children).toBe(
-				`Could not copy. Tell your agent: “${PROMPT}”`
-			)
-		})
-
-		it('gives the request to read with no clipboard at all', async () => {
-			vi.stubGlobal('navigator', {})
-			const { view } = section('deal', { next: true })
-			await button(view, 'Fill in with the agent').trigger('click')
-			await flushPromises()
-			expect(toast.error).toHaveBeenCalledTimes(1)
 		})
 	})
 
@@ -3582,7 +3543,11 @@ function fakeObserver() {
  * The outline beside the document's sections, as the page lays them out:
  * inside `#app`, the header's button opening it below 900px.
  */
-function outlinePage(currentLesson: string | null = null, opened = false) {
+function outlinePage(
+	currentLesson: string | null = null,
+	opened = false,
+	lessons?: Record<string, { number: number; title: string }>
+) {
 	const open = ref(opened)
 	const opener = ref<HTMLElement | null>(null)
 	const onUpdate = vi.fn((value: boolean) => (open.value = value))
@@ -3608,6 +3573,7 @@ function outlinePage(currentLesson: string | null = null, opened = false) {
 				h(DocOutline, {
 					blocks: doc.blocks,
 					currentLesson,
+					lessons,
 					opener: opener.value,
 					open: open.value,
 					'onUpdate:open': onUpdate,
@@ -3678,6 +3644,22 @@ describe('DocOutline', () => {
 		expect(link(view, '#section-deal').text()).toBe(
 			'2. Договорённость, now, done'
 		)
+	})
+
+	// learning-services#975: the lesson is off the sheet; the contents say
+	// which one fills a section not started, its title on hover.
+	it('names the lesson that fills a section not started', () => {
+		const view = outlinePage(null, false, {
+			later: { number: 9, title: 'Проверить' },
+			deal: { number: 4, title: 'Договориться' },
+		})
+		expect(link(view, '#section-later').text()).toBe('3. Проверка, lesson 9')
+		expect(link(view, '#section-later').attributes('title')).toBe(
+			'Lesson 9 · “Проверить”'
+		)
+		// Started, it says its state.
+		expect(link(view, '#section-deal').text()).toBe('2. Договорённость, done')
+		expect(link(view, '#section-handoffs').attributes('title')).toBeUndefined()
 	})
 
 	it('lists no records under a section', () => {

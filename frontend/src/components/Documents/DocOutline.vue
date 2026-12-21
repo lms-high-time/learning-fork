@@ -45,6 +45,7 @@
 									class="doc-outline-link text-ink-gray-9"
 									:class="{ 'is-current': current === item.key }"
 									:aria-current="current === item.key ? 'location' : undefined"
+									:title="item.lessonTitle"
 									@click="(event) => follow(event, item.anchor, item.key)"
 								>
 									<span
@@ -66,8 +67,7 @@
 												? 'sr-only'
 												: `text-p-xs ${WORD_CLASS[item.state]}`
 										"
-										><span class="sr-only">, </span
-										>{{ WORDS[item.state]() }}</span
+										><span class="sr-only">, </span>{{ item.word }}</span
 									>
 								</a>
 							</li>
@@ -113,8 +113,8 @@ import {
 
 // The contents of the course document (learning-services#920, design §1):
 // its sections in the document's order — not by lesson, the document reads
-// as one — each with a dot for its state and «now» at the lesson the student
-// is on. Not its records: a long section has a search of its own
+// as one — each with a dot for its state, «now» at the lesson the student
+// is on and, at one not started, the lesson that fills it. Not its records: a long section has a search of its own
 // (learning-services#963). The section in view is the
 // current one (`aria-current`), as an `IntersectionObserver` sees the
 // sections' `section-<key>` elements; without one, none is marked.
@@ -131,6 +131,11 @@ const props = defineProps<{
 	blocks: DocBlock[]
 	/** The lesson the student is on, by id. */
 	currentLesson?: string | null
+	/**
+	 * The lesson each section is filled in, by the section's key: a section
+	 * not started says it rather than «empty» (learning-services#975).
+	 */
+	lessons?: Record<string, { number: number; title: string }>
 	/** The page's button that opens the panel: the focus goes back to it. */
 	opener?: HTMLElement | null
 }>()
@@ -157,6 +162,7 @@ const WORD_CLASS: Record<SectionState, string> = {
 const items = computed(() =>
 	props.blocks.map((block, i) => {
 		const state = sectionState(block)
+		const lesson = props.lessons?.[block.key]
 		return {
 			key: block.key,
 			anchor: sectionAnchor(block.key),
@@ -164,6 +170,13 @@ const items = computed(() =>
 			title: block.title,
 			state,
 			now: !!block.lesson && block.lesson === props.currentLesson,
+			word:
+				state === 'empty' && lesson
+					? __('lesson {0}').format(String(lesson.number))
+					: WORDS[state](),
+			lessonTitle: lesson
+				? __('Lesson {0} · “{1}”').format(String(lesson.number), lesson.title)
+				: undefined,
 		}
 	})
 )

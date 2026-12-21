@@ -22,10 +22,8 @@
 				>
 				<!-- Quiet, at the line's end, out of the heading: the title reads
 					first. The sign alone on a phone, its name for a screen reader
-					saying what the request is about. Not beside «Fill in with the
-					agent», which is this section's request already. -->
+					saying what the request is about. -->
 				<button
-					v-if="!offersFill"
 					type="button"
 					class="doc-section-ask text-ink-gray-7 hover:bg-surface-gray-2 hover:text-ink-gray-9"
 					:aria-label="
@@ -37,55 +35,49 @@
 					<span class="hidden sm:inline">{{ __('Ask the agent') }}</span>
 				</button>
 			</div>
+			<!-- What the section is for: a hint, on the sheet when the student
+				asks for the hints (learning-services#975). -->
 			<p
-				v-if="block.description"
-				class="mb-1 max-w-[68ch] whitespace-pre-line text-p-base text-ink-gray-7"
+				v-if="hints && block.description"
+				data-testid="section-description"
+				class="doc-section-description mb-1 max-w-[68ch] whitespace-pre-line text-ink-gray-7"
 			>
 				{{ block.description }}
 			</p>
-			<p v-if="lesson" class="text-p-sm">
-				<router-link
-					:to="lesson.route"
-					class="doc-section-lesson text-ink-gray-7"
-				>
-					{{ lessonLine }}
-				</router-link>
-			</p>
 		</div>
 
-		<!-- Not started: one quiet block rather than its empty questions. Only
-			the next section offers both ways to start it; the rest, quietly, to
-			start early (design §1). -->
+		<!-- Not started: one quiet block rather than its empty questions, the
+			lesson that fills it a link there. The next section offers to start
+			it; the rest, quietly, to start early (design §1). The agent is not
+			offered here: the student comes to the document from the chat, not
+			the other way round (learning-services#975). -->
 		<div
 			v-if="quiet"
 			class="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-lg border border-dashed border-outline-gray-3 px-4 py-3.5"
 		>
 			<p class="min-w-[15rem] flex-1 text-p-base text-ink-gray-8">
-				{{
-					lesson
-						? __('Filled in lesson {0} of the course.').format(
-								String(lesson.number)
-						  )
-						: __('Nothing is written here yet.')
-				}}
+				<router-link
+					v-if="lesson"
+					:to="lesson.route"
+					:title="lesson.title"
+					class="doc-section-lesson"
+					>{{
+						__('Filled in lesson {0} of the course.').format(
+							String(lesson.number)
+						)
+					}}</router-link
+				>
+				<template v-else>{{ __('Nothing is written here yet.') }}</template>
 			</p>
-			<div v-if="next" class="flex flex-wrap gap-2">
-				<button
-					type="button"
-					class="doc-section-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
-					@click="fillWithAgent"
-				>
-					{{ __('Fill in with the agent') }}
-				</button>
-				<button
-					type="button"
-					class="doc-section-control border border-outline-gray-3 bg-surface-base text-ink-gray-9 hover:bg-surface-gray-2"
-					:aria-disabled="busy || undefined"
-					@click="start"
-				>
-					{{ __('By hand') }}
-				</button>
-			</div>
+			<button
+				v-if="next"
+				type="button"
+				class="doc-section-control border border-outline-gray-3 bg-surface-base text-ink-gray-9 hover:bg-surface-gray-2"
+				:aria-disabled="busy || undefined"
+				@click="start"
+			>
+				{{ __('Start') }}
+			</button>
 			<button
 				v-else
 				type="button"
@@ -204,7 +196,6 @@ import {
 import {
 	askRequest,
 	copyForAgent,
-	fillRequest,
 	type DocumentPlace,
 } from '@/utils/agentRequest'
 
@@ -213,14 +204,12 @@ import {
 // a «one»'s answers, a «many»'s cards and «Add record».
 //
 // A section not started reads as one quiet block, «Filled in lesson N». The
-// next one to fill (`next`, the page's `nextEmptySection`) offers «Fill in
-// with the agent» — a request copied for the chat — and «By hand»; the others
-// only «Start early». «By hand» and «Start early» are the same action, told
-// apart by where the course is: at this section the hand is the plain
-// alternative to the agent, ahead of it starting is a choice the page should
-// not push. Either opens the section for writing — a «one» shows its blank
-// questions, a «many» gets a record (or the blank one it has) — and opens the
-// first question.
+// next one to fill (`next`, the page's `nextEmptySection`) offers «Start»;
+// the others only «Start early». The same action, told apart by where the
+// course is: ahead of it starting is a choice the page should not push.
+// Either opens the section for writing — a «one» shows its blank questions, a
+// «many» gets a record (or the blank one it has) — and opens the first
+// question. What the section is for is a hint (`hints`, learning-services#975).
 //
 // Once open on the page — written in, started, deleted from or returned to —
 // the section stays open while it is there. A blank row leaves it empty to
@@ -242,16 +231,16 @@ const props = withDefaults(
 		place: DocumentPlace
 		/** The lesson that fills the section, as the page finds it in the course map. */
 		lesson: { number: number; title: string; route: RouteLocationRaw } | null
-		/** The lesson the student is on, by id. */
-		currentLesson?: string | null
-		/** The next section to fill: it offers the agent and the hand. */
+		/** The next section to fill: it offers to start it. */
 		next: boolean
+		/** «Hints» on: the section says what it is for. */
+		hints?: boolean
 		editor: AnswerEditor
 		api: Pick<DocumentApi, 'addRow' | 'deleteRow' | 'showsOpened' | 'reads'>
 		/** The ids of the answers the agent wrote since the student looked. */
 		marked?: ReadonlySet<string>
 	}>(),
-	{ marked: () => new Set<string>() }
+	{ marked: () => new Set<string>(), hints: false }
 )
 
 const emit = defineEmits<{
@@ -336,17 +325,6 @@ watch(
 let alive = true
 onBeforeUnmount(() => (alive = false))
 const still = (begun: number) => alive && round === begun
-
-const lessonLine = computed(() => {
-	const lesson = props.lesson
-	if (!lesson) return ''
-	const line = __('Lesson {0} · “{1}”').format(
-		String(lesson.number),
-		lesson.title
-	)
-	const now = !!props.block.lesson && props.block.lesson === props.currentLesson
-	return now ? __('Now in the course · {0}').format(line) : line
-})
 
 type Card = InstanceType<typeof DocRecord>
 const cards = new Map<string, Card>()
@@ -470,7 +448,7 @@ watch(
 )
 
 /**
- * «By hand» and «Start early». The answer opened keeps the section open
+ * «Start» and «Start early». The answer opened keeps the section open
  * (`holding`). One the editor does not open (another answer in conflict with
  * the agent) leaves the section as it was, the focus on the answer in
  * conflict; nor does `add` add a row then.
@@ -483,17 +461,9 @@ async function start() {
 	if (!openFirst(first)) props.editor.toConflict()
 }
 
-/** The quiet block offers «Fill in with the agent»: the section's request. */
-const offersFill = computed(() => quiet.value && props.next)
-
 const sectionTarget = () => ({
 	section: { key: props.block.key, title: props.block.title },
 })
-
-/** «Fill in with the agent»: the section filled a question at a time. */
-function fillWithAgent() {
-	void copyForAgent(fillRequest(props.place, sectionTarget()))
-}
 
 /**
  * «Ask the agent» about the section, or about one of its cards: a row of a
@@ -648,6 +618,13 @@ async function restore(
 		font-size: 1.25rem;
 		line-height: 1.625rem;
 	}
+}
+
+.doc-section-description {
+	font-family: 'Literata', Georgia, serif;
+	font-size: 1rem;
+	font-style: italic;
+	line-height: 1.6;
 }
 
 .doc-section-lesson {
