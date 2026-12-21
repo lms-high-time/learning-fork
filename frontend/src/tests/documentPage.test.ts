@@ -1362,6 +1362,38 @@ describe('leaving with an open edit', () => {
 		expect(downloaded).toHaveLength(1)
 	})
 
+	// Codex review: opening the menu takes the focus out of the field, which
+	// saves it — the file waits for that write too.
+	it('waits for a save already on its way before the file', async () => {
+		await openPage()
+		await typeOwner('Олег')
+		let answer = (_: unknown) => {}
+		call.mockImplementation(
+			(_method: string, args: never) =>
+				new Promise((resolve) => (answer = () => resolve(apply(args))))
+		)
+		byText('button', 'Save')!.click()
+		await flushPromises()
+		option('Excel workbook (.xlsx)').click()
+		await flushPromises()
+		expect(downloaded).toEqual([])
+		answer(null)
+		await flushPromises()
+		expect(downloaded).toHaveLength(1)
+	})
+
+	it('holds the file back while an edit is not saved', async () => {
+		await openPage()
+		await typeOwner('Олег')
+		call.mockResolvedValue({ ok: false, error: { message: 'Нельзя' } })
+		option('PDF').click()
+		await flushPromises()
+		expect(downloaded).toEqual([])
+		expect(toast.error).toHaveBeenCalledWith(
+			'An edit is not saved: the file would leave it out. Save it first.'
+		)
+	})
+
 	it('leaves without asking when nothing is unsaved', async () => {
 		const confirm = vi.spyOn(window, 'confirm')
 		await openPage()

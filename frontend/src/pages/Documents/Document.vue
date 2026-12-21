@@ -286,7 +286,7 @@ import {
 } from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
 import { useDocumentHints } from '@/composables/useDocumentHints'
-import { useLeavePrompt } from '@/composables/useLeavePrompt'
+import { leavePrompt, useLeavePrompt } from '@/composables/useLeavePrompt'
 import { useSaveStatus, type SaveTone } from '@/composables/useSaveStatus'
 import { useSpace, type Space } from '@/stores/space'
 import { documentReaders, withSpace } from '@/utils/space'
@@ -517,20 +517,32 @@ const STATUS_DOT: Record<SaveTone, string> = {
 // «Download» (learning-services#975): the three formats, each saying what
 // goes into it — the PDF is the one to send, without the sections the
 // student keeps for themselves (learning-services#969) — and the preview.
-// The open answer is saved first, so the file holds what the student sees.
-// The file comes by a link with `download`: a navigation would ask, through
-// the leave prompt, whether to leave a page the student is not leaving.
+// The file holds what the student sees: the open answer is saved first and
+// the writes on their way are waited for — opening the menu takes the focus
+// out of a field, which starts its save. A text the server still lacks (a
+// refused write, a choice to make with the agent) holds the file back. The
+// file comes by a link with `download`: a navigation would ask, through the
+// leave prompt, whether to leave a page the student is not leaving.
 
 /** How long the PDF takes no second press: the server prints it in seconds. */
 const PDF_PAUSE_MS = 3000
 let pdfAt = 0
 
+const saves = leavePrompt(editor, api)
+
 async function download(format: DownloadFormat) {
+	// Held from the press: a second one while the saves settle is the same.
 	if (format === 'pdf') {
 		if (Date.now() - pdfAt < PDF_PAUSE_MS) return
 		pdfAt = Date.now()
 	}
-	if (editor.editing.value !== null) await editor.save()
+	if (!(await saves.allSaved())) {
+		if (format === 'pdf') pdfAt = 0
+		toast.error(
+			__('An edit is not saved: the file would leave it out. Save it first.')
+		)
+		return
+	}
 	const link = document.createElement('a')
 	link.href = documentDownloadUrl(
 		props.courseName,

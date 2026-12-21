@@ -12384,3 +12384,7 @@ msgstr "Лист, каким его увидит получатель"
 #: frontend/src/components/Documents/DocOutline.vue
 msgid "lesson {0}"
 msgstr "урок {0}"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "An edit is not saved: the file would leave it out. Save it first."
+msgstr "Правка не сохранена, и в файл она не попадёт. Сначала сохраните её."
