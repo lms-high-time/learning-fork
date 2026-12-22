@@ -217,8 +217,10 @@ import {
 	matchedAnswer,
 	missingOf,
 	pairedAnswers,
+	promptOf,
 	questionGroups,
 	recordTitle,
+	runIn,
 	shortLabel,
 	type DocRecord as RecordData,
 	type QuestionGroup,
@@ -429,17 +431,24 @@ const offerOf = (id: string) =>
 
 // A card's short answers in pairs, the rest across the card
 // (`pairedAnswers`). Counted among the answers that show, a hidden one
-// taking no place in the grid; by the text the answer shows, not the draft
-// being typed, so the card does not reflow under the student's hands. A
-// «one» sets its answers in one column.
+// taking no place in the grid; by what the answer shows — its label and its
+// text, or its question while empty — not the draft being typed, so the
+// card does not reflow under the student's hands. A «one» sets its answers
+// in one column.
+function shownText(answer: Answer): string {
+	const text = props.editor.valueOf(answer.id, answer.value)
+	if (text.trim()) return `${runIn(answer.label)} ${text}`
+	if (answer.empty === 'name') return answer.label
+	const prompt = promptOf(answer.label, answer.column.title)
+	return prompt.rest ? `${runIn(prompt.head)} ${prompt.rest}` : prompt.head
+}
+
 const paired = computed(() => {
 	const set = new Set<string>()
 	if (!many.value) return set
 	for (const run of runs.value) {
 		const shown = run.answers.filter(shows)
-		const pairs = pairedAnswers(
-			shown.map((a) => props.editor.valueOf(a.id, a.value))
-		)
+		const pairs = pairedAnswers(shown.map(shownText))
 		shown.forEach((a, i) => pairs[i] && set.add(a.id))
 	}
 	return set
@@ -577,10 +586,15 @@ const shownIds = computed(() =>
 	answers.value.filter((a) => shows(a) && open.value).map((a) => a.id)
 )
 let heldInside = false
+// The offer the focus was on, by its answer's box id: of several answers
+// that come at once, the focus goes to that one's.
+let heldOffer: string | null = null
 watch(
 	shownIds,
 	() => {
 		heldInside = !!root.value?.contains(document.activeElement)
+		heldOffer =
+			(document.activeElement as HTMLElement | null)?.dataset?.offer ?? null
 	},
 	{ flush: 'pre' }
 )
@@ -588,10 +602,13 @@ watch(
 	shownIds,
 	(now, before) => {
 		const held = heldInside
+		const offered = heldOffer
 		heldInside = false
+		heldOffer = null
 		if (!held || !focusLost() || removing.value) return
 		if (!before.some((id) => !now.includes(id))) {
-			const came = now.find((id) => !before.includes(id))
+			const fresh = now.filter((id) => !before.includes(id))
+			const came = fresh.find((id) => answerBoxId(id) === offered) ?? fresh[0]
 			// One opened takes the focus into its field itself.
 			if (!came || came === props.editor.editing.value) return
 			focusAnswer(came)

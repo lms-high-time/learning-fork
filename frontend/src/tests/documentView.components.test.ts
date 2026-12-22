@@ -1533,6 +1533,45 @@ describe('DocRecord', () => {
 		expect(offered(view)).toEqual(['Вид сбоя', 'Причина'])
 	})
 
+	it('takes the focus to the answer whose offer it was on, of several that come', async () => {
+		const row = (kind: string, note: string) =>
+			withSections({
+				...handoffs(),
+				items: [{ id: 'A2', who: 'Олег', what: 'Смета', kind, note }],
+			})
+		row('', '')
+		const { view } = record('A2', { alone: true })
+		;(offer(view, 'Заметка').element as HTMLElement).focus()
+		// The agent fills both at once.
+		row('Сбой', 'Звонит')
+		await flushPromises()
+		expect(document.activeElement).toBe(
+			boxOf(view, 'note', 'A2').get('button').element
+		)
+	})
+
+	it('pairs answers by what they show: a long question takes the card’s width', () => {
+		withSections(
+			handoffs(
+				HANDOFF_COLUMNS.map((c) =>
+					c.key === 'kind'
+						? {
+								...c,
+								title:
+									'Вид сбоя: не пришло, пришло поздно, не полностью, не то или не туда',
+						  }
+						: c
+				)
+			)
+		)
+		const { view } = record('A2', { alone: true, hints: true })
+		const pair = (column: string) =>
+			boxOf(view, column, 'A2').classes().includes('doc-record-pair')
+		expect(pair('kind')).toBe(false)
+		expect(pair('cause')).toBe(true)
+		expect(pair('note')).toBe(true)
+	})
+
 	it('has no such line with nothing to offer', () => {
 		expect(record('A1').view.find('.doc-record-more').exists()).toBe(false)
 	})
@@ -2632,6 +2671,37 @@ describe('DocSection', () => {
 			expect(folded(view).exists()).toBe(true)
 			expect(document.activeElement).toBe(
 				document.getElementById(answerFieldId(answerId('other', 'A1', 'note')))
+			)
+		})
+
+		it('keeps the focus as it folds or opens under the student', async () => {
+			const next = ref(true)
+			const Host = defineComponent({
+				setup: () => () =>
+					h(DocSection, {
+						block: api.document.value!.blocks[1],
+						number: 2,
+						place: PLACE,
+						next: next.value,
+						editor,
+						api,
+					}),
+			})
+			const view = mount(Host, {
+				attachTo: document.body,
+				global: { mocks: { __ }, stubs: { 'router-link': RouterLinkStub } },
+			})
+			mounted.push(view)
+			;(view.get(`#${answerBoxId(OWNER)} button`).element as HTMLElement).focus()
+			// The agent wrote further on: this one is no longer the next.
+			next.value = false
+			await flushPromises()
+			expect(document.activeElement).toBe(folded(view).element)
+			// And its turn again: the focus goes to its first answer.
+			next.value = true
+			await flushPromises()
+			expect(document.activeElement).toBe(
+				view.get(`#${answerBoxId(OWNER)} button`).element
 			)
 		})
 

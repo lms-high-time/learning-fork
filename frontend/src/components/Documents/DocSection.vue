@@ -1,6 +1,7 @@
 <template>
 	<section
 		:id="sectionAnchor(block.key)"
+		ref="root"
 		class="doc-section"
 		:aria-labelledby="headingId"
 	>
@@ -15,6 +16,7 @@
 				>
 					<button
 						v-if="folded"
+						ref="foldButton"
 						type="button"
 						class="doc-section-fold"
 						:title="foldHint"
@@ -262,10 +264,41 @@ watch(
 const quiet = computed(
 	() => state.value === 'empty' && !started.value && !holding.value
 )
-/** Not started and ahead of the course: the heading alone. */
+/** Not started and not the next to fill: the heading alone. */
 const folded = computed(() => quiet.value && !props.next)
 const foldId = useId()
 const foldHint = __('Start this section')
+const root = ref<HTMLElement | null>(null)
+const foldButton = ref<HTMLButtonElement | null>(null)
+
+// The section folds or unfolds under the student when the next one to fill
+// moves — the agent wrote into a section further on, or this one's turn
+// came. What the focus was on goes with the change: it comes to the folded
+// heading, or to the first answer of the section opened, not to the top of
+// the page.
+let heldAtFold = false
+watch(
+	folded,
+	() => {
+		heldAtFold = !!root.value?.contains(document.activeElement)
+	},
+	{ flush: 'pre' }
+)
+watch(
+	folded,
+	(now) => {
+		const held = heldAtFold
+		heldAtFold = false
+		if (!held || !focusLost()) return
+		const target = now
+			? foldButton.value
+			: root.value?.querySelector<HTMLElement>(
+					'button.doc-answer, .doc-section-add'
+			  )
+		target?.focus()
+	},
+	{ flush: 'post' }
+)
 
 // Each document the page opens is a new round: a row added or returned for
 // the last one must not land in this one under the same section key —

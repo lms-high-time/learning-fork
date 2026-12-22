@@ -598,11 +598,12 @@ onMounted(() => {
 	font-weight: 500;
 }
 
+/* Wraps with the line: a condition names a course's label, which may not fit
+   a half-width card or a phone's line. */
 .doc-answer-aside {
 	margin-inline-start: 0.5rem;
 	font-size: 0.8125rem;
 	font-style: normal;
-	white-space: nowrap;
 	color: var(--ink-gray-5);
 }
 
