@@ -1,13 +1,13 @@
 <template>
 	<div v-if="visible" :id="answerBoxId(id)" ref="root" class="doc-answer-box">
-		<!-- Read, the answer goes by its short label; open, by the question
-			it answers, in full: the field is labelled by this line. -->
+		<!-- Open, the field is labelled by the question it answers, in full;
+			read, the label starts the answer's paragraph (learning-services#975). -->
 		<p
+			v-if="editing"
 			:id="labelId"
 			class="doc-answer-label mb-1 text-ink-gray-7"
-			:class="{ 'has-mark': filled && !editing, 'is-saving': saving }"
 		>
-			{{ editing ? question : label }}
+			{{ question }}
 		</p>
 		<span
 			v-if="isNew"
@@ -24,6 +24,19 @@
 				__('to clarify')
 			}}</span
 		>
+		<!-- For a screen reader, what an empty or open answer is asked for. -->
+		<span
+			v-if="required && !(filled && !editing)"
+			:id="noteId"
+			class="sr-only"
+			>{{ note }}</span
+		>
+		<span
+			v-if="empty === 'name' && !filled && !editing"
+			:id="questionId"
+			class="sr-only"
+			>{{ question }}</span
+		>
 
 		<!-- The keys work from the field and from each of its buttons. -->
 		<div v-if="editing" ref="field" @focusout="onFocusOut" @keydown="onKeydown">
@@ -38,7 +51,6 @@
 				:aria-describedby="required ? noteId : undefined"
 				:aria-required="required || undefined"
 			/>
-			<span v-if="required" :id="noteId" class="sr-only">{{ note }}</span>
 
 			<div
 				v-if="conflict !== null"
@@ -107,44 +119,50 @@
 			:aria-disabled="saving || undefined"
 			@click="start"
 		>
-			<span class="min-w-0 flex-1 whitespace-pre-line break-words">{{
-				shown
+			<span class="min-w-0 flex-1 whitespace-pre-line break-words"
+				><span class="doc-answer-runin">{{ lead }}</span
+				>{{ shown }}</span
+			>
+			<span v-if="saving" class="doc-answer-mark font-sans">{{
+				__('Saving…')
 			}}</span>
-			<!-- Part of the answer's button wherever it shows: on a phone it
-				stands on the label's line (see `.doc-answer-mark`). -->
-			<span class="doc-answer-mark">
-				<span v-if="saving" class="font-sans text-p-xs text-ink-gray-6">{{
-					__('Saving…')
-				}}</span>
-				<span
-					v-else
-					class="doc-answer-pen lucide-pencil size-4 text-ink-blue-8"
-					aria-hidden="true"
-				/>
-			</span>
 		</button>
 
-		<!-- Named by its visible text, then the question: the text starts the
-			name (WCAG 2.5.3), the question tells one empty answer from another. -->
+		<!-- Empty: the next one to answer asks its question, the others name
+			themselves only (the record's `empty`), the question then a hint
+			on hover and for a screen reader. -->
 		<button
 			v-else
-			:id="emptyId"
 			ref="answer"
 			type="button"
-			class="doc-answer-empty"
-			:class="{ 'is-missing': missing, 'is-saving': saving }"
-			:aria-labelledby="`${emptyId} ${labelId}`"
-			:aria-describedby="isNew ? newId : undefined"
+			class="doc-answer doc-answer-serif doc-answer-text doc-answer-prompt"
+			:class="{ 'is-pending': empty === 'name', 'is-saving': saving }"
+			:title="empty === 'name' ? question : undefined"
+			:aria-describedby="emptyDescribedBy"
 			:aria-disabled="saving || undefined"
 			@click="start"
 		>
-			{{ saving ? __('Saving…') : __('Add an answer')
-			}}<span v-if="missing" class="ms-2 text-p-xs font-medium"
-				>· {{ note }}</span
+			<span v-if="empty === 'name'" class="min-w-0 flex-1 break-words">{{
+				label
+			}}</span>
+			<!-- A question with nothing past its label reads as a question
+				whole, not as a label over nothing. -->
+			<span v-else class="min-w-0 flex-1 break-words"
+				><template v-if="prompt.rest"
+					><span class="doc-answer-runin">{{ runIn(prompt.head) }}</span
+					><span class="doc-answer-question">{{
+						` ${prompt.rest}`
+					}}</span></template
+				><span v-else class="doc-answer-question">{{ prompt.head }}</span
+				><span v-if="aside" class="doc-answer-aside font-sans">{{
+					aside
+				}}</span></span
 			>
+			<span v-if="saving" class="doc-answer-mark font-sans">{{
+				__('Saving…')
+			}}</span>
 		</button>
-		<!-- The filled answer is named by its text; this says what it does,
-			as the pencil does on screen. -->
+		<!-- The filled answer is named by its text; this says what it does. -->
 		<span v-if="filled && !editing && !saving" :id="editId" class="sr-only">{{
 			__('Change')
 		}}</span>
@@ -170,6 +188,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { isToClarify, MAX_TEXT } from '@/utils/documentTable'
+import { promptOf, runIn } from '@/utils/documentView'
 import {
 	answerBoxId,
 	answerFieldId,
@@ -181,6 +200,8 @@ import { usePointerPress } from '@/composables/usePointerPress'
 // design §1–§3). What it may do and when is the editor's: one answer open per
 // page, conflicts with the agent, refused writes. This only shows the state
 // and turns keys and clicks into the editor's calls.
+
+export type EmptyMode = 'ask' | 'name' | 'hidden'
 
 const props = defineProps<{
 	/** The answer's id, `answerId(block, record, column)`. */
@@ -200,10 +221,14 @@ const props = defineProps<{
 	/** The column whose answer made this one required; null otherwise. */
 	condition: string | null
 	/**
-	 * The record shows its empty answers, as «Add an answer»; otherwise an
-	 * empty one renders nothing.
+	 * How the answer shows while empty, by the record (learning-services#975):
+	 * `ask` — its label and question, the one to answer next or every one
+	 * with the hints on; `name` — its label alone; `hidden` — nothing, the
+	 * record offers it in its «You can also write» line.
 	 */
-	showEmpty: boolean
+	empty: EmptyMode
+	/** Empty and optional, with the hints on: it says it can be skipped. */
+	skippable?: boolean
 	/** Written by the agent since the student last looked. */
 	isNew: boolean
 	editor: AnswerEditor
@@ -219,7 +244,7 @@ const emit = defineEmits<{ discarded: [handle: { undo: () => boolean }] }>()
 const labelId = useId()
 const noteId = useId()
 const newId = useId()
-const emptyId = useId()
+const questionId = useId()
 const clarifyId = useId()
 const editId = useId()
 const root = ref<HTMLElement | null>(null)
@@ -239,12 +264,33 @@ const shown = computed(() => props.editor.valueOf(props.id, props.value))
 const filled = computed(() => shown.value.trim() !== '')
 // «уточнить у …»: an answer still, marked for the student to come back to.
 const clarify = computed(() => filled.value && isToClarify(shown.value))
-const missing = computed(() => props.required && !filled.value)
 // An empty answer with a write in flight or refused still shows: it holds
 // «Saving…» or «Try again». The rule is the editor's, so the record around
 // the answer reads it the same.
 const visible = computed(() =>
-	props.editor.shows(props.id, props.value, props.showEmpty)
+	props.editor.shows(props.id, props.value, props.empty !== 'hidden')
+)
+
+/** «Что случилось. » before the text: the label starts the paragraph. */
+const lead = computed(() => `${runIn(props.label)} `)
+const prompt = computed(() => promptOf(props.label, props.question))
+/** The quiet word after a question: optional, or required by another answer. */
+const aside = computed(() =>
+	props.skippable
+		? __('can be skipped')
+		: props.required && props.condition
+		? note.value
+		: null
+)
+const emptyDescribedBy = computed(
+	() =>
+		[
+			props.empty === 'name' && questionId,
+			props.required && noteId,
+			props.isNew && newId,
+		]
+			.filter(Boolean)
+			.join(' ') || undefined
 )
 
 const note = computed(() =>
@@ -254,12 +300,7 @@ const note = computed(() =>
 )
 
 const describedBy = computed(() =>
-	[
-		!saving.value && editId,
-		labelId,
-		props.isNew && newId,
-		clarify.value && clarifyId,
-	]
+	[!saving.value && editId, props.isNew && newId, clarify.value && clarifyId]
 		.filter(Boolean)
 		.join(' ')
 )
@@ -425,7 +466,7 @@ watch(
 )
 
 // An answer emptied or filled while closed swaps the filled button for the
-// «Add an answer» one or back — an agent's write, a retry's read back. The
+// empty one's or back — an agent's write, a retry's read back. The
 // focus on the one that went moves to the one that came.
 // Cleared after the update, as the swap guard above is.
 let onAnswer = false
@@ -471,10 +512,8 @@ onMounted(() => {
 
 /* A line of an answer holds 60–72 characters of Russian text at 17px: past
    that the eye loses the next line's start, short of it the text reads
-   as a column. Of the 41rem the pencil and its gap take 26px, which leaves
-   the text about 39rem (#960). The label, the field and its buttons keep
-   to it too; the section's heading and the cards keep the article's
-   width. */
+   as a column (#960). The question, the field and its buttons keep to it
+   too; the section's heading and the cards keep the article's width. */
 .doc-answer-box {
 	position: relative;
 	max-width: 41rem;
@@ -483,43 +522,18 @@ onMounted(() => {
 	scroll-margin-top: 4.5rem;
 }
 
-/* Beside the text, level with its first line. */
+/* «Saving…» beside the text, level with its first line. */
 .doc-answer-mark {
-	display: flex;
 	flex-shrink: 0;
-	margin-top: 0.375rem;
+	margin-top: 0.25rem;
+	font-size: 0.75rem;
 	white-space: nowrap;
+	color: var(--ink-gray-6);
 }
 
-/* On a phone the pencil (and «Saving…») leaves the text's line for the
-   label's, at its end; the text takes the whole width. It is still inside
-   the answer's button: one control an answer, the same focus and tab
-   order, and a press on it opens the answer. Its box is at least 40px by
-   40px for a finger, from the label's top down over the text's first
-   line (the same button); the icon in it sits on the label's 20px line.
-   Not reaching above the label: a card's title button is just over it.
-   Why: at 390px the pencil and its gap took 26px of some 350, and a line
-   of the answer came out at about 32 characters (#960). */
-@media (max-width: 639px) {
-	.doc-answer-mark {
-		position: absolute;
-		top: 0;
-		inset-inline-end: 0;
-		align-items: center;
-		justify-content: flex-end;
-		min-width: 2.5rem;
-		height: 2.5rem;
-		margin-top: 0;
-		padding-bottom: 1.25rem;
-	}
-
-	.doc-answer-label.has-mark {
-		padding-inline-end: 2.5rem;
-	}
-
-	.doc-answer-label.has-mark.is-saving {
-		padding-inline-end: 5.5rem;
-	}
+/* The label starts the paragraph, heavier than the text it names. */
+.doc-answer-runin {
+	font-weight: 600;
 }
 
 .doc-answer-text {
@@ -535,7 +549,7 @@ onMounted(() => {
 }
 
 /* The answer reads as text, not as a control: no button chrome, just a
-   tint on hover and the pencil that says it opens. */
+   tint on hover that says it opens. */
 .doc-answer {
 	display: flex;
 	gap: 0.625rem;
@@ -563,48 +577,33 @@ onMounted(() => {
 	background-color: var(--surface-amber-2);
 }
 
-/* Seen on touch screens too, where nothing hovers. */
-.doc-answer-pen {
-	opacity: 0.6;
-}
-
-.doc-answer:not(.is-saving):hover .doc-answer-pen {
-	opacity: 1;
-}
-
-.doc-answer.is-saving,
-.doc-answer-empty.is-saving {
+.doc-answer.is-saving {
 	cursor: progress;
 	color: var(--ink-gray-6);
 }
 
-.doc-answer-empty {
-	display: block;
-	width: 100%;
-	min-height: 2.75rem;
-	padding: 0.625rem 0.75rem;
-	border: 1px dashed var(--outline-gray-3);
-	border-radius: 0.5rem;
-	text-align: start;
-	font-size: 0.875rem;
+/* An empty answer as a line of the sheet: the question in the document's
+   italic, quieter than an answer (learning-services#975). */
+.doc-answer-question {
+	font-style: italic;
+	color: var(--ink-gray-6);
+}
+
+.doc-answer-prompt.is-pending {
+	color: var(--ink-gray-6);
+}
+
+.doc-answer-prompt.is-pending .doc-answer-runin,
+.doc-answer-prompt.is-pending > span {
 	font-weight: 500;
-	color: var(--ink-gray-7);
-	cursor: text;
 }
 
-.doc-answer-empty.is-missing {
-	border-color: var(--outline-amber-5);
-	background-color: var(--surface-amber-1);
-	color: var(--ink-amber-9);
-}
-
-/* A write in flight does not open: no hover that says it would. */
-.doc-answer-empty:not(.is-saving):hover {
-	background-color: var(--surface-gray-1);
-}
-
-.doc-answer-empty.is-missing:not(.is-saving):hover {
-	background-color: var(--surface-amber-2);
+.doc-answer-aside {
+	margin-inline-start: 0.5rem;
+	font-size: 0.8125rem;
+	font-style: normal;
+	white-space: nowrap;
+	color: var(--ink-gray-5);
 }
 
 .doc-answer-field {
@@ -636,7 +635,6 @@ onMounted(() => {
 }
 
 .doc-answer:focus-visible,
-.doc-answer-empty:focus-visible,
 .doc-answer-control:focus-visible {
 	outline: 2px solid var(--outline-blue-6);
 	outline-offset: 2px;

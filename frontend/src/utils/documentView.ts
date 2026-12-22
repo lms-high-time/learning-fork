@@ -68,6 +68,42 @@ export function shortLabel(column: DocColumn, section?: DocColumn[]): string {
 	return shared ? column.title : label
 }
 
+/** An empty answer's prompt on the sheet: its label, then what to write. */
+export interface Prompt {
+	/** Read first, in bold: the answer's label. */
+	head: string
+	/** The question after the label, with nothing that repeats it; null for none. */
+	rest: string | null
+}
+
+/**
+ * The prompt of an empty answer (learning-services#975): the label, then the
+ * question — the course's `title`, written as one. Cut by a colon into
+ * «Тема: пояснение», the question goes on with what follows the label; one
+ * that only lengthens the label («Разовая ошибка или дыра» → «… в устройстве
+ * работы») reads in full instead of the label, so nothing reads twice.
+ */
+export function promptOf(label: string, question: string): Prompt {
+	const head = label.trim()
+	const asked = question.trim()
+	if (!asked || asked === head) return { head, rest: null }
+	const cut = asked.match(/^(.*?):\s+([\s\S]+)$/)
+	if (cut && cut[1].trim() === head) {
+		const rest = cut[2].trim()
+		return { head, rest: rest.charAt(0).toLocaleUpperCase() + rest.slice(1) }
+	}
+	if (asked.toLocaleLowerCase().startsWith(head.toLocaleLowerCase()))
+		return { head: asked, rest: null }
+	return { head, rest: asked }
+}
+
+/**
+ * A label at the start of its paragraph, «Что случилось. 12 ноября…»: a
+ * full stop after it, unless it ends in a mark of its own.
+ */
+export const runIn = (label: string): string =>
+	/[.?!:…]$/.test(label.trim()) ? label.trim() : `${label.trim()}.`
+
 /** A run of a record's questions under one group, as the card heads them. */
 export interface QuestionGroup {
 	/** The heading; null for questions the card shows unheaded. */

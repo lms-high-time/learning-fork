@@ -15,11 +15,13 @@ import {
 	missingOf,
 	nextEmptySection,
 	pairedAnswers,
+	promptOf,
 	questionGroups,
 	RECORDS_FOUND,
 	recordsOf,
 	sectionState,
 	SHORT_ANSWER,
+	runIn,
 	shortLabel,
 	stepNumbers,
 } from '@/utils/documentView'
@@ -149,6 +151,45 @@ describe('short labels', () => {
 		expect(shortLabel({ key: 'x', title: ': странно', required: true })).toBe(
 			': странно'
 		)
+	})
+})
+
+// learning-services#975: an empty answer asks its question on the sheet,
+// after its label, with nothing that reads twice.
+describe('prompts', () => {
+	it('goes on past the colon after a label cut there', () => {
+		expect(
+			promptOf('Что случилось', 'Что случилось: срыв, когда и чем обернулся')
+		).toEqual({ head: 'Что случилось', rest: 'Срыв, когда и чем обернулся' })
+	})
+
+	it('asks a question the label does not start in full after it', () => {
+		expect(promptOf('Мера', 'Какую меру выбрали и почему')).toEqual({
+			head: 'Мера',
+			rest: 'Какую меру выбрали и почему',
+		})
+	})
+
+	it('reads a question that only lengthens its label in full, once', () => {
+		expect(
+			promptOf(
+				'Разовая ошибка или дыра',
+				'Разовая ошибка или дыра в устройстве работы'
+			)
+		).toEqual({ head: 'Разовая ошибка или дыра в устройстве работы', rest: null })
+	})
+
+	it('has nothing past a label that is the question', () => {
+		expect(promptOf('Вид сбоя', 'Вид сбоя')).toEqual({
+			head: 'Вид сбоя',
+			rest: null,
+		})
+	})
+
+	it('puts a full stop after a label, unless it ends in a mark', () => {
+		expect(runIn('Что случилось')).toBe('Что случилось.')
+		expect(runIn('Кто решает?')).toBe('Кто решает?')
+		expect(runIn('Вид сбоя: как назвать')).toBe('Вид сбоя: как назвать.')
 	})
 })
 

@@ -12019,10 +12019,6 @@ msgid "Saved when you leave the field · Ctrl+Enter to save"
 msgstr "Сохранится и при уходе из поля · Ctrl+Enter — сохранить"
 
 #: frontend/src/components/Documents/DocAnswer.vue
-msgid "Add an answer"
-msgstr "Ответить"
-
-#: frontend/src/components/Documents/DocAnswer.vue
 msgid "needed since “{0}” is filled"
 msgstr "нужен, раз указан «{0}»"
 
@@ -12041,26 +12037,6 @@ msgstr "без ответа: {0}"
 #: frontend/src/components/Documents/DocRecord.vue
 msgid "{0}: {1}"
 msgstr "{0}: {1}"
-
-#: frontend/src/components/Documents/DocRecord.vue
-msgid "{0} question unanswered"
-msgstr "Без ответа {0} вопрос"
-
-#: frontend/src/components/Documents/DocRecord.vue
-msgid "{0} questions unanswered [few]"
-msgstr "Без ответа {0} вопроса"
-
-#: frontend/src/components/Documents/DocRecord.vue
-msgid "{0} questions unanswered [many]"
-msgstr "Без ответа {0} вопросов"
-
-#: frontend/src/components/Documents/DocRecord.vue
-msgid "{0} questions unanswered"
-msgstr "Без ответа {0} вопроса"
-
-#: frontend/src/components/Documents/DocRecord.vue
-msgid "Show all questions"
-msgstr "Показать все вопросы"
 
 #: frontend/src/components/Documents/DocRecord.vue
 msgid "Delete record"
@@ -12085,10 +12061,6 @@ msgid "Now in the course · {0}"
 msgstr "Сейчас в курсе · {0}"
 
 #: frontend/src/components/Documents/DocSection.vue
-msgid "Filled in lesson {0} of the course."
-msgstr "Заполняется в уроке {0} курса."
-
-#: frontend/src/components/Documents/DocSection.vue
 msgid "Nothing is written here yet."
 msgstr "Здесь пока ничего не записано."
 
@@ -12099,10 +12071,6 @@ msgstr "Заполнить с агентом"
 #: frontend/src/components/Documents/DocSection.vue
 msgid "By hand"
 msgstr "Вручную"
-
-#: frontend/src/components/Documents/DocSection.vue
-msgid "Start early"
-msgstr "Начать раньше"
 
 #: frontend/src/components/Documents/DocSection.vue
 msgid "Add record"
@@ -12388,3 +12356,19 @@ msgstr "урок {0}"
 #: frontend/src/pages/Documents/Document.vue
 msgid "An edit is not saved: the file would leave it out. Save it first."
 msgstr "Правка не сохранена, и в файл она не попадёт. Сначала сохраните её."
+
+#: frontend/src/components/Documents/DocAnswer.vue
+msgid "can be skipped"
+msgstr "можно пропустить"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "You can also write:"
+msgstr "Ещё можно записать:"
+
+#: frontend/src/components/Documents/DocRecord.vue
+msgid "You can write:"
+msgstr "Можно записать:"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Start this section"
+msgstr "Начать раздел"
