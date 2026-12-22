@@ -48,21 +48,39 @@
 					}}</span>
 				</span>
 				<template v-if="shown">
-					<!-- To the sheet as its recipient sees it, and its files: a link,
-						so leaving saves the open answer as any link out does, and
-						the preview shows it. In a short header «PDF», its name in
-						full for a screen reader. -->
-					<Button
-						variant="solid"
-						data-testid="preview-button"
-						:route="previewRoute"
-						:aria-label="__('Preview and PDF')"
+					<!-- The sheet's own words beside the answers: each section's
+						description and what the document is for (learning-services#975).
+						On by itself at a document opened empty; else as the student
+						last chose. The sign alone in a short header. -->
+					<button
+						type="button"
+						data-testid="hints-button"
+						class="doc-page-control text-ink-gray-7 hover:bg-surface-gray-2 hover:text-ink-gray-9"
+						:class="{ 'doc-page-hints-on': hints.on.value }"
+						:aria-pressed="hints.on.value"
+						:aria-label="compact ? __('Hints') : undefined"
+						:title="__('Show what each section is for')"
+						@click="hints.toggle()"
 					>
-						<template #prefix>
-							<span class="lucide-file-text size-4" aria-hidden="true" />
-						</template>
-						{{ compact ? __('PDF') : __('Preview and PDF') }}
-					</Button>
+						<span class="lucide-lightbulb size-4 shrink-0" aria-hidden="true" />
+						<span v-if="!compact">{{ __('Hints') }}</span>
+					</button>
+					<!-- The files, each format saying what goes into it, and the
+						sheet as its recipient sees it: one quiet menu, not a PDF
+						pushed first (learning-services#975). To the button's right
+						edge: it is the header's last. -->
+					<Dropdown :options="downloads" align="end">
+						<Button
+							variant="outline"
+							data-testid="download-button"
+							:aria-label="__('Download')"
+						>
+							<template #prefix>
+								<span class="lucide-download size-4" aria-hidden="true" />
+							</template>
+							<template v-if="!compact">{{ __('Download') }}</template>
+						</Button>
+					</Dropdown>
 				</template>
 			</template>
 		</PageHeader>
@@ -108,6 +126,7 @@
 					:opener="contentsButton"
 					:blocks="doc.blocks"
 					:current-lesson="currentLesson"
+					:lessons="outlineLessons"
 				/>
 			</aside>
 
@@ -121,7 +140,7 @@
 						{{ doc.title }}
 					</h1>
 					<p
-						v-if="doc.purpose && openedEmpty"
+						v-if="doc.purpose && (openedEmpty || hints.on.value)"
 						class="mt-2.5 max-w-[68ch] whitespace-pre-line text-p-base text-ink-gray-7"
 					>
 						{{ doc.purpose }}
@@ -214,8 +233,8 @@
 					:number="i + 1"
 					:place="place"
 					:lesson="lessonOf(block)"
-					:current-lesson="currentLesson"
 					:next="block.key === nextSection"
+					:hints="hints.on.value"
 					:editor="editor"
 					:api="api"
 					:marked="news.marked.value"
@@ -236,12 +255,13 @@
 <script setup lang="ts">
 import { computed, h, nextTick, ref, toRef, useId, watch } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { reachAnchor } from '@/utils/reachAnchor'
 import { safeUrl } from '@/utils/safeUrl'
 import {
 	Button,
 	createResource,
+	Dropdown,
 	LoadingIndicator,
 	toast,
 	usePageMeta,
@@ -265,7 +285,8 @@ import {
 	useAnswerEditor,
 } from '@/composables/useAnswerEditor'
 import { useContentsDrawer } from '@/composables/useDocumentContents'
-import { useLeavePrompt } from '@/composables/useLeavePrompt'
+import { useDocumentHints } from '@/composables/useDocumentHints'
+import { leavePrompt, useLeavePrompt } from '@/composables/useLeavePrompt'
 import { useSaveStatus, type SaveTone } from '@/composables/useSaveStatus'
 import { useSpace, type Space } from '@/stores/space'
 import { documentReaders, withSpace } from '@/utils/space'
@@ -276,6 +297,8 @@ import { changedAt } from '@/utils/documentList'
 import { isMany, type DocBlock } from '@/utils/documentTable'
 import {
 	AGENT_NEWS,
+	documentDownloadUrl,
+	type DownloadFormat,
 	leadLines,
 	type LeadPlace,
 	nextEmptySection,
@@ -313,6 +336,7 @@ const props = defineProps<{
 const session = sessionStore()
 const drawer = useContentsDrawer()
 const route = useRoute()
+const router = useRouter()
 // The space the address names: a link the agent sent back leads to the copy
 // it wrote in, whichever space the switcher is on (learning-services#961).
 const namedSpace = computed(() => {
@@ -457,6 +481,24 @@ watch(
 	},
 	{ immediate: true }
 )
+
+// «Hints» (learning-services#975): the sheet reads clean — the answers and
+// the next question — and the hints add what each section is for. A student
+// who never chose has them at a document opened empty.
+const hints = useDocumentHints(openedEmpty)
+
+// The lesson each section is filled in, for the contents: on the sheet a
+// section not started names it, a started one does not.
+const outlineLessons = computed(() =>
+	Object.fromEntries(
+		blocks.value.flatMap((block) => {
+			const lesson = lessons.value.find((l) => l.id === block.lesson)
+			return lesson
+				? [[block.key, { number: lesson.number, title: lesson.title }]]
+				: []
+		})
+	)
+)
 const changed = computed(() => changedAt(doc.value?.modified)?.full ?? '')
 
 const contentsOpen = ref(false)
@@ -470,6 +512,82 @@ const STATUS_DOT: Record<SaveTone, string> = {
 	failed: 'bg-surface-red-7',
 }
 
+// ---------------------------------------------------------------- the files
+//
+// «Download» (learning-services#975): the three formats, each saying what
+// goes into it — the PDF is the one to send, without the sections the
+// student keeps for themselves (learning-services#969) — and the preview.
+// The file holds what the student sees: the open answer is saved first and
+// the writes on their way are waited for — opening the menu takes the focus
+// out of a field, which starts its save. A text the server still lacks (a
+// refused write, a choice to make with the agent) holds the file back. The
+// file comes by a link with `download`: a navigation would ask, through the
+// leave prompt, whether to leave a page the student is not leaving.
+
+/** How long the PDF takes no second press: the server prints it in seconds. */
+const PDF_PAUSE_MS = 3000
+let pdfAt = 0
+
+const saves = leavePrompt(editor, api)
+
+async function download(format: DownloadFormat) {
+	// Held from the press: a second one while the saves settle is the same.
+	if (format === 'pdf') {
+		if (Date.now() - pdfAt < PDF_PAUSE_MS) return
+		pdfAt = Date.now()
+	}
+	if (!(await saves.allSaved())) {
+		if (format === 'pdf') pdfAt = 0
+		toast.error(
+			__('An edit is not saved: the file would leave it out. Save it first.')
+		)
+		return
+	}
+	const link = document.createElement('a')
+	link.href = documentDownloadUrl(
+		props.courseName,
+		props.artifact,
+		format,
+		api.space.value ?? namedSpace.value
+	)
+	link.download = ''
+	link.hidden = true
+	document.body.append(link)
+	link.click()
+	link.remove()
+	if (format === 'pdf') toast.success(__('Preparing PDF…'))
+}
+
+const hasPrivate = computed(() => blocks.value.some((block) => block.private))
+const downloads = computed(() => [
+	{
+		label: __('PDF'),
+		description: hasPrivate.value
+			? __('To send: without the sections for yourself')
+			: __('To send or print'),
+		icon: 'lucide-file-text',
+		onClick: () => void download('pdf'),
+	},
+	{
+		label: __('Excel workbook (.xlsx)'),
+		description: __('The whole document, as tables'),
+		icon: 'lucide-file-spreadsheet',
+		onClick: () => void download('xlsx'),
+	},
+	{
+		label: __('Markdown (.md)'),
+		description: __('The whole document, as text'),
+		icon: 'lucide-file-code',
+		onClick: () => void download('md'),
+	},
+	{
+		label: __('Preview'),
+		description: __('The sheet as its recipient will see it'),
+		icon: 'lucide-eye',
+		onClick: () => void router.push(previewRoute.value),
+	},
+])
+
 // No space in the address, unless this page's names one: the preview
 // chooses it as this page does, so a kept address cannot hold one the
 // student has since switched away from — and a space the address named
@@ -479,7 +597,8 @@ const previewRoute = computed(() => ({
 	params: { courseName: props.courseName, artifact: props.artifact },
 	...(namedSpace.value ? { query: { space: namedSpace.value } } : {}),
 }))
-// The header says it short — the status as a dot, the preview as «PDF» —
+// The header says it short — the status as a dot, «Hints» and «Download»
+// as their signs —
 // when the page is narrow, not the window: beside the sidebar a tablet
 // leaves the page some 540px, and the long words pushed the breadcrumbs
 // under the buttons. Measured before the first paint; unmeasured, as with no
@@ -861,6 +980,13 @@ usePageMeta(() => ({
 	border-radius: 0.5rem;
 	font-size: 0.875rem;
 	white-space: nowrap;
+}
+
+/* «Hints» on: pressed, as a toggle is — a fill and the accent, so it is
+   told by more than colour. */
+.doc-page-hints-on {
+	background-color: var(--surface-gray-2);
+	color: var(--ink-blue-8);
 }
 
 /* «Mark as seen» after the list on a phone, where the line takes the width;

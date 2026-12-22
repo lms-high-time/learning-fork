@@ -12344,3 +12344,47 @@ msgstr "Отметить просмотренными"
 #: frontend/src/composables/useAgentNews.ts
 msgid "Could not mark as seen"
 msgstr "Не удалось отметить просмотренными"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Hints"
+msgstr "Подсказки"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Show what each section is for"
+msgstr "Показать, зачем каждый раздел"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Download"
+msgstr "Скачать"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "To send: without the sections for yourself"
+msgstr "Чтобы отправить — без разделов «для себя»"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "To send or print"
+msgstr "Чтобы отправить или распечатать"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "The whole document, as tables"
+msgstr "Весь документ, таблицами"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "The whole document, as text"
+msgstr "Весь документ, текстом"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "Preview"
+msgstr "Предпросмотр"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "The sheet as its recipient will see it"
+msgstr "Лист, каким его увидит получатель"
+
+#: frontend/src/components/Documents/DocOutline.vue
+msgid "lesson {0}"
+msgstr "урок {0}"
+
+#: frontend/src/pages/Documents/Document.vue
+msgid "An edit is not saved: the file would leave it out. Save it first."
+msgstr "Правка не сохранена, и в файл она не попадёт. Сначала сохраните её."

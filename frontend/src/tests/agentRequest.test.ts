@@ -12,7 +12,6 @@ vi.mock('frappe-ui', () => ({ toast }))
 import {
 	askRequest,
 	copyForAgent,
-	fillRequest,
 	placeUrl,
 	type DocumentPlace,
 } from '@/utils/agentRequest'
@@ -88,13 +87,6 @@ describe('the request to the agent', () => {
 			'This is the section “Договорённости” of the document “Регламент передачи”, course “Передача работы” (for the tools: course=handoffs-course, artifact=handoff_doc, space=acme, key=agreements). ' +
 				'Read it, do what I ask below, and send me the link to this place: https://cenda.example/lms/documents/handoffs-course/handoff_doc?space=acme#section-agreements' +
 				'\nWhat to do: '
-		)
-	})
-
-	it('asks to fill an empty section one question at a time, at the same address', () => {
-		expect(fillRequest(DOC, { section: SECTION }, ORIGIN)).toBe(
-			'Let’s fill in the section “Договорённости” of the document “Регламент передачи”, course “Передача работы” (for the tools: course=handoffs-course, artifact=handoff_doc, space=acme, key=agreements). ' +
-				'Ask me one question at a time, write the answers into the document, and when we are done, send me the link to this place: https://cenda.example/lms/documents/handoffs-course/handoff_doc?space=acme#section-agreements'
 		)
 	})
 

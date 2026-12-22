@@ -94,17 +94,6 @@ export function askRequest(
 	return `${request}\n${__('What to do:')} `
 }
 
-/** «Fill in with the agent» for a section not started: one question at a time. */
-export function fillRequest(
-	doc: DocumentPlace,
-	target: AgentTarget,
-	origin?: string
-): string {
-	return __(
-		'Let’s fill in {0}. Ask me one question at a time, write the answers into the document, and when we are done, send me the link to this place: {1}'
-	).format(placeText(doc, target), placeUrl(doc, target, origin))
-}
-
 /**
  * Copies the request and says so. With no clipboard (an insecure origin, a
  * denied permission) the request is in the toast to say in the chat, long

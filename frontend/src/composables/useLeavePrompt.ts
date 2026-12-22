@@ -101,7 +101,18 @@ export function leavePrompt(editor: LeaveEditor, api: LeaveApi) {
 		void editor.save({ now: true })
 	}
 
-	return { mayLeave, holdsUnload, saveHidden }
+	/**
+	 * Whether the server holds all the student wrote, once the open answer
+	 * is saved and the writes on their way have landed (or the wait is
+	 * over): for what reads the document from the server as the page leaves
+	 * it open — a file the student downloads (learning-services#975).
+	 */
+	async function allSaved(): Promise<boolean> {
+		await settled()
+		return !editor.unsaved.value && !busy()
+	}
+
+	return { mayLeave, holdsUnload, saveHidden, allSaved }
 }
 
 /** The space the address names, if any (learning-services#961). */

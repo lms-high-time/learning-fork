@@ -46,6 +46,11 @@ interface SectionBase {
 	description?: string | null
 	lesson: string | null
 	columns: DocColumn[]
+	/**
+	 * A section the student keeps for themselves (learning-services#969): not
+	 * on the sheet the PDF and the preview show; in the other files.
+	 */
+	private?: boolean
 	filled?: boolean
 	empty_cells?: EmptyCell[]
 }
