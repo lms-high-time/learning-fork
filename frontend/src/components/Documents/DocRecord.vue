@@ -18,7 +18,7 @@
 					v-for="(answer, i) in cell"
 					:id="answer.id"
 					:key="answer.id"
-					:class="{ 'font-medium': !at && !i }"
+					:class="{ 'is-title': !at && !i }"
 					:cell="i ? 'named' : 'headed'"
 					:label="answer.label"
 					:question="answer.column.title"

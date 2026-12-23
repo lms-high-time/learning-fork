@@ -91,7 +91,11 @@
 				</div>
 			</div>
 
-			<div v-else class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+			<div
+				v-else
+				class="mt-2 flex flex-wrap items-center gap-y-2"
+				:class="cell ? 'gap-x-1' : 'gap-x-3'"
+			>
 				<button
 					type="button"
 					class="doc-answer-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
@@ -161,7 +165,9 @@
 				whole, not as a label over nothing. -->
 			<span v-else class="min-w-0 flex-1 break-words"
 				><template v-if="prompt.rest"
-					><span class="doc-answer-runin">{{ runIn(prompt.head) }}</span
+					><span :class="cell === 'headed' ? 'sr-only' : 'doc-answer-runin'">{{
+						runIn(prompt.head)
+					}}</span
 					><span class="doc-answer-question">{{
 						` ${prompt.rest}`
 					}}</span></template
@@ -678,8 +684,13 @@ onMounted(() => {
 }
 
 .is-cell .doc-answer-runin {
-	font-weight: 500;
+	font-weight: 400;
 	color: var(--ink-gray-6);
+}
+
+/* What the record goes by: the row's first answer. */
+.is-cell.is-title .doc-answer {
+	font-weight: 500;
 }
 
 .is-cell .doc-answer-label {
@@ -700,6 +711,9 @@ onMounted(() => {
 /* A cell with nothing in it: its label is there for the pointer, the
    keyboard and a screen reader, not for the eye reading the table. */
 .doc-answer.is-blank > span:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	opacity: 0;
 }
 

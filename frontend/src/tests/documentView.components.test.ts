@@ -3623,6 +3623,11 @@ describe('DocSection as a table', () => {
 			true
 		)
 		expect(view.find('.is-blank').exists()).toBe(false)
+		// The column's heading has the label already: read out, not shown twice.
+		expect(cell(view, 'A2', 'what').text()).toContain('Смета')
+		expect(cell(view, 'A3', 'what').get('.sr-only').text()).toBe(
+			'Что передаёт.'
+		)
 	})
 
 	it('goes on to the next answer of the row on Enter, saving this one', async () => {
