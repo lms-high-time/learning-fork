@@ -370,12 +370,26 @@ const byText = (selector: string, text: string) =>
 	Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
 		(el) => el.textContent!.trim() === text
 	)
-/** The answer whose question reads `label`: its button, by `aria-describedby`. */
+/**
+ * The answer `label` names: closed, the button whose paragraph it starts (or
+ * that it alone makes up); open, the field its question labels.
+ */
 function answerOf(label: string) {
-	const question = byText('p', label)!
-	return document.querySelector<HTMLElement>(
-		`[aria-describedby~="${question.id}"], [aria-labelledby~="${question.id}"]`
-	)
+	const closed = Array.from(
+		document.querySelectorAll<HTMLElement>('button.doc-answer')
+	).find((b) => {
+		const head = b.querySelector('.doc-answer-runin')?.textContent?.trim()
+		return head
+			? head === label || head === `${label}.`
+			: b.textContent!.trim() === label
+	})
+	if (closed) return closed
+	const question = byText('p', label)
+	return question
+		? document.querySelector<HTMLElement>(
+				`[aria-labelledby~="${question.id}"]`
+		  )
+		: null
 }
 
 beforeEach(() => {
@@ -525,8 +539,8 @@ describe('the course document page', () => {
 		})
 	})
 
-	// learning-services#963: the page does not count what is left of the
-	// template; a record says what it lacks, in its place.
+	// learning-services#963, #975: the page does not count what is left of
+	// the template; a record asks what it lacks, in its place.
 	it('has no progress, no switch and no list of gaps', async () => {
 		await openPage()
 		expect(document.querySelector('[data-testid="progress"]')).toBeNull()
@@ -534,27 +548,29 @@ describe('the course document page', () => {
 		const text = document.body.textContent!
 		expect(text).not.toContain('Done 1 of 4 sections')
 		expect(text).not.toContain('unfilled')
-		expect(byText('p', 'С кем договорились')).toBeUndefined()
-		expect(document.getElementById('section-deal')!.textContent).toContain(
-			'1 question unanswered'
-		)
+		const gap = answerOf('С кем договорились')!
+		expect(gap.closest('#section-deal')).not.toBeNull()
+		expect(gap.classList).toContain('doc-answer-prompt')
 	})
 
 	it('names a conditional answer required only once its condition is filled', async () => {
 		await openPage()
-		Array.from(document.querySelectorAll<HTMLElement>('#section-deal button'))
-			.find((b) => b.textContent!.trim().startsWith('Show all questions'))!
-			.click()
-		await flushPromises()
-		expect(answerOf('Причина')!.textContent).not.toContain('needed')
+		// Optional while the kind is empty: offered in the record's line.
+		expect(answerOf('Причина')).toBeNull()
+		expect(
+			document.querySelector('#section-deal .doc-record-chip[title="Причина"]')
+		).not.toBeNull()
 		server.doc.blocks[0].rows === 'one' &&
 			(server.doc.blocks[0].values.kind = 'Сбой')
 		server.version++
 		socket.emit('artifact_updated', { course: 'c1', artifact: 'handoff_doc' })
 		await flushPromises()
-		expect(answerOf('Причина')!.textContent).toContain(
-			'needed since “Вид сбоя” is filled'
-		)
+		const cause = answerOf('Причина')!
+		const said = cause
+			.getAttribute('aria-describedby')!
+			.split(' ')
+			.map((id) => document.getElementById(id)?.textContent?.trim())
+		expect(said).toContain('needed since “Вид сбоя” is filled')
 	})
 
 	it('opens the field on a click on an answer', async () => {
@@ -775,13 +791,12 @@ describe('the save status', () => {
 
 	it('gives the student a text whose record was deleted under it', async () => {
 		await openPage()
-		const card = document.querySelector('#record-handoffs-A1')!
-		const step = Array.from(card.querySelectorAll('p')).find(
-			(p) => p.textContent === 'Передача'
-		)!
-		document
-			.querySelector<HTMLElement>(`[aria-describedby~="${step.id}"]`)!
-			.click()
+		expect(
+			document
+				.querySelector('#record-handoffs-A1')!
+				.contains(answerOf('Передача'))
+		).toBe(true)
+		answerOf('Передача')!.click()
 		await flushPromises()
 		const field = document.querySelector('textarea')!
 		field.value = 'Замеры цеху'
@@ -1180,12 +1195,7 @@ describe('«Return»', () => {
 		byText('button', 'Discard')!.click()
 		await flushPromises()
 		// Another answer opened, and the agent writes into it meanwhile.
-		const step = Array.from(
-			document.querySelectorAll('#record-handoffs-A1 p')
-		).find((p) => p.textContent === 'Передача')!
-		document
-			.querySelector<HTMLElement>(`[aria-describedby~="${step.id}"]`)!
-			.click()
+		answerOf('Передача')!.click()
 		await flushPromises()
 		field = document.querySelector('textarea')!
 		if (server.doc.blocks[1].rows === 'many')
@@ -2077,7 +2087,8 @@ describe('«In short»', () => {
 		expect(scrolled).toEqual([section])
 		expect(document.activeElement).toBe(section)
 		expect(document.querySelector('textarea')).toBeNull()
-		expect(section.textContent).toContain('Nothing is written here yet.')
+		// The next to fill: its question asks, nothing opened.
+		expect(section.querySelector('.doc-answer-prompt')).not.toBeNull()
 	})
 
 	it('leaves a click with a modifier to the browser', async () => {

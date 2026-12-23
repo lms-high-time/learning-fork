@@ -58,7 +58,7 @@
 						>{{ __('new from the agent') }}</span
 					>
 					<span
-						v-if="missing.length"
+						v-if="gapsHidden"
 						class="shrink-0 whitespace-nowrap rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-9"
 						>{{ __('unanswered: {0}').format(missing.length) }}</span
 					>
@@ -97,17 +97,13 @@
 			<!-- A row on its way out takes no edits: a write racing the deletion
 				could land after the row is gone, or miss «Return». -->
 			<div :inert="removing || undefined" :class="{ 'opacity-60': removing }">
-				<!-- A run whose answers all hide is hidden whole, heading and
-					gap with it: a heading over nothing would read as a gap. The
+				<!-- A run shows its answers, the empty ones as the record says
+					(`empty`); the optional ones left empty are offered in one line
+					after them, under the run's name when none of it shows. The
 					answers stay mounted, as the body's do, for one opened from
 					elsewhere to show and take the focus. -->
 				<div class="flex flex-col gap-5">
-					<div
-						v-for="run in runs"
-						:key="run.key"
-						class="doc-record-group"
-						:hidden="!run.shown || undefined"
-					>
+					<div v-for="run in runs" :key="run.key" class="doc-record-group">
 						<!-- A card's groups sit under its h3; a «one»'s, with no
 							record heading, under the section's h2. -->
 						<component
@@ -128,54 +124,35 @@
 								:value="answer.value"
 								:required="answer.required"
 								:condition="answer.condition"
-								:show-empty="showsEmpty"
+								:empty="answer.empty"
+								:skippable="answer.skippable"
 								:is-new="marked.has(answer.id)"
 								:editor="editor"
 								@discarded="(handle) => emit('discarded', handle)"
 							/>
 						</div>
-					</div>
-				</div>
-
-				<div
-					v-if="!showsEmpty && (missing.length || unseen.length)"
-					class="mt-3 flex flex-wrap items-center gap-x-5 text-p-sm"
-				>
-					<p
-						v-if="missing.length"
-						class="flex flex-wrap items-center gap-x-1.5 text-ink-amber-9"
-					>
-						<span :id="gapId">{{
-							plural(missing.length, UNANSWERED_HERE)
-						}}</span>
-						<span aria-hidden="true">·</span>
-						<!-- Named by its visible text, then the question it opens
-						and its record (WCAG 2.5.3): they tell one «Answer» from
-						another in a screen reader's list of buttons. -->
-						<button
-							:id="gapButtonId"
-							ref="gapButton"
-							type="button"
-							class="doc-record-link text-ink-blue-8 hover:text-ink-blue-9"
-							:aria-labelledby="`${gapButtonId} ${gapQuestionId}`"
-							:aria-describedby="gapId"
-							@click="answerGap"
+						<!-- «Ещё можно записать: Вид сбоя · …»: each a way into its
+							answer, the question its hint. -->
+						<p
+							v-if="run.offered.length"
+							class="doc-record-more text-p-sm text-ink-gray-6"
+							:class="{ 'mt-3': run.shown }"
 						>
-							{{ __('Add an answer') }}
-						</button>
-						<span :id="gapQuestionId" class="sr-only">{{ gapName }}</span>
-					</p>
-					<!-- The way to the empty answers «Add an answer» does not open:
-					the optional ones, and any after the first. -->
-					<button
-						v-if="unseen.length"
-						type="button"
-						class="doc-record-link doc-record-all text-ink-gray-7 hover:text-ink-gray-9"
-						@click="showAll"
-					>
-						{{ __('Show all questions')
-						}}<span class="sr-only">: {{ title }}</span>
-					</button>
+							{{ offerLead(run) }}
+							<template v-for="(answer, i) in run.offered" :key="answer.id">
+								<span v-if="i" aria-hidden="true"> · </span>
+								<button
+									type="button"
+									class="doc-record-chip text-ink-blue-8 hover:text-ink-blue-9"
+									:data-offer="answerBoxId(answer.id)"
+									:title="answer.column.title"
+									@click="offer(answer)"
+								>
+									{{ answer.label }}
+								</button>
+							</template>
+						</p>
+					</div>
 				</div>
 			</div>
 
@@ -199,16 +176,6 @@
 </template>
 
 <script lang="ts">
-import type { PluralForms } from '@/utils/plural'
-
-/** «Без ответа 2 вопроса»: a record's gaps, at the start of its line. */
-export const UNANSWERED_HERE: PluralForms = {
-	one: '{0} question unanswered',
-	few: '{0} questions unanswered [few]',
-	many: '{0} questions unanswered [many]',
-	other: '{0} questions unanswered',
-}
-
 /**
  * A record deleted, for the page's «Record “…” deleted · Return» (design
  * §3.5). Returning is `api.addRow(block, values)`: a new row with the same
@@ -229,8 +196,8 @@ export interface RemovedRecord {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import DocAnswer from '@/components/Documents/DocAnswer.vue'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import DocAnswer, { type EmptyMode } from '@/components/Documents/DocAnswer.vue'
 import {
 	answerBoxId,
 	answerId,
@@ -240,6 +207,7 @@ import type { DocumentApi } from '@/composables/useDocument'
 import {
 	isBlank,
 	isMany,
+	isMissing,
 	isRequired,
 	titleColumn,
 	type DocBlock,
@@ -249,13 +217,14 @@ import {
 	matchedAnswer,
 	missingOf,
 	pairedAnswers,
+	promptOf,
 	questionGroups,
 	recordTitle,
+	runIn,
 	shortLabel,
 	type DocRecord as RecordData,
 	type QuestionGroup,
 } from '@/utils/documentView'
-import { plural } from '@/utils/plural'
 
 // One record of the course document (learning-services#920, design §1): a
 // row of a «many» section as a card that collapses, or the fields of a «one»
@@ -268,11 +237,12 @@ import { plural } from '@/utils/plural'
 // is this card's own state; opening one of its answers from elsewhere
 // expands it.
 //
-// A record reads as what is written in it. One with gaps says so in one line,
-// whose «Answer» opens the first gap through the editor: `DocAnswer` shows
-// its answer while it is open, so the field opens in place and takes the
-// focus. The questions left empty besides — optional, or after the first gap
-// — show on «Show all questions», in this record alone.
+// A record reads as what is written in it, on a sheet rather than a form
+// (learning-services#975): the first required answer left empty asks its
+// question, the other required ones name themselves only, and the optional
+// ones left empty are offered in a line after them, «You can also write:
+// …». With the hints on, every empty answer asks its question, the optional
+// ones saying they can be skipped. Each opens in place through the editor.
 
 const props = withDefaults(
 	defineProps<{
@@ -293,8 +263,16 @@ const props = withDefaults(
 		marked?: ReadonlySet<string>
 		/** What the section's search looks for (`searchText`); empty for nothing. */
 		needle?: string
+		/** «Hints» on: every empty answer asks its question. */
+		hints?: boolean
 	}>(),
-	{ alone: false, step: null, marked: () => new Set<string>(), needle: '' }
+	{
+		alone: false,
+		step: null,
+		marked: () => new Set<string>(),
+		needle: '',
+		hints: false,
+	}
 )
 
 const emit = defineEmits<{
@@ -318,16 +296,14 @@ interface Answer {
 	value: string
 	required: boolean
 	condition: string | null
+	empty: EmptyMode
+	skippable: boolean
 }
 
 const bodyId = useId()
 const newId = useId()
-const gapId = useId()
-const gapButtonId = useId()
-const gapQuestionId = useId()
 const root = ref<HTMLElement | null>(null)
 const toggleButton = ref<HTMLButtonElement | null>(null)
-const gapButton = ref<HTMLButtonElement | null>(null)
 const deleteButton = ref<HTMLButtonElement | null>(null)
 
 const focusLost = () => {
@@ -344,11 +320,25 @@ function conditionLabel(key: string): string {
 	return column ? shortLabel(column, props.block.columns) : key
 }
 
+// The first required answer left empty is the one to answer next: it asks
+// its question. Counted in a blank row too, which `missingOf` leaves out.
+const nextGap = computed(() =>
+	props.block.columns.find((column) => isMissing(column, values.value))
+)
+
+function emptyMode(column: DocColumn, required: boolean): EmptyMode {
+	if (props.hints) return 'ask'
+	if (!required) return 'hidden'
+	return column === nextGap.value ? 'ask' : 'name'
+}
+
 const answers = computed<Answer[]>(() =>
 	props.block.columns.map((column) => {
 		const required = isRequired(column, values.value)
 		const rule = column.required
 		return {
+			empty: emptyMode(column, required),
+			skippable: props.hints && !required,
 			id: answerId(props.block.key, props.record.id, column.key),
 			column,
 			label: shortLabel(column, props.block.columns),
@@ -372,8 +362,13 @@ const newHidden = computed(
 		answers.value.some((a) => props.marked.has(a.id))
 )
 
+/** The gaps out of sight in the collapsed card: its title counts them. */
+const gapsHidden = computed(
+	() => many.value && !open.value && missing.value.length > 0
+)
+
 /** The title's chips: the agent's news out of sight, the gaps. */
-const chipped = computed(() => newHidden.value || missing.value.length > 0)
+const chipped = computed(() => newHidden.value || gapsHidden.value)
 
 // The course's groups as runs of neighbours, in column order; fewer than two
 // groups head nothing (design §5.1, `questionGroups`). The section works
@@ -402,7 +397,7 @@ const grouped = computed(() => {
  * by: a group heading over no answers would read as a gap.
  */
 const shows = (answer: Answer) =>
-	props.editor.shows(answer.id, answer.value, showsEmpty.value)
+	props.editor.shows(answer.id, answer.value, answer.empty !== 'hidden')
 
 const missing = computed(() => missingOf(props.block, props.record))
 const written = computed(() =>
@@ -410,47 +405,50 @@ const written = computed(() =>
 )
 const title = computed(() => recordTitle(props.block, props.record))
 
-// A record with nothing written has nothing to read: hidden, its empty
-// answers would leave a card with no way to start it. It shows its questions,
-// and goes on showing them while it is filled (`fresh`) — the first answer
-// saved writes the row at once, and the questions after it must not vanish
-// under the student. «Show all questions» asks for them in a record already
-// written. They hide once the student leaves the record:
-//
-//   blank at mount, or emptied while open  → fresh
-//   opened again still blank               → fresh
-//   one of its answers opened, still blank → fresh
-//   «Show all questions»                   → fresh
-//   collapsed                              → not fresh
-//   a «one» (it never collapses): another
-//   record's answer opened                 → not fresh
-//
-// Blank, it shows its questions whatever `fresh` says.
-const fresh = ref(!written.value)
-// Emptied out of sight, it waits to be opened.
-watch(written, (now) => {
-	if (!now && open.value) fresh.value = true
-})
-const showsEmpty = computed(() => fresh.value || !written.value)
-
-/** Each run with whether any of its answers shows: none, and it hides whole. */
+/** Each run with whether any of its answers shows, and the ones it offers. */
 const runs = computed(() =>
-	grouped.value.map((run) => ({ ...run, shown: run.answers.some(shows) }))
+	grouped.value.map((run) => ({
+		...run,
+		shown: run.answers.some(shows),
+		offered: run.answers.filter((a) => !shows(a)),
+	}))
 )
+
+/** What the line of offered answers starts with. */
+function offerLead(run: { group: string | null; shown: boolean }): string {
+	if (run.shown) return __('You can also write:')
+	return run.group ? `${run.group}:` : __('You can write:')
+}
+
+/** An offered answer opens in place, or the one in conflict takes the student. */
+function offer(answer: Answer) {
+	if (!props.editor.open(answer.id)) props.editor.toConflict()
+}
+
+/** The line's way into an answer it offers, while it offers it. */
+const offerOf = (id: string) =>
+	root.value?.querySelector<HTMLElement>(`[data-offer="${answerBoxId(id)}"]`)
 
 // A card's short answers in pairs, the rest across the card
 // (`pairedAnswers`). Counted among the answers that show, a hidden one
-// taking no place in the grid; by the text the answer shows, not the draft
-// being typed, so the card does not reflow under the student's hands. A
-// «one» sets its answers in one column.
+// taking no place in the grid; by what the answer shows — its label and its
+// text, or its question while empty — not the draft being typed, so the
+// card does not reflow under the student's hands. A «one» sets its answers
+// in one column.
+function shownText(answer: Answer): string {
+	const text = props.editor.valueOf(answer.id, answer.value)
+	if (text.trim()) return `${runIn(answer.label)} ${text}`
+	if (answer.empty === 'name') return answer.label
+	const prompt = promptOf(answer.label, answer.column.title)
+	return prompt.rest ? `${runIn(prompt.head)} ${prompt.rest}` : prompt.head
+}
+
 const paired = computed(() => {
 	const set = new Set<string>()
 	if (!many.value) return set
 	for (const run of runs.value) {
 		const shown = run.answers.filter(shows)
-		const pairs = pairedAnswers(
-			shown.map((a) => props.editor.valueOf(a.id, a.value))
-		)
+		const pairs = pairedAnswers(shown.map(shownText))
 		shown.forEach((a, i) => pairs[i] && set.add(a.id))
 	}
 	return set
@@ -504,21 +502,6 @@ watch(holds, (held) => {
 	if (held) open.value = true
 })
 
-// Opened again still blank, it is a new record being started once more.
-watch(open, (shown) => {
-	fresh.value = shown && (fresh.value || !written.value)
-})
-
-watch(
-	() => props.editor.editing.value,
-	(id) => {
-		if (id === null) return
-		// Started while blank: a new record being filled.
-		if (ids.value.has(id)) fresh.value ||= !written.value
-		else if (!many.value) fresh.value = false
-	}
-)
-
 // A write refused shows its text and «Try again» in the card: one saved as
 // the card collapsed must not be refused out of sight.
 watch(refusedIds, (now, before) => {
@@ -540,37 +523,6 @@ function toggle() {
 	if (!holds.value) open.value = false
 }
 
-// The first gap's label and the record it is in — a row's title, a «one»
-// section's own: two records may miss the same question first.
-const gapName = computed(() =>
-	__('{0} — {1}').format(
-		missing.value[0] ? shortLabel(missing.value[0], props.block.columns) : '',
-		title.value
-	)
-)
-
-function answerGap() {
-	const first = missing.value[0]
-	if (!first) return
-	// An answer in conflict with the agent keeps the gap shut: the student
-	// lands on that choice instead.
-	if (!props.editor.open(answerId(props.block.key, props.record.id, first.key)))
-		props.editor.toConflict()
-}
-
-/** The empty answers out of sight that «Add an answer» does not open. */
-const unseen = computed(() =>
-	answers.value.filter((a) => !shows(a) && a.column !== missing.value[0])
-)
-
-/** The focus goes to the first empty answer: the button leaves with the line. */
-async function showAll() {
-	const first = answers.value.find((a) => !shows(a))
-	fresh.value = true
-	await nextTick()
-	if (first) focusAnswer(first.id)
-}
-
 /** Onto an answer that shows, closed: its button. */
 function focusAnswer(id: string) {
 	document
@@ -580,9 +532,10 @@ function focusAnswer(id: string) {
 }
 
 // An answer closed from inside takes the focus back itself, while it is on
-// the page. One that goes with it — a gap opened from the line and closed
-// empty — would leave the focus at the top of the page: it comes back to the
-// line, or with no gap left, to the card's title. On a card being deleted
+// the page. One that goes with it — an optional answer opened from the line
+// and closed empty — would leave the focus at the top of the page: it comes
+// back to the answer's place in the line, or failing that, to the card's
+// title. On a card being deleted
 // it stays on «Delete record», the control the student pressed: the answers
 // are inert. Only when it was inside the record as the answer closed: one
 // closed by the student moving elsewhere leaves it there.
@@ -612,7 +565,7 @@ watch(
 		// collapsed it is hidden, and the title takes it.
 		if (closed && shows(closed) && open.value) return
 		if (!focusLost()) return
-		const line = open.value ? gapButton.value : null
+		const line = open.value && before ? offerOf(before) : null
 		;(line ?? toggleButton.value)?.focus()
 	},
 	{ flush: 'post' }
@@ -621,22 +574,27 @@ watch(
 // An answer can leave the page with no answer closing: emptied and saved,
 // it shows while its write is in flight, the focus back on it, and goes
 // once the write lands. The focus would go with it to the top of the page:
-// it comes to the gap line, or with none, to the card's title (a «one»'s
-// first control). Only when the focus was in the record as the answers
+// it comes to the answer's place in the line of offered ones, or failing
+// that, to the card's title (a «one»'s first control). Only when the focus was in the record as the answers
 // changed: a reader with nothing focused, the agent's write hiding an
 // answer, is not moved.
 //
 // The other way round, an answer the agent writes may take away the control
-// in focus — «Add an answer» or «Show all questions», nothing left for it to
-// show: the focus goes to the answer that came in its stead.
+// in focus — its place in the line of offered ones: the focus goes to the
+// answer that came in its stead.
 const shownIds = computed(() =>
 	answers.value.filter((a) => shows(a) && open.value).map((a) => a.id)
 )
 let heldInside = false
+// The offer the focus was on, by its answer's box id: of several answers
+// that come at once, the focus goes to that one's.
+let heldOffer: string | null = null
 watch(
 	shownIds,
 	() => {
 		heldInside = !!root.value?.contains(document.activeElement)
+		heldOffer =
+			(document.activeElement as HTMLElement | null)?.dataset?.offer ?? null
 	},
 	{ flush: 'pre' }
 )
@@ -644,17 +602,21 @@ watch(
 	shownIds,
 	(now, before) => {
 		const held = heldInside
+		const offered = heldOffer
 		heldInside = false
+		heldOffer = null
 		if (!held || !focusLost() || removing.value) return
 		if (!before.some((id) => !now.includes(id))) {
-			const came = now.find((id) => !before.includes(id))
+			const fresh = now.filter((id) => !before.includes(id))
+			const came = fresh.find((id) => answerBoxId(id) === offered) ?? fresh[0]
 			// One opened takes the focus into its field itself.
 			if (!came || came === props.editor.editing.value) return
 			focusAnswer(came)
 			if (focusLost()) focus()
 			return
 		}
-		const line = open.value ? gapButton.value : null
+		const gone = before.find((id) => !now.includes(id))
+		const line = open.value && gone ? offerOf(gone) : null
 		if (line) line.focus()
 		else focus()
 	},
@@ -900,20 +862,22 @@ async function remove() {
 	}
 }
 
-.doc-record-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: 2.5rem;
-	border-radius: 0.25rem;
-	font-weight: 500;
-	text-decoration: underline;
-	text-underline-offset: 3px;
+/* The line of answers one can also write: a phrase of the sheet, its
+   answers links in it. A button stays a block in the line however it is
+   displayed: a long label wraps inside its own box, read from the start. */
+.doc-record-more {
+	line-height: 1.75rem;
 }
 
-/* Quieter than «Add an answer»: what it shows may well stay empty. */
-.doc-record-all {
-	font-weight: 400;
+.doc-record-chip {
+	max-width: 100%;
+	padding: 0.375rem 0.125rem;
+	border-radius: 0.25rem;
+	line-height: 1.25rem;
+	text-align: start;
+	text-decoration: underline;
 	text-decoration-color: var(--outline-gray-3);
+	text-underline-offset: 3px;
 }
 
 .doc-record-delete {
@@ -930,7 +894,7 @@ async function remove() {
 
 .doc-record-toggle:focus-visible,
 .doc-record-ask:focus-visible,
-.doc-record-link:focus-visible,
+.doc-record-chip:focus-visible,
 .doc-record-delete:focus-visible {
 	outline: 2px solid var(--outline-blue-6);
 	outline-offset: 2px;

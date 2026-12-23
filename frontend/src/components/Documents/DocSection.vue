@@ -1,25 +1,38 @@
 <template>
 	<section
 		:id="sectionAnchor(block.key)"
+		ref="root"
 		class="doc-section"
 		:aria-labelledby="headingId"
 	>
-		<div class="mb-5">
+		<div :class="{ 'mb-5': !folded }">
 			<div class="mb-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-				<h2 :id="headingId" class="doc-section-title text-ink-gray-9">
-					<span class="me-2.5 text-ink-gray-6">{{ number }}</span>
-					{{ block.title }}
-				</h2>
-				<span
-					v-if="state !== 'done'"
-					class="rounded-full px-2 py-0.5 text-p-xs font-medium"
-					:class="
-						state === 'draft'
-							? 'bg-surface-amber-2 text-ink-amber-9'
-							: 'bg-surface-gray-2 text-ink-gray-7'
-					"
-					>{{ state === 'draft' ? __('draft') : __('empty') }}</span
+				<!-- Not started and not the next to fill: the heading alone, quiet,
+					a way to start the section (design §1, learning-services#975). -->
+				<h2
+					:id="headingId"
+					class="doc-section-title"
+					:class="state === 'empty' ? 'text-ink-gray-6' : 'text-ink-gray-9'"
 				>
+					<button
+						v-if="folded"
+						ref="foldButton"
+						type="button"
+						class="doc-section-fold"
+						:title="foldHint"
+						:aria-describedby="foldId"
+						:aria-disabled="busy || undefined"
+						@click="start"
+					>
+						<span class="me-2.5">{{ number }}</span>
+						{{ block.title }}
+					</button>
+					<template v-else>
+						<span class="me-2.5 text-ink-gray-6">{{ number }}</span>
+						{{ block.title }}
+					</template>
+				</h2>
+				<span v-if="folded" :id="foldId" class="sr-only">{{ foldHint }}</span>
 				<!-- Quiet, at the line's end, out of the heading: the title reads
 					first. The sign alone on a phone, its name for a screen reader
 					saying what the request is about. -->
@@ -46,51 +59,14 @@
 			</p>
 		</div>
 
-		<!-- Not started: one quiet block rather than its empty questions, the
-			lesson that fills it a link there. The next section offers to start
-			it; the rest, quietly, to start early (design §1). The agent is not
-			offered here: the student comes to the document from the chat, not
-			the other way round (learning-services#975). -->
-		<div
-			v-if="quiet"
-			class="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-lg border border-dashed border-outline-gray-3 px-4 py-3.5"
-		>
-			<p class="min-w-[15rem] flex-1 text-p-base text-ink-gray-8">
-				<router-link
-					v-if="lesson"
-					:to="lesson.route"
-					:title="lesson.title"
-					class="doc-section-lesson"
-					>{{
-						__('Filled in lesson {0} of the course.').format(
-							String(lesson.number)
-						)
-					}}</router-link
-				>
-				<template v-else>{{ __('Nothing is written here yet.') }}</template>
-			</p>
-			<button
-				v-if="next"
-				type="button"
-				class="doc-section-control border border-outline-gray-3 bg-surface-base text-ink-gray-9 hover:bg-surface-gray-2"
-				:aria-disabled="busy || undefined"
-				@click="start"
-			>
-				{{ __('Start') }}
-			</button>
-			<button
-				v-else
-				type="button"
-				class="doc-section-link text-ink-blue-8 hover:text-ink-blue-9"
-				:aria-disabled="busy || undefined"
-				@click="start"
-			>
-				{{ __('Start early') }}
-			</button>
-		</div>
-
 		<!-- Closer on a phone, where a hairline parts the records. -->
-		<div v-else class="flex flex-col gap-1.5 sm:gap-3.5">
+		<div v-if="!folded" class="flex flex-col gap-1.5 sm:gap-3.5">
+			<p
+				v-if="many && !records.length"
+				class="doc-section-none text-ink-gray-6"
+			>
+				{{ __('Nothing is written here yet.') }}
+			</p>
 			<DocSearch
 				v-if="many"
 				v-model="search.query.value"
@@ -119,6 +95,7 @@
 					:groups="groups"
 					:marked="marked"
 					:needle="search.needle.value"
+					:hints="hints"
 					@removed="(entry) => onRemoved(record.id, entry)"
 					@discarded="(handle) => emit('discarded', handle)"
 					@ask="ask(record)"
@@ -171,7 +148,6 @@ export interface SectionRemoved extends RemovedRecord {
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
 import DocRecord from '@/components/Documents/DocRecord.vue'
 import DocSearch from '@/components/Documents/DocSearch.vue'
 import {
@@ -181,7 +157,7 @@ import {
 } from '@/composables/useAnswerEditor'
 import type { DocumentApi } from '@/composables/useDocument'
 import { useRecordSearch } from '@/composables/useRecordSearch'
-import { isMany, type DocBlock } from '@/utils/documentTable'
+import { isMany, titleColumn, type DocBlock } from '@/utils/documentTable'
 import {
 	ONE_RECORD,
 	questionGroups,
@@ -200,16 +176,16 @@ import {
 } from '@/utils/agentRequest'
 
 // One section of the course document (learning-services#920, design §1):
-// its heading, what it is for, the lesson that fills it, then its records —
+// its heading, what it is for, then its records —
 // a «one»'s answers, a «many»'s cards and «Add record».
 //
-// A section not started reads as one quiet block, «Filled in lesson N». The
-// next one to fill (`next`, the page's `nextEmptySection`) offers «Start»;
-// the others only «Start early». The same action, told apart by where the
-// course is: ahead of it starting is a choice the page should not push.
-// Either opens the section for writing — a «one» shows its blank questions, a
-// «many» gets a record (or the blank one it has) — and opens the first
-// question. What the section is for is a hint (`hints`, learning-services#975).
+// A section not started is the next one to fill (`next`, the page's
+// `nextEmptySection`) or another. The next one shows its questions at once,
+// the first of them asking (`DocRecord`). Another folds to its heading,
+// quiet: pressed, it opens for writing — a «one» shows its questions, a
+// «many» gets a record (or the blank one it has) — and its first question
+// opens (learning-services#975). The lesson that fills it is the contents'
+// to say. What the section is for is a hint (`hints`).
 //
 // Once open on the page — written in, started, deleted from or returned to —
 // the section stays open while it is there. A blank row leaves it empty to
@@ -229,8 +205,6 @@ const props = withDefaults(
 		number: number
 		/** The document the section is in, for the requests to the agent. */
 		place: DocumentPlace
-		/** The lesson that fills the section, as the page finds it in the course map. */
-		lesson: { number: number; title: string; route: RouteLocationRaw } | null
 		/** The next section to fill: it offers to start it. */
 		next: boolean
 		/** «Hints» on: the section says what it is for. */
@@ -290,6 +264,41 @@ watch(
 const quiet = computed(
 	() => state.value === 'empty' && !started.value && !holding.value
 )
+/** Not started and not the next to fill: the heading alone. */
+const folded = computed(() => quiet.value && !props.next)
+const foldId = useId()
+const foldHint = __('Start this section')
+const root = ref<HTMLElement | null>(null)
+const foldButton = ref<HTMLButtonElement | null>(null)
+
+// The section folds or unfolds under the student when the next one to fill
+// moves — the agent wrote into a section further on, or this one's turn
+// came. What the focus was on goes with the change: it comes to the folded
+// heading, or to the first answer of the section opened, not to the top of
+// the page.
+let heldAtFold = false
+watch(
+	folded,
+	() => {
+		heldAtFold = !!root.value?.contains(document.activeElement)
+	},
+	{ flush: 'pre' }
+)
+watch(
+	folded,
+	(now) => {
+		const held = heldAtFold
+		heldAtFold = false
+		if (!held || !focusLost()) return
+		const target = now
+			? foldButton.value
+			: root.value?.querySelector<HTMLElement>(
+					'button.doc-answer, .doc-section-add'
+			  )
+		target?.focus()
+	},
+	{ flush: 'post' }
+)
 
 // Each document the page opens is a new round: a row added or returned for
 // the last one must not land in this one under the same section key —
@@ -334,7 +343,8 @@ function keep(id: string, card: unknown) {
 }
 const addButton = ref<HTMLButtonElement | null>(null)
 
-const firstColumn = () => props.block.columns[0]?.key
+/** The first question to answer: the first one always required. */
+const firstColumn = () => titleColumn(props.block.columns)?.key
 
 /**
  * Opens the record's first question; the answer takes the focus itself.
@@ -448,7 +458,7 @@ watch(
 )
 
 /**
- * «Start» and «Start early». The answer opened keeps the section open
+ * A folded section's heading pressed. The answer opened keeps the section open
  * (`holding`). One the editor does not open (another answer in conflict with
  * the agent) leaves the section as it was, the focus on the answer in
  * conflict; nor does `add` add a row then.
@@ -558,7 +568,7 @@ function onRemoved(id: string, entry: RemovedRecord) {
  */
 function reveal(id: string): boolean {
 	const card = cards.get(id)
-	if (!card || quiet.value) return false
+	if (!card || folded.value) return false
 	if (!search.shows(id)) search.clear()
 	card.expand()
 	return true
@@ -627,14 +637,25 @@ async function restore(
 	line-height: 1.6;
 }
 
-.doc-section-lesson {
-	text-decoration: underline;
-	text-decoration-color: var(--outline-gray-3);
-	text-underline-offset: 3px;
+/* A folded section's heading: a way in that reads as a heading. */
+.doc-section-fold {
+	border-radius: 0.25rem;
+	text-align: start;
 }
 
-.doc-section-lesson:hover {
+.doc-section-fold:not([aria-disabled='true']):hover {
 	color: var(--ink-gray-9);
+}
+
+.doc-section-fold[aria-disabled='true'] {
+	cursor: progress;
+}
+
+.doc-section-none {
+	font-family: 'Literata', Georgia, serif;
+	font-size: 1rem;
+	font-style: italic;
+	line-height: 1.6;
 }
 
 .doc-section-record {
@@ -674,27 +695,13 @@ async function restore(
 	font-size: 0.875rem;
 }
 
-.doc-section-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: 2.5rem;
-	padding: 0 0.25rem;
-	border-radius: 0.25rem;
-	font-size: 0.875rem;
-	font-weight: 500;
-	text-decoration: underline;
-	text-underline-offset: 3px;
-}
-
-.doc-section-control[aria-disabled='true'],
-.doc-section-link[aria-disabled='true'] {
+.doc-section-control[aria-disabled='true'] {
 	cursor: progress;
 }
 
-.doc-section-lesson:focus-visible,
+.doc-section-fold:focus-visible,
 .doc-section-ask:focus-visible,
-.doc-section-control:focus-visible,
-.doc-section-link:focus-visible {
+.doc-section-control:focus-visible {
 	outline: 2px solid var(--outline-blue-6);
 	outline-offset: 2px;
 }

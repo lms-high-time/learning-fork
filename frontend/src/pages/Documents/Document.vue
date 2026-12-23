@@ -232,7 +232,6 @@
 					:block="block"
 					:number="i + 1"
 					:place="place"
-					:lesson="lessonOf(block)"
 					:next="block.key === nextSection"
 					:hints="hints.on.value"
 					:editor="editor"
@@ -294,7 +293,7 @@ import { documentReaders, withSpace } from '@/utils/space'
 import { sessionStore } from '@/stores/session'
 import { plural } from '@/utils/plural'
 import { changedAt } from '@/utils/documentList'
-import { isMany, type DocBlock } from '@/utils/documentTable'
+import { isMany } from '@/utils/documentTable'
 import {
 	AGENT_NEWS,
 	documentDownloadUrl,
@@ -445,24 +444,6 @@ const shown = computed(
 	() =>
 		session.isLoggedIn && api.showsOpened.value && !!doc.value && !loading.value
 )
-
-function lessonOf(block: DocBlock) {
-	const lesson = lessons.value.find((l) => l.id === block.lesson)
-	return lesson
-		? {
-				number: lesson.number,
-				title: lesson.title,
-				route: {
-					name: 'Lesson',
-					params: {
-						courseName: props.courseName,
-						chapterNumber: lesson.chapter,
-						lessonNumber: lesson.index,
-					},
-				},
-		  }
-		: null
-}
 
 const blocks = computed(() => doc.value?.blocks ?? [])
 const nextSection = computed(() => nextEmptySection(blocks.value))

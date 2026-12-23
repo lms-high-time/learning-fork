@@ -256,7 +256,8 @@ function answer(
 		id: string
 		required: boolean
 		condition: string | null
-		showEmpty: boolean
+		empty: 'ask' | 'name' | 'hidden'
+		skippable: boolean
 		isNew: boolean
 		label: string
 		question: string
@@ -272,7 +273,7 @@ function answer(
 				question: LABEL[id],
 				required: true,
 				condition: null,
-				showEmpty: false,
+				empty: 'hidden',
 				isNew: false,
 				editor,
 				...props,
@@ -294,18 +295,19 @@ const labelOf = (view: VueWrapper, id = OWNER) =>
 const ids = (control: DOMWrapper<Element>, attribute: string) =>
 	control.attributes(attribute)?.split(' ') ?? []
 
-/** The answer itself: the button its question names or describes. */
+/** The answer itself: the one button of its box that reads it. */
 function answerButton(view: VueWrapper, id = OWNER) {
-	const label = labelOf(view, id).attributes('id')!
-	const found = view
-		.findAll('button')
-		.find(
-			(b) =>
-				ids(b, 'aria-describedby').includes(label) ||
-				ids(b, 'aria-labelledby').includes(label)
-		)
-	if (!found) throw new Error('no answer button')
+	const found = view.find(`[id="${answerBoxId(id)}"] button.doc-answer`)
+	if (!found.exists()) throw new Error('no answer button')
 	return found
+}
+
+/** What an answer reads, past the label that starts its paragraph. */
+function answerText(view: VueWrapper, id = OWNER) {
+	const button = answerButton(view, id)
+	const head = button.find('.doc-answer-runin')
+	const text = button.get('.whitespace-pre-line').text()
+	return head.exists() ? text.slice(head.text().length).trim() : text
 }
 
 function button(
@@ -384,57 +386,51 @@ function blurOnRemoval() {
 }
 
 describe('DocAnswer', () => {
-	it('reads as a button with the answer, described by what it does and its question', () => {
+	it('reads as one button, its label starting the paragraph', () => {
 		const { view } = answer()
-		const label = labelOf(view)
 		const button = answerButton(view)
-		expect(label.attributes('id')).toBeTruthy()
-		// The pencil is hidden from a screen reader: the words say it edits.
+		// A sheet, not a form: no label over the text, no pencil beside it.
+		expect(view.find('p').exists()).toBe(false)
+		expect(view.findAll('button')).toHaveLength(1)
+		expect(button.find('[class*="lucide-pencil"]').exists()).toBe(false)
+		expect(button.get('.doc-answer-runin').text()).toBe('Кто отвечает.')
+		const text = button.get('.whitespace-pre-line')
+		expect(text.text()).toBe('Кто отвечает. Марина\nи Олег')
+		// Named by its text, the label in it; described by what it does.
 		const description = ids(button, 'aria-describedby').map((id) =>
-			view.get(`#${id}`).text()
+			view.get(`#${id}`)
 		)
-		expect(description).toEqual(['Change', 'Кто отвечает'])
-		expect(
-			view.get(`#${ids(button, 'aria-describedby')[0]}`).classes()
-		).toContain('sr-only')
-		const text = button.findAll('span').find((s) => s.text() !== '')!
-		expect(text.text()).toBe('Марина\nи Олег')
-		expect(text.classes()).toContain('whitespace-pre-line')
-		const icon = button.get('.doc-answer-pen')
-		expect(icon.attributes('aria-hidden')).toBe('true')
+		expect(description.map((d) => d.text())).toEqual(['Change'])
+		expect(description[0].classes()).toContain('sr-only')
 	})
 
-	it('keeps the pencil inside the answer’s one button, and opens from it', async () => {
-		// On a phone CSS moves the pencil to the label's line; it stays the
-		// answer's button, so the focus and the tab order do not change.
+	it('opens from anywhere on its button, the label too', async () => {
 		const { view } = answer()
-		const button = answerButton(view)
-		expect(view.findAll('button')).toHaveLength(1)
-		expect(button.find('.doc-answer-mark .doc-answer-pen').exists()).toBe(true)
-		await button.get('.doc-answer-pen').trigger('click')
+		await answerButton(view).get('.doc-answer-runin').trigger('click')
 		await flushPromises()
 		expect(editor.editing.value).toBe(OWNER)
 	})
 
-	it('reads under its short label, and opens under the question in full', async () => {
+	it('starts with its short label, and opens under the question in full', async () => {
 		const label = 'Кто отвечает'
 		const question = 'Кто отвечает: имя и роль того, кто держит договорённость'
 		const { view } = answer({ label, question })
-		const line = view.get('p')
-		expect(line.text()).toBe(label)
-		expect(view.text()).not.toContain(question)
-		expect(ids(answerButton(view), 'aria-describedby')).toContain(
-			line.attributes('id')
+		expect(answerButton(view).get('.doc-answer-runin').text()).toBe(
+			`${label}.`
 		)
+		expect(view.text()).not.toContain(question)
 		await openAnswer(view)
-		// One line, now the question: the short label is not repeated.
+		// One line over the field, the question: the label is not repeated.
 		expect(view.get('p').text()).toBe(question)
-		expect(view.text()).not.toContain(`${label}${question}`)
+		expect(view.text()).not.toContain(`${label}.`)
 		const named = field(view).getAttribute('aria-labelledby')!
 		expect(document.getElementById(named)?.textContent?.trim()).toBe(question)
 		// Closed, it goes back to its label.
 		await key(field(view), { key: 'Escape' })
-		expect(view.get('p').text()).toBe(label)
+		expect(view.find('p').exists()).toBe(false)
+		expect(answerButton(view).get('.doc-answer-runin').text()).toBe(
+			`${label}.`
+		)
 	})
 
 	it('describes an answer new from the agent by its label too', () => {
@@ -611,7 +607,7 @@ describe('DocAnswer', () => {
 		const { view: cause } = answer({
 			id: CAUSE,
 			condition: 'Вид сбоя',
-			showEmpty: true,
+			empty: 'ask',
 		})
 		await openAnswer(owner)
 		await openAnswer(cause, CAUSE)
@@ -624,7 +620,7 @@ describe('DocAnswer', () => {
 	it('keeps the focus in an answer opened above the one that closes', async () => {
 		blurOnRemoval()
 		// Above on the page: its watchers run before the closing answer's.
-		const { view: cause } = answer({ id: CAUSE, showEmpty: true })
+		const { view: cause } = answer({ id: CAUSE, empty: 'ask' })
 		const { view: owner } = answer()
 		await openAnswer(owner)
 		expect(document.activeElement).toBe(field(owner))
@@ -655,7 +651,7 @@ describe('DocAnswer', () => {
 			const { view: cause } = answer({
 				id: CAUSE,
 				condition: 'Вид сбоя',
-				showEmpty: true,
+				empty: 'ask',
 			})
 			return { owner, cause }
 		}
@@ -889,7 +885,7 @@ describe('DocAnswer', () => {
 	it('leaves the focus on an answer in flight while another is in conflict', async () => {
 		const land = pendingWrites(taken)
 		const owner = answer()
-		const cause = answer({ id: CAUSE, showEmpty: true })
+		const cause = answer({ id: CAUSE, empty: 'ask' })
 		await openAnswer(owner.view)
 		await owner.view.get('textarea').setValue('Олег')
 		await key(field(owner.view), { key: 'Enter', ctrlKey: true })
@@ -928,7 +924,7 @@ describe('DocAnswer', () => {
 
 	it('takes a click on another answer to the one in conflict', async () => {
 		const owner = answer()
-		const cause = answer({ id: CAUSE, showEmpty: true })
+		const cause = answer({ id: CAUSE, empty: 'ask' })
 		await openAnswer(cause.view, CAUSE)
 		await cause.view.get('textarea').setValue('Сбой поставки')
 		agentWrites({ cause: 'Агент' })
@@ -982,7 +978,7 @@ describe('DocAnswer', () => {
 
 	it('gives the focus back after «Try again» while another answer is open', async () => {
 		const land = pendingWrites(null, taken)
-		const { view: cause } = answer({ id: CAUSE, showEmpty: true })
+		const { view: cause } = answer({ id: CAUSE, empty: 'ask' })
 		const { view: owner } = answer()
 		await openAnswer(owner)
 		await owner.get('textarea').setValue('Олег')
@@ -1043,7 +1039,7 @@ describe('DocAnswer', () => {
 		await flushPromises()
 		expect(api.setField).not.toHaveBeenCalled()
 		expect(editor.editing.value).toBeNull()
-		expect(answerButton(view).text()).toBe('Анна')
+		expect(answerText(view)).toBe('Анна')
 	})
 
 	it('keeps a refused text in place with «Try again»', async () => {
@@ -1057,7 +1053,7 @@ describe('DocAnswer', () => {
 		const alert = view.get('[role="alert"]')
 		expect(alert.text()).toContain('Not saved. Your text is still here.')
 		// The student's text, not the server's.
-		expect(answerButton(view).text()).toContain('Олег')
+		expect(answerText(view)).toBe('Олег')
 
 		const again = button(alert, 'Try again')
 		;(again.element as HTMLElement).focus()
@@ -1071,7 +1067,7 @@ describe('DocAnswer', () => {
 		await land()
 		expect(api.setField).toHaveBeenCalledTimes(2)
 		expect(view.find('[role="alert"]').exists()).toBe(false)
-		expect(answerButton(view).text()).toBe('Олег')
+		expect(answerText(view)).toBe('Олег')
 	})
 
 	it('tells a second refusal anew', async () => {
@@ -1112,11 +1108,11 @@ describe('DocAnswer', () => {
 	})
 
 	it('keeps the focus on the answer when the agent empties or fills it', async () => {
-		const { view } = answer({ showEmpty: true })
+		const { view } = answer({ empty: 'ask' })
 		;(answerButton(view).element as HTMLElement).focus()
 		agentWrites({ owner: '' })
 		await flushPromises()
-		expect(answerButton(view).text()).toContain('Add an answer')
+		expect(answerButton(view).classes()).toContain('doc-answer-prompt')
 		expect(document.activeElement).toBe(answerButton(view).element)
 		agentWrites({ owner: 'Анна' })
 		await flushPromises()
@@ -1137,30 +1133,55 @@ describe('DocAnswer', () => {
 		expect(view.find('p').exists()).toBe(false)
 	})
 
-	it('names an empty required answer by what it shows, then its question', async () => {
-		const { view } = answer({ id: CAUSE, showEmpty: true })
+	it('asks its question while empty, the label first', async () => {
+		const label = 'Кто отвечает'
+		const question = 'Кто отвечает: имя и роль того, кто держит договорённость'
+		const { view } = answer({ id: CAUSE, empty: 'ask', label, question })
 		const empty = answerButton(view, CAUSE)
-		// The visible text starts the name (WCAG 2.5.3), so voice control finds
-		// it; the question after it tells one empty answer from another in a
-		// screen reader's list of buttons.
+		// Named by what it shows (WCAG 2.5.3): the label, then the question.
 		expect(empty.attributes('aria-label')).toBeUndefined()
-		expect(empty.text()).toBe('Add an answer· required')
-		const [self, label] = ids(empty, 'aria-labelledby')
-		expect(view.get(`#${self}`).element).toBe(empty.element)
-		expect(view.get(`#${label}`).text()).toBe('Причина')
+		expect(empty.attributes('title')).toBeUndefined()
+		expect(empty.get('.doc-answer-runin').text()).toBe(`${label}.`)
+		expect(empty.get('.doc-answer-question').text()).toBe(
+			'Имя и роль того, кто держит договорённость'
+		)
+		// Required, it says so to a screen reader only.
+		const [note] = ids(empty, 'aria-describedby')
+		expect(view.get(`#${note}`).text()).toBe('required')
+		expect(view.get(`#${note}`).classes()).toContain('sr-only')
 		await openAnswer(view, CAUSE)
 		expect(editor.editing.value).toBe(CAUSE)
 		expect(document.activeElement).toBe(field(view))
 	})
 
+	it('asks a question with nothing past its label as a question whole', () => {
+		const { view } = answer({ id: CAUSE, empty: 'ask' })
+		const empty = answerButton(view, CAUSE)
+		expect(empty.find('.doc-answer-runin').exists()).toBe(false)
+		expect(empty.get('.doc-answer-question').text()).toBe('Причина')
+	})
+
+	it('names itself only, its question a hint, when another asks first', () => {
+		const question = 'Причина: что в работе дало сбою случиться'
+		const { view } = answer({ id: CAUSE, empty: 'name', question })
+		const empty = answerButton(view, CAUSE)
+		expect(empty.text()).toBe('Причина')
+		expect(empty.classes()).toContain('is-pending')
+		expect(empty.attributes('title')).toBe(question)
+		const described = ids(empty, 'aria-describedby').map((id) =>
+			view.get(`#${id}`).text()
+		)
+		expect(described).toEqual([question, 'required'])
+	})
+
 	it('says why an answer is required by a condition, in the field too', async () => {
 		const { view } = answer({
 			id: CAUSE,
-			showEmpty: true,
+			empty: 'ask',
 			condition: 'Вид сбоя',
 		})
-		expect(answerButton(view, CAUSE).text()).toContain(
-			'· needed since “Вид сбоя” is filled'
+		expect(answerButton(view, CAUSE).get('.doc-answer-aside').text()).toBe(
+			'needed since “Вид сбоя” is filled'
 		)
 		await openAnswer(view, CAUSE)
 		const note = view.get('textarea').attributes('aria-describedby')!
@@ -1169,13 +1190,22 @@ describe('DocAnswer', () => {
 		)
 	})
 
-	it('marks nothing on an empty optional answer', () => {
-		const { view } = answer({ id: CAUSE, showEmpty: true, required: false })
+	it('says an optional answer can be skipped when asked to, nothing else', () => {
+		const { view } = answer({ id: CAUSE, empty: 'ask', required: false })
 		const empty = answerButton(view, CAUSE)
-		expect(empty.text()).toBe('Add an answer')
-		expect(ids(empty, 'aria-labelledby')[1]).toBe(
-			labelOf(view, CAUSE).attributes('id')
-		)
+		expect(empty.find('.doc-answer-aside').exists()).toBe(false)
+		expect(empty.attributes('aria-describedby')).toBeUndefined()
+		view.unmount()
+		mounted.pop()
+		const { view: hinted } = answer({
+			id: CAUSE,
+			empty: 'ask',
+			required: false,
+			skippable: true,
+		})
+		expect(
+			answerButton(hinted, CAUSE).get('.doc-answer-aside').text()
+		).toBe('can be skipped')
 	})
 })
 
@@ -1244,6 +1274,7 @@ function record(
 		block: string
 		alone: boolean
 		step: number
+		hints: boolean
 	}> = {}
 ) {
 	const removed = vi.fn()
@@ -1258,6 +1289,7 @@ function record(
 						record: found,
 						alone: props.alone ?? false,
 						step: props.step ?? null,
+						hints: props.hints ?? false,
 						editor,
 						api,
 						onRemoved: removed,
@@ -1273,17 +1305,6 @@ function record(
 	return { view, removed }
 }
 
-/** «Show all questions», its name ending in the record it is in. */
-const allButton = (scope: {
-	findAll(selector: string): DOMWrapper<Element>[]
-}) =>
-	scope.findAll('button').find((b) => b.text().startsWith('Show all questions'))
-
-async function showAll(view: VueWrapper) {
-	await allButton(view)!.trigger('click')
-	await flushPromises()
-}
-
 describe('DocRecord', () => {
 	beforeEach(() =>
 		withSections(handoffs(), deal({ owner: 'Марина', kind: 'Сбой', cause: '' }))
@@ -1294,6 +1315,34 @@ describe('DocRecord', () => {
 		view.get(`#${toggle(view).attributes('aria-controls')}`)
 	const paragraph = (view: VueWrapper, text: string) =>
 		view.findAll('p').find((p) => p.text() === text)
+	/** An answer's box, by its column, in a row of the handoffs or the deal. */
+	const boxOf = (view: VueWrapper, column: string, row = 'A1') =>
+		view.get(
+			`#${answerBoxId(
+				answerId(row === ONE_RECORD ? 'deal' : 'handoffs', row, column)
+			)}`
+		)
+	/** The answers on the sheet, each by what starts it: label or question. */
+	const heads = (view: VueWrapper) =>
+		view
+			.findAll('button.doc-answer')
+			.map((b) => {
+				const head = b.find('.doc-answer-runin')
+				if (head.exists()) return head.text().replace(/\.$/, '')
+				const question = b.find('.doc-answer-question')
+				return question.exists() ? question.text() : b.text()
+			})
+	/** The answers the line offers, by their labels. */
+	const offered = (view: VueWrapper) =>
+		view.findAll('.doc-record-chip').map((b) => b.text())
+	/** The line's way into an answer, by its label. */
+	const offer = (view: VueWrapper, label: string) => {
+		const found = view
+			.findAll('.doc-record-chip')
+			.find((b) => b.text() === label)
+		if (!found) throw new Error(`no «${label}» in the line`)
+		return found
+	}
 
 	it('names a row by its title column, in an h3 that collapses it', async () => {
 		const { view } = record('A2')
@@ -1317,8 +1366,12 @@ describe('DocRecord', () => {
 		expect(paragraph(view, line)?.isVisible()).toBe(true)
 	})
 
-	it('counts the gaps of a written row in a chip', () => {
-		expect(record('A1').view.text()).toContain('unanswered: 1')
+	it('counts the gaps of a written row in a chip once it is collapsed', async () => {
+		// Open, the gap asks its question itself.
+		const { view } = record('A1')
+		expect(view.text()).not.toContain('unanswered')
+		await toggle(view).trigger('click')
+		expect(view.text()).toContain('unanswered: 1')
 		expect(record('A2').view.text()).not.toContain('unanswered')
 		const blank = record('A3').view
 		expect(toggle(blank).text()).toBe('Untitled')
@@ -1364,25 +1417,25 @@ describe('DocRecord', () => {
 
 	it('marks an answer required by a condition that fired, and why', async () => {
 		const fired = record('A1').view
-		// Its one empty answer is the gap the line opens.
-		expect(allButton(fired)).toBeUndefined()
+		// Its one gap asks its question, saying why it is asked.
+		expect(boxOf(fired, 'cause').get('.doc-answer-aside').text()).toBe(
+			'needed since “Вид сбоя” is filled'
+		)
 		editor.open(answerId('handoffs', 'A1', 'cause'))
 		await flushPromises()
 		expect(fired.text()).toContain('needed since “Вид сбоя” is filled')
 		editor.cancel()
-		// No failure named in A2: its cause is not required.
+		// No failure named in A2: its cause is optional, offered in the line.
 		const quiet = record('A2', { alone: true }).view
-		await showAll(quiet)
-		expect(quiet.text()).toContain('Причина')
+		expect(offered(quiet)).toContain('Причина')
 		expect(quiet.text()).not.toContain('needed since')
-		expect(quiet.text()).not.toContain('· required')
 	})
 
 	it('pairs short answers in a card and gives a long one its width', () => {
 		const block = handoffs()
 		const long =
 			'Замеры, фото объекта и план помещения, без них технолог не начинает расчёт'
-		block.items[0] = { ...block.items[0], what: long }
+		block.items[0] = { ...block.items[0], what: long, cause: 'Спешка', note: '' }
 		withSections(block)
 		const { view } = record('A1')
 		const paired = (text: string) =>
@@ -1391,21 +1444,21 @@ describe('DocRecord', () => {
 				.find((box) => box.text().includes(text))!
 				.classes()
 				.includes('doc-record-pair')
-		// «Кто» stands alone: its neighbour is long. The empty «Причина» is
-		// hidden and takes no place: «Вид сбоя» pairs with «Заметка».
+		// «Кто» stands alone: its neighbour is long. The empty «Заметка» is
+		// offered in the line and takes no place: «Вид сбоя» pairs with
+		// «Причина».
 		expect(paired('Марина')).toBe(false)
 		expect(paired(long)).toBe(false)
 		expect(paired('Сбой')).toBe(true)
-		expect(paired('Звонит')).toBe(true)
+		expect(paired('Спешка')).toBe(true)
 	})
 
 	it('labels an answer short to read and opens it under the full question', async () => {
 		const { view } = record('A1')
-		const what = answerId('handoffs', 'A1', 'what')
-		const box = view.get(`#${answerBoxId(what)}`)
-		expect(box.get('p').text()).toBe('Что передаёт')
+		const box = boxOf(view, 'what')
+		expect(box.get('.doc-answer-runin').text()).toBe('Что передаёт.')
 		expect(box.text()).not.toContain('предмет передачи')
-		editor.open(what)
+		editor.open(answerId('handoffs', 'A1', 'what'))
 		await flushPromises()
 		const question = 'Что передаёт: предмет передачи'
 		expect(box.get('p').text()).toBe(question)
@@ -1427,13 +1480,13 @@ describe('DocRecord', () => {
 		)
 		const { view } = record('A1')
 		const label = (column: string) =>
-			view.get(`#${answerBoxId(answerId('handoffs', 'A1', column))}`).get('p')
-		expect(label('kind').text()).toBe('Вид сбоя: как назвать')
-		expect(label('note').text()).toBe('Вид сбоя: кто заметил')
-		expect(label('what').text()).toBe('Что передаёт')
+			boxOf(view, column).get('.doc-answer-runin').text()
+		expect(label('kind')).toBe('Вид сбоя: как назвать.')
+		expect(label('note')).toBe('Вид сбоя: кто заметил.')
+		expect(label('what')).toBe('Что передаёт.')
 	})
 
-	it('names the gap its line opens by the short label', () => {
+	it('asks its first gap by its label and the rest of the question, names the others', () => {
 		const block = handoffs()
 		block.items[0] = { ...block.items[0], who: '' }
 		block.columns = block.columns.map((c) =>
@@ -1441,13 +1494,14 @@ describe('DocRecord', () => {
 		)
 		withSections(block)
 		const { view } = record('A1')
-		const line = view
-			.findAll('button')
-			.find((b) => b.text() === 'Add an answer')!
-		const name = ids(line, 'aria-labelledby')
-			.map((id) => document.getElementById(id)?.textContent?.trim())
-			.join(' ')
-		expect(name).toBe('Add an answer Кто передаёт — Untitled')
+		const who = boxOf(view, 'who').get('button')
+		expect(who.get('.doc-answer-runin').text()).toBe('Кто передаёт.')
+		expect(who.get('.doc-answer-question').text()).toBe('Имя и роль')
+		// The second gap waits its turn: its label only, the question a hint.
+		const cause = boxOf(view, 'cause').get('button')
+		expect(cause.classes()).toContain('is-pending')
+		expect(cause.text()).toBe('Причина')
+		expect(cause.attributes('title')).toBe('Причина')
 	})
 
 	it('sets a «one» section’s answers in a column, unpaired', () => {
@@ -1461,56 +1515,106 @@ describe('DocRecord', () => {
 		expect(view.find('h3').exists()).toBe(false)
 		expect(view.find('[aria-expanded]').exists()).toBe(false)
 		expect(view.text()).not.toContain('Delete record')
-		expect(paragraph(view, 'Кто отвечает')).toBeDefined()
+		expect(heads(view)).toEqual(['Кто отвечает', 'Вид сбоя', 'Причина'])
 	})
 
-	it('offers its first unanswered question while empty ones are hidden', async () => {
-		const { view } = record('A1')
-		const line = view
-			.findAll('p')
-			.find((p) => p.text().startsWith('1 question unanswered'))
-		expect(line).toBeDefined()
-		const answer = button(line!, 'Add an answer')
-		expect(view.get(`#${answer.attributes('aria-describedby')}`).text()).toBe(
-			'1 question unanswered'
-		)
-		// Named by its visible text, then the question and the record it opens
-		// (WCAG 2.5.3): one «Answer» from another in a list of buttons.
-		const name = ids(answer, 'aria-labelledby')
-			.map((id) => view.get(`#${id}`).text())
-			.join(' ')
-		expect(name).toBe('Add an answer Причина — Марина')
-		await answer.trigger('click')
+	it('shows its required answers and offers the optional ones left empty', async () => {
+		const { view } = record('A2', { alone: true })
+		expect(heads(view)).toEqual(['Кто передаёт', 'Что передаёт'])
+		const line = view.get('.doc-record-more')
+		expect(line.text().startsWith('You can also write:')).toBe(true)
+		expect(offered(view)).toEqual(['Вид сбоя', 'Причина', 'Заметка'])
+		// The question is the way's hint.
+		expect(offer(view, 'Заметка').attributes('title')).toBe('Заметка')
+		await offer(view, 'Заметка').trigger('click')
 		await flushPromises()
-		expect(editor.editing.value).toBe(answerId('handoffs', 'A1', 'cause'))
+		expect(editor.editing.value).toBe(answerId('handoffs', 'A2', 'note'))
 		expect(document.activeElement).toBe(field(view))
+		expect(offered(view)).toEqual(['Вид сбоя', 'Причина'])
 	})
 
-	it('takes «Add an answer» to the answer in conflict that holds it', async () => {
-		const { view } = record('A1')
-		const other = record('A2')
-		inConflict('handoffs', 'A2', 'note')
+	it('takes the focus to the answer whose offer it was on, of several that come', async () => {
+		const row = (kind: string, note: string) =>
+			withSections({
+				...handoffs(),
+				items: [{ id: 'A2', who: 'Олег', what: 'Смета', kind, note }],
+			})
+		row('', '')
+		const { view } = record('A2', { alone: true })
+		;(offer(view, 'Заметка').element as HTMLElement).focus()
+		// The agent fills both at once.
+		row('Сбой', 'Звонит')
+		await flushPromises()
+		expect(document.activeElement).toBe(
+			boxOf(view, 'note', 'A2').get('button').element
+		)
+	})
+
+	it('pairs answers by what they show: a long question takes the card’s width', () => {
+		withSections(
+			handoffs(
+				HANDOFF_COLUMNS.map((c) =>
+					c.key === 'kind'
+						? {
+								...c,
+								title:
+									'Вид сбоя: не пришло, пришло поздно, не полностью, не то или не туда',
+						  }
+						: c
+				)
+			)
+		)
+		const { view } = record('A2', { alone: true, hints: true })
+		const pair = (column: string) =>
+			boxOf(view, column, 'A2').classes().includes('doc-record-pair')
+		expect(pair('kind')).toBe(false)
+		expect(pair('cause')).toBe(true)
+		expect(pair('note')).toBe(true)
+	})
+
+	it('has no such line with nothing to offer', () => {
+		expect(record('A1').view.find('.doc-record-more').exists()).toBe(false)
+	})
+
+	it('asks every empty question with the hints on, the optional ones skippable', () => {
+		const { view } = record('A2', { alone: true, hints: true })
+		expect(view.find('.doc-record-more').exists()).toBe(false)
+		expect(heads(view)).toEqual([
+			'Кто передаёт',
+			'Что передаёт',
+			'Вид сбоя',
+			'Причина',
+			'Заметка',
+		])
+		expect(view.findAll('.doc-answer-aside').map((a) => a.text())).toEqual([
+			'can be skipped',
+			'can be skipped',
+			'can be skipped',
+		])
+		expect(view.find('.is-pending').exists()).toBe(false)
+	})
+
+	it('takes an offered answer to the answer in conflict that holds it', async () => {
+		const { view } = record('A2', { alone: true })
+		const other = record('A1')
+		inConflict('handoffs', 'A1', 'note')
 		await flushPromises()
 		expect(editor.conflict.value).toBe('Агент')
-		const line = view
-			.findAll('p')
-			.find((p) => p.text().startsWith('1 question unanswered'))!
-		const gap = button(line, 'Add an answer')
-		;(gap.element as HTMLElement).focus()
-		await gap.trigger('click')
+		const way = offer(view, 'Вид сбоя')
+		;(way.element as HTMLElement).focus()
+		await way.trigger('click')
 		await flushPromises()
-		const open = answerId('handoffs', 'A2', 'note')
-		expect(editor.editing.value).toBe(open)
+		expect(editor.editing.value).toBe(answerId('handoffs', 'A1', 'note'))
 		expect(document.activeElement).toBe(field(other.view))
 	})
 
-	it('takes the focus back to the line when that gap closes empty', async () => {
-		const { view } = record('A1')
-		await button(view, 'Add an answer').trigger('click')
+	it('takes the focus back to its place in the line when an offered answer closes empty', async () => {
+		const { view } = record('A2', { alone: true })
+		await offer(view, 'Заметка').trigger('click')
 		await flushPromises()
 		await key(field(view), { key: 'Escape' })
 		expect(editor.editing.value).toBeNull()
-		expect(document.activeElement).toBe(button(view, 'Add an answer').element)
+		expect(document.activeElement).toBe(offer(view, 'Заметка').element)
 	})
 
 	it('takes the focus to the line when a cleared answer leaves as its write lands', async () => {
@@ -1525,29 +1629,14 @@ describe('DocRecord', () => {
 		await key(field(view), { key: 'Enter', ctrlKey: true })
 		await flushPromises()
 		// In flight, the emptied answer stays, the focus on it.
-		const answer = view.findAll('button').find((b) => b.text() === 'Saving…')!
+		const answer = boxOf(view, 'note').get('button')
+		expect(answer.text()).toContain('Saving…')
 		expect(document.activeElement).toBe(answer.element)
 		land()
 		await flushPromises()
-		// Empty and optional, it is hidden now: not the top of the page.
-		expect(document.activeElement).toBe(button(view, 'Add an answer').element)
-	})
-
-	it('takes the focus to the title when the answer leaves with no gap line', async () => {
-		let land = () => {}
-		optimisticCells(
-			() => new Promise<Write>((resolve) => (land = () => resolve(taken)))
-		)
-		const { view } = record('A2')
-		await view.get('h3 > button').trigger('click')
-		editor.open(answerId('handoffs', 'A2', 'what'))
-		await flushPromises()
-		editor.draft.value = ''
-		await key(field(view), { key: 'Enter', ctrlKey: true })
-		await flushPromises()
-		land()
-		await flushPromises()
-		expect(document.activeElement).toBe(view.get('h3 > button').element)
+		// Empty and optional, it is offered in the line now: not the top of
+		// the page.
+		expect(document.activeElement).toBe(offer(view, 'Заметка').element)
 	})
 
 	it('leaves the focus alone when an answer leaves with none in the record', async () => {
@@ -1560,106 +1649,21 @@ describe('DocRecord', () => {
 		expect(document.activeElement).toBe(document.body)
 	})
 
-	it('names a «one» section’s line by the section', () => {
-		const { view } = record(ONE_RECORD, { block: 'deal' })
-		const answer = button(view, 'Add an answer')
-		const name = ids(answer, 'aria-labelledby')
-			.map((id) => view.get(`#${id}`).text())
-			.join(' ')
-		expect(name).toBe('Add an answer Причина — Договорённость')
-	})
-
-	it('has no such line with no gaps', () => {
-		const full = record('A2', { alone: true }).view
-		expect(full.text()).not.toContain('question unanswered')
-	})
-
-	// The page's «Show unfilled» went (learning-services#963): an optional
-	// answer left empty, and a gap after the first, are reached from here.
-	describe('«Show all questions»', () => {
-		const labels = (view: VueWrapper) =>
-			view
-				.findAllComponents(DocAnswer)
-				.filter((a) => a.find('p').exists())
-				.map((a) => a.get('p').text())
-
-		it('shows the questions left empty in its record, the focus on the first', async () => {
-			const { view } = record('A2', { alone: true })
-			expect(labels(view)).toEqual(['Кто передаёт', 'Что передаёт'])
-			const all = allButton(view)!
-			// Named by what it shows, then its record.
-			expect(all.text()).toBe('Show all questions: Олег')
-			await showAll(view)
-			expect(labels(view)).toEqual([
-				'Кто передаёт',
-				'Что передаёт',
-				'Вид сбоя',
-				'Причина',
-				'Заметка',
-			])
-			expect(allButton(view)).toBeUndefined()
-			const kind = document.getElementById(
-				answerBoxId(answerId('handoffs', 'A2', 'kind'))
-			)!
-			expect(document.activeElement).toBe(kind.querySelector('button'))
-			// Until the student leaves the record.
-			await toggle(view).trigger('click')
-			await toggle(view).trigger('click')
-			expect(labels(view)).toEqual(['Кто передаёт', 'Что передаёт'])
-		})
-
-		it('is there for the gaps after the first, in a «one» too', async () => {
-			withSections(deal({ kind: 'Сбой' }))
-			const { view } = record(ONE_RECORD, { block: 'deal' })
-			expect(view.text()).toContain('2 questions unanswered')
-			await showAll(view)
-			expect(view.text()).not.toContain('questions unanswered')
-			expect(labels(view)).toEqual(['Кто отвечает', 'Вид сбоя', 'Причина'])
-			expect(document.activeElement).toBe(
-				document.getElementById(answerBoxId(OWNER))!.querySelector('button')
-			)
-		})
-
-		it('hands its focus to the answer the agent fills in its stead', async () => {
-			const row = (note: string, kind = '') =>
-				withSections({
-					...handoffs(),
-					items: [{ id: 'A2', who: 'Олег', what: 'Смета', kind, note }],
-				})
-			const answer = (key: string) =>
-				document.getElementById(answerBoxId(answerId('handoffs', 'A2', key)))
-			// The cause is asked for once the kind is there: not yet.
-			row('')
-			const { view } = record('A2', { alone: true })
-			const all = allButton(view)!.element as HTMLElement
-			all.focus()
-			// One more is left to show: the button stays, and the focus on it.
-			row('Звонит')
-			await flushPromises()
-			expect(document.activeElement).toBe(all)
-			// The kind is filled, and the cause it asks for has the gap line.
-			row('Звонит', 'Сбой')
-			await flushPromises()
-			expect(allButton(view)).toBeUndefined()
-			expect(document.activeElement).toBe(
-				answer('kind')!.querySelector('button')
-			)
-			expect(editor.editing.value).toBeNull()
-		})
-
-		it('is not there when the gap line opens the only empty answer, or none is', () => {
-			expect(allButton(record('A1').view)).toBeUndefined()
-			withSections(
-				handoffs(),
-				deal({ owner: 'Марина', kind: 'Сбой', cause: 'Спешка' })
-			)
-			const full = record(ONE_RECORD, { block: 'deal' }).view
-			expect(allButton(full)).toBeUndefined()
-			// A blank record shows its questions already.
-			withSections(handoffs(), deal({}))
-			const blank = record(ONE_RECORD, { block: 'deal' }).view
-			expect(allButton(blank)).toBeUndefined()
-		})
+	it('hands its focus to the answer the agent fills in its stead', async () => {
+		const row = (note: string) =>
+			withSections({
+				...handoffs(),
+				items: [{ id: 'A2', who: 'Олег', what: 'Смета', kind: '', note }],
+			})
+		row('')
+		const { view } = record('A2', { alone: true })
+		const way = offer(view, 'Заметка').element as HTMLElement
+		way.focus()
+		row('Звонит')
+		await flushPromises()
+		expect(offered(view)).toEqual(['Вид сбоя', 'Причина'])
+		expect(document.activeElement).toBe(boxOf(view, 'note', 'A2').get('button').element)
+		expect(editor.editing.value).toBeNull()
 	})
 
 	it('deletes a row and hands its values over for «Return»', async () => {
@@ -1769,62 +1773,32 @@ describe('DocRecord', () => {
 		expect(body(view).text()).toContain('Not saved. Your text is still here.')
 	})
 
-	it('shows the questions of a blank row with empty answers hidden', () => {
+	it('asks a blank row’s first question, offering the optional ones', () => {
 		const { view } = record('A3')
-		const empties = view
-			.findAll('button')
-			.filter((b) => b.text().startsWith('Add an answer'))
-		expect(empties).toHaveLength(HANDOFF_COLUMNS.length)
+		expect(heads(view)).toEqual(['Кто передаёт'])
+		expect(offered(view)).toEqual([
+			'Что передаёт',
+			'Вид сбоя',
+			'Причина',
+			'Заметка',
+		])
 	})
 
-	it('keeps a new row’s questions while it is filled, till it collapses', async () => {
+	it('asks for the answer a filled one makes required', async () => {
 		optimisticCells()
-		const { view } = record('A3')
-		const empties = () =>
-			view.findAll('button').filter((b) => b.text().startsWith('Add an answer'))
-		editor.open(answerId('handoffs', 'A3', 'who'))
+		const { view } = record('A2', { alone: true })
+		await offer(view, 'Вид сбоя').trigger('click')
 		await flushPromises()
-		editor.draft.value = 'Нина'
+		editor.draft.value = 'Сбой'
 		await editor.save()
 		await flushPromises()
-		expect(empties()).toHaveLength(HANDOFF_COLUMNS.length - 1)
-		await toggle(view).trigger('click')
-		await toggle(view).trigger('click')
-		expect(empties()).toHaveLength(0)
-	})
-
-	it('keeps no questions for a row emptied out of sight', async () => {
-		const { view } = record('A2')
-		const row = () =>
-			(api.document.value!.blocks[0] as ManyBlock).items.find(
-				(r) => r.id === 'A2'
-			)!
-		// The agent clears the collapsed row, then writes into it again.
-		for (const key of ['who', 'what']) row()[key] = ''
-		await flushPromises()
-		row().who = 'Нина'
-		await flushPromises()
-		await toggle(view).trigger('click')
-		const empties = view
-			.findAll('button')
-			.filter((b) => b.text().startsWith('Add an answer'))
-		expect(empties).toHaveLength(0)
-	})
-
-	it('keeps them for a blank row opened again, as it is filled', async () => {
-		optimisticCells()
-		const { view } = record('A3')
-		await toggle(view).trigger('click')
-		await toggle(view).trigger('click')
-		editor.open(answerId('handoffs', 'A3', 'who'))
-		await flushPromises()
-		editor.draft.value = 'Нина'
-		await editor.save()
-		await flushPromises()
-		const empties = view
-			.findAll('button')
-			.filter((b) => b.text().startsWith('Add an answer'))
-		expect(empties).toHaveLength(HANDOFF_COLUMNS.length - 1)
+		// The cause is required now, and it is the first gap: it asks.
+		const cause = boxOf(view, 'cause', 'A2').get('button')
+		expect(cause.classes()).not.toContain('is-pending')
+		expect(cause.get('.doc-answer-aside').text()).toBe(
+			'needed since “Вид сбоя” is filled'
+		)
+		expect(offered(view)).toEqual(['Заметка'])
 	})
 
 	it('opens again for a retry refused after it collapsed', async () => {
@@ -1912,7 +1886,7 @@ describe('DocRecord', () => {
 		await flushPromises()
 		// The answer, still on the page, takes it; the line and the title do
 		// not take it first.
-		const answer = view.findAll('button').find((b) => b.text() === 'Звонит')!
+		const answer = boxOf(view, 'note').get('button')
 		expect(focused).toEqual([answer.element])
 	})
 
@@ -2047,7 +2021,7 @@ describe('DocRecord', () => {
 		expect(document.activeElement).toBe(one.get('button').element)
 	})
 
-	it('hides a new «one»’s questions once the student moves on', async () => {
+	it('keeps asking a «one»’s questions wherever the student goes', async () => {
 		withSections(handoffs(), deal({ owner: '', kind: '', cause: '' }))
 		api.setField.mockImplementation(
 			async (_block: string, key: string, text: string) => {
@@ -2057,40 +2031,17 @@ describe('DocRecord', () => {
 			}
 		)
 		const { view } = record(ONE_RECORD, { block: 'deal' })
-		const empties = () =>
-			view.findAll('button').filter((b) => b.text().startsWith('Add an answer'))
+		expect(heads(view)).toEqual(['Кто отвечает'])
+		expect(offered(view)).toEqual(['Вид сбоя', 'Причина'])
 		editor.open(answerId('deal', ONE_RECORD, 'owner'))
 		await flushPromises()
 		editor.draft.value = 'Нина'
 		await editor.save()
 		await flushPromises()
-		expect(empties()).toHaveLength(2)
 		editor.open(answerId('handoffs', 'A1', 'note'))
 		await flushPromises()
-		expect(empties()).toHaveLength(0)
-	})
-
-	it('keeps a blank «one»’s questions once it is started after all', async () => {
-		withSections(handoffs(), deal({ owner: '', kind: '', cause: '' }))
-		api.setField.mockImplementation(
-			async (_block: string, key: string, text: string) => {
-				const one = api.document.value!.blocks[1] as OneBlock
-				one.values = { ...one.values, [key]: text }
-				return taken
-			}
-		)
-		const { view } = record(ONE_RECORD, { block: 'deal' })
-		const empties = () =>
-			view.findAll('button').filter((b) => b.text().startsWith('Add an answer'))
-		// Elsewhere first, then back to start the section.
-		editor.open(answerId('handoffs', 'A1', 'note'))
-		await flushPromises()
-		editor.open(answerId('deal', ONE_RECORD, 'owner'))
-		await flushPromises()
-		editor.draft.value = 'Нина'
-		await editor.save()
-		await flushPromises()
-		expect(empties()).toHaveLength(2)
+		expect(heads(view)).toEqual(['Кто отвечает'])
+		expect(offered(view)).toEqual(['Вид сбоя', 'Причина'])
 	})
 
 	it('takes the focus to its title when it collapses over an open answer', async () => {
@@ -2154,7 +2105,7 @@ describe('DocRecord', () => {
 		])
 	})
 
-	it('shows no group whose answers are all hidden', async () => {
+	it('heads the groups with answers shown, offering the rest under their names', () => {
 		withSections(
 			inGroups({
 				who: 'Передача',
@@ -2164,24 +2115,20 @@ describe('DocRecord', () => {
 				note: 'Заметки',
 			})
 		)
-		// Олег's handoff has no failure and no note: those answers hide.
+		// Олег's handoff has no failure and no note: those are offered.
 		const { view } = record('A2', { alone: true })
 		expect(view.findAll('h4').map((h) => h.text())).toEqual(['Передача'])
-		// Nor an empty block where they would be: the run is hidden whole.
-		expect(
-			view
-				.findAll<HTMLElement>('.doc-record-group')
-				.map((run) => run.element.hidden)
-		).toEqual([false, true, true])
-		await showAll(view)
-		expect(view.findAll('h4').map((h) => h.text())).toEqual([
-			'Передача',
+		const lines = view.findAll('.doc-record-more')
+		expect(lines.map((l) => l.text().split(':')[0])).toEqual([
 			'Сбой',
 			'Заметки',
 		])
+		expect(lines.map((l) => l.findAll('button').map((b) => b.text()))).toEqual(
+			[['Вид сбоя', 'Причина'], ['Заметка']]
+		)
 	})
 
-	it('shows a hidden run once one of its answers is opened from elsewhere', async () => {
+	it('heads a group once one of its answers is opened from elsewhere', async () => {
 		withSections(
 			inGroups({
 				who: 'Передача',
@@ -2192,19 +2139,14 @@ describe('DocRecord', () => {
 			})
 		)
 		const { view } = record('A2')
-		const hidden = () =>
-			view
-				.findAll<HTMLElement>('.doc-record-group')
-				.map((run) => run.element.hidden)
-		expect(hidden()).toEqual([false, true, true])
 		// As «In short» opens an answer: through the editor.
 		editor.open(answerId('handoffs', 'A2', 'note'))
 		await flushPromises()
-		expect(hidden()).toEqual([false, true, false])
 		expect(view.findAll('h4').map((h) => h.text())).toEqual([
 			'Передача',
 			'Заметки',
 		])
+		expect(offered(view)).toEqual(['Вид сбоя', 'Причина'])
 		expect(document.activeElement).toBe(view.get('textarea').element)
 	})
 
@@ -2223,9 +2165,11 @@ describe('DocRecord', () => {
 
 	// #961: on a phone the chips leave the title its width — they go up into
 	// a line over it, with the step (the CSS moves them by these classes).
-	it('puts its chips in a line over the title, the step with them', () => {
+	it('puts its chips in a line over the title, the step with them', async () => {
 		withSections({ ...handoffs(), chain: { who: 'what' } })
 		const chipped = record('A1', { step: 1 }).view
+		// Collapsed, the card counts its gaps on its title.
+		await toggle(chipped).trigger('click')
 		const over = chipped.get('.doc-record-over')
 		// After the heading, as before: read after the title.
 		expect(
@@ -2249,7 +2193,6 @@ describe('DocRecord', () => {
 	})
 })
 
-const LESSON = { number: 5, title: 'Передать работу', route: '/lesson/5' }
 /** The document the sections are in, as the page hands it down. */
 const PLACE: DocumentPlace = {
 	course: 'c',
@@ -2265,7 +2208,6 @@ function section(
 	props: Partial<{
 		next: boolean
 		hints: boolean
-		lesson: typeof LESSON | null
 		/** The page renders a change a moment after the store has it. */
 		lags: boolean
 	}> = {}
@@ -2286,7 +2228,6 @@ function section(
 					block: doc.blocks[i],
 					number: i + 1,
 					place: { ...PLACE, documentTitle: doc.title },
-					lesson: props.lesson === undefined ? LESSON : props.lesson,
 					next: props.next ?? false,
 					hints: props.hints ?? false,
 					editor,
@@ -2316,16 +2257,17 @@ describe('DocSection', () => {
 	const cards = (view: VueWrapper) => view.findAll('h3 > button')
 
 	// learning-services#975: the sheet reads clean. What the section is for
-	// is a hint; its lesson is in the contents, and at a section not started.
+	// is a hint, its lesson is in the contents, and no chip says how far it is.
 	it('heads the section with its number and title alone', () => {
 		withSections({ ...handoffs(), description: 'Кто кому что передаёт.' })
 		const { view } = section('handoffs')
 		expect(view.get('section').attributes('id')).toBe('section-handoffs')
 		expect(heading(view).text()).toBe('1 Передачи и сбои')
+		expect(heading(view).classes()).toContain('text-ink-gray-9')
 		expect(view.text()).not.toContain('Кто кому что передаёт.')
 		expect(view.findComponent(RouterLinkStub).exists()).toBe(false)
-		// A row is written, the server does not count it done: a draft.
-		expect(view.text()).toContain('draft')
+		// A row is written, the server does not count it done: no «draft».
+		expect(view.text()).not.toContain('draft')
 	})
 
 	it('says what it is for with the hints on', () => {
@@ -2569,84 +2511,107 @@ describe('DocSection', () => {
 	describe('not started', () => {
 		beforeEach(() => withSections(blankHandoffs(), blankDeal()))
 
-		const quiet = (view: VueWrapper) =>
-			view.findAll('p').find((p) => p.text().startsWith('Filled in lesson'))
+		/** A folded section's heading, the way to start it. */
+		const folded = (view: VueWrapper) =>
+			view.find('h2 > button.doc-section-fold')
 
-		it('is one quiet block that names its lesson, with an «empty» chip', () => {
-			const { view } = section('deal', { lesson: { ...LESSON, number: 12 } })
-			expect(quiet(view)?.text()).toBe('Filled in lesson 12 of the course.')
-			// The lesson a link from there, its title on hover.
-			const lesson = view.getComponent(RouterLinkStub)
-			expect(lesson.props('to')).toBe('/lesson/5')
-			expect(lesson.attributes('title')).toBe('Передать работу')
-			expect(view.text()).toContain('empty')
-			// No questions, no cards, no «Add record»: nothing to read yet.
-			expect(view.text()).not.toContain('Add an answer')
-			expect(view.text()).not.toContain('Add record')
+		it('folds to its quiet heading, a way to start it', () => {
+			const { view } = section('deal')
+			const way = folded(view)
+			expect(way.exists()).toBe(true)
+			expect(heading(view).text()).toBe('2 Договорённость')
+			expect(heading(view).classes()).toContain('text-ink-gray-6')
+			expect(way.attributes('title')).toBe('Start this section')
+			const [hint] = ids(way, 'aria-describedby')
+			expect(view.get(`#${hint}`).text()).toBe('Start this section')
+			// No questions, no lesson, no chip: the heading alone.
+			expect(view.find('.doc-answer-box').exists()).toBe(false)
+			expect(view.findComponent(RouterLinkStub).exists()).toBe(false)
+			expect(view.text()).not.toContain('empty')
 		})
 
-		it('says it is not started when its lesson is not known', () => {
-			const { view } = section('deal', { lesson: null })
-			expect(quiet(view)).toBeUndefined()
-			expect(view.text()).toContain('Nothing is written here yet.')
-		})
-
-		// learning-services#975: the student comes to the document from the
-		// chat; the page does not send them back there to start.
-		it('offers to start the next empty section, early the others', () => {
-			const next = section('deal', { next: true }).view
-			expect(next.findAll('button').map((b) => b.text())).toEqual([
-				'Ask the agent',
-				'Start',
-			])
-			const later = section('handoffs').view
-			expect(later.findAll('button').map((b) => b.text())).toEqual([
-				'Ask the agent',
-				'Start early',
-			])
-		})
-
-		it('opens a «one»’s first question by hand, its questions in view', async () => {
+		it('shows the next section’s questions at once, the first asking', () => {
 			const { view } = section('deal', { next: true })
-			await button(view, 'Start').trigger('click')
+			expect(folded(view).exists()).toBe(false)
+			expect(heading(view).classes()).toContain('text-ink-gray-6')
+			const owner = view.get(`#${answerBoxId(OWNER)} button`)
+			expect(owner.get('.doc-answer-question').text()).toBe('Кто отвечает')
+			expect(view.findAll('.doc-record-chip').map((b) => b.text())).toEqual([
+				'Вид сбоя',
+				'Причина',
+			])
+			// Nothing opens by itself: the student starts where they choose.
+			expect(view.find('textarea').exists()).toBe(false)
+			expect(view.text()).not.toContain('Start')
+		})
+
+		it('shows the next «many» with nothing written, and «Add record»', () => {
+			const { view } = section('handoffs', { next: true })
+			expect(folded(view).exists()).toBe(false)
+			expect(view.text()).toContain('Nothing is written here yet.')
+			expect(view.text()).toContain('Add record')
+		})
+
+		it('opens a folded «one» on its heading, its first question open', async () => {
+			const { view } = section('deal')
+			await folded(view).trigger('click')
 			await flushPromises()
 			expect(editor.editing.value).toBe(answerId('deal', ONE_RECORD, 'owner'))
 			expect(document.activeElement).toBe(view.get('textarea').element)
-			expect(quiet(view)).toBeUndefined()
-			const empties = view
-				.findAll('button')
-				.filter((b) => b.text().startsWith('Add an answer'))
-			expect(empties).toHaveLength(2)
+			expect(folded(view).exists()).toBe(false)
+			expect(view.findAll('.doc-record-chip').map((b) => b.text())).toEqual([
+				'Вид сбоя',
+				'Причина',
+			])
 		})
 
-		it('starts a «many» early with a record, its first question open', async () => {
+		it('starts a folded «many» with a record, its first question open', async () => {
 			const { view } = section('handoffs')
-			await button(view, 'Start early').trigger('click')
+			await folded(view).trigger('click')
 			await flushPromises()
 			expect(api.addRow).toHaveBeenCalledWith('handoffs', {})
 			expect(editor.editing.value).toBe(answerId('handoffs', 'N1', 'who'))
 			expect(document.activeElement).toBe(view.get('textarea').element)
 			// Blank, the row leaves the section empty; it stays open all the same.
-			expect(quiet(view)).toBeUndefined()
+			expect(folded(view).exists()).toBe(false)
 			expect(cards(view)).toHaveLength(1)
 		})
 
-		it('is quiet again in another document with the same section', async () => {
+		it('opens the first question always required, not the first one', async () => {
+			withSections(
+				blankHandoffs(),
+				deal({}),
+				{
+					...blankDeal(),
+					key: 'later',
+					columns: [
+						{ key: 'kind', title: 'Вид сбоя', required: false },
+						{ key: 'owner', title: 'Кто отвечает', required: true },
+					],
+				}
+			)
+			const { view } = section('later')
+			await folded(view).trigger('click')
+			await flushPromises()
+			expect(editor.editing.value).toBe(answerId('later', ONE_RECORD, 'owner'))
+		})
+
+		it('is folded again in another document with the same section', async () => {
 			withSections(handoffs(), blankDeal())
 			const { view } = section('handoffs')
-			expect(quiet(view)).toBeUndefined()
+			expect(folded(view).exists()).toBe(false)
 			// The page opens another document: no remount, the same keys.
 			api.showsOpened.value = false
 			withSections(blankHandoffs(), blankDeal())
 			api.showsOpened.value = true
 			await flushPromises()
-			expect(quiet(view)).toBeDefined()
+			expect(folded(view).exists()).toBe(true)
 		})
 
 		it('starts a «many» on the blank row it has rather than another', async () => {
 			withSections({ ...blankHandoffs(), items: [{ id: 'A3' }] }, blankDeal())
-			const { view } = section('handoffs', { next: true })
-			await button(view, 'Start').trigger('click')
+			const { view } = section('handoffs')
+			await folded(view).trigger('click')
 			await flushPromises()
 			expect(api.addRow).not.toHaveBeenCalled()
 			expect(editor.editing.value).toBe(answerId('handoffs', 'A3', 'who'))
@@ -2657,67 +2622,37 @@ describe('DocSection', () => {
 			// An undo, after the switch went off, opens the answer again.
 			editor.open(OWNER)
 			await flushPromises()
-			expect(quiet(view)).toBeUndefined()
+			expect(folded(view).exists()).toBe(false)
 			expect(view.find('textarea').exists()).toBe(true)
 		})
 
-		it('stays quiet when the editor keeps another answer open', async () => {
+		it('stays folded when the editor keeps another answer open', async () => {
 			withSections(blankHandoffs(), blankDeal(), {
 				...handoffs(),
 				key: 'other',
 			})
-			editor.open(answerId('other', 'A1', 'note'))
-			editor.draft.value = 'Пишет'
-			// The agent writes the same answer meanwhile: a conflict.
-			const doc = api.document.value!
-			api.document.value = {
-				...doc,
-				blocks: doc.blocks.map((b) =>
-					b.key === 'other' && b.rows === 'many'
-						? {
-								...b,
-								items: b.items.map((r) =>
-									r.id === 'A1' ? { ...r, note: 'Агент' } : r
-								),
-						  }
-						: b
-				),
-			}
+			inConflict('other', 'A1', 'note')
 			await flushPromises()
 			expect(editor.conflict.value).toBe('Агент')
-			const { view } = section('deal', { next: true })
-			await button(view, 'Start').trigger('click')
+			const { view } = section('deal')
+			await folded(view).trigger('click')
 			await flushPromises()
-			expect(quiet(view)).toBeDefined()
+			expect(folded(view).exists()).toBe(true)
 		})
 
 		it('adds no row to start while another answer is in conflict', async () => {
 			withSections(blankHandoffs(), { ...handoffs(), key: 'other' })
-			editor.open(answerId('other', 'A1', 'note'))
-			const doc = api.document.value!
-			api.document.value = {
-				...doc,
-				blocks: doc.blocks.map((b) =>
-					b.key === 'other' && b.rows === 'many'
-						? {
-								...b,
-								items: b.items.map((r) =>
-									r.id === 'A1' ? { ...r, note: 'Агент' } : r
-								),
-						  }
-						: b
-				),
-			}
+			inConflict('other', 'A1', 'note')
 			await flushPromises()
 			expect(editor.conflict.value).toBe('Агент')
-			const { view } = section('handoffs', { next: true })
+			const { view } = section('handoffs')
 			section('other')
-			const byHand = button(view, 'Start')
-			;(byHand.element as HTMLElement).focus()
-			await byHand.trigger('click')
+			const way = folded(view)
+			;(way.element as HTMLElement).focus()
+			await way.trigger('click')
 			await flushPromises()
 			expect(api.addRow).not.toHaveBeenCalled()
-			expect(quiet(view)).toBeDefined()
+			expect(folded(view).exists()).toBe(true)
 			expect(document.activeElement).toBe(
 				document.getElementById(answerFieldId(answerId('other', 'A1', 'note')))
 			)
@@ -2728,23 +2663,54 @@ describe('DocSection', () => {
 			inConflict('other', 'A1', 'note')
 			await flushPromises()
 			section('other')
-			const { view } = section('deal', { next: true })
-			const byHand = button(view, 'Start')
-			;(byHand.element as HTMLElement).focus()
-			await byHand.trigger('click')
+			const { view } = section('deal')
+			const way = folded(view)
+			;(way.element as HTMLElement).focus()
+			await way.trigger('click')
 			await flushPromises()
-			expect(quiet(view)).toBeDefined()
+			expect(folded(view).exists()).toBe(true)
 			expect(document.activeElement).toBe(
 				document.getElementById(answerFieldId(answerId('other', 'A1', 'note')))
 			)
 		})
 
-		it('stays quiet when the row could not be added', async () => {
+		it('keeps the focus as it folds or opens under the student', async () => {
+			const next = ref(true)
+			const Host = defineComponent({
+				setup: () => () =>
+					h(DocSection, {
+						block: api.document.value!.blocks[1],
+						number: 2,
+						place: PLACE,
+						next: next.value,
+						editor,
+						api,
+					}),
+			})
+			const view = mount(Host, {
+				attachTo: document.body,
+				global: { mocks: { __ }, stubs: { 'router-link': RouterLinkStub } },
+			})
+			mounted.push(view)
+			;(view.get(`#${answerBoxId(OWNER)} button`).element as HTMLElement).focus()
+			// The agent wrote further on: this one is no longer the next.
+			next.value = false
+			await flushPromises()
+			expect(document.activeElement).toBe(folded(view).element)
+			// And its turn again: the focus goes to its first answer.
+			next.value = true
+			await flushPromises()
+			expect(document.activeElement).toBe(
+				view.get(`#${answerBoxId(OWNER)} button`).element
+			)
+		})
+
+		it('stays folded when the row could not be added', async () => {
 			api.addRow.mockResolvedValue(null)
 			const { view } = section('handoffs')
-			await button(view, 'Start early').trigger('click')
+			await folded(view).trigger('click')
 			await flushPromises()
-			expect(quiet(view)).toBeDefined()
+			expect(folded(view).exists()).toBe(true)
 			expect(editor.editing.value).toBe(null)
 		})
 	})
