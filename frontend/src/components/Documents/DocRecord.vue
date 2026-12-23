@@ -353,6 +353,11 @@ const emit = defineEmits<{
 	discarded: [handle: { undo: () => boolean }]
 	/** «Ask the agent» about this record: the section copies the request. */
 	ask: []
+	/**
+	 * The deletion on its way, or refused: the section keeps the record as it
+	 * is laid out meanwhile, a remount would drop the deletion half way.
+	 */
+	removing: [on: boolean]
 }>()
 
 interface Answer {
@@ -737,6 +742,7 @@ let alive = true
 onBeforeUnmount(() => (alive = false))
 
 const removing = ref(false)
+watch(removing, (on) => emit('removing', on), { flush: 'sync' })
 
 /**
  * Deletes the row at once, with no question asked: the page offers «Return»

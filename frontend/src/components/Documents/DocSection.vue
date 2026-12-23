@@ -111,6 +111,7 @@
 						v-bind="recordProps(record)"
 						@removed="(entry) => onRemoved(record.id, entry)"
 						@discarded="(handle) => emit('discarded', handle)"
+						@removing="(on) => hold(record.id, on)"
 						@ask="ask(record)"
 					/>
 				</tbody>
@@ -128,6 +129,7 @@
 						v-bind="recordProps(record)"
 						@removed="(entry) => onRemoved(record.id, entry)"
 						@discarded="(handle) => emit('discarded', handle)"
+						@removing="(on) => hold(record.id, on)"
 						@ask="ask(record)"
 					/>
 				</div>
@@ -321,9 +323,58 @@ onMounted(() => (width.value = root.value?.clientWidth ?? 0))
 useResizeObserver(root, ([entry]) => {
 	width.value = entry.contentRect.width
 })
+// The records being deleted: until they are gone or refused, the section
+// keeps its layout. The record changes hands from a row to a card, and the
+// one left would drop the deletion waiting for a write to land.
+const leaving = ref<ReadonlySet<string>>(new Set())
+function hold(id: string, on: boolean) {
+	const next = new Set(leaving.value)
+	if (on) next.add(id)
+	else next.delete(id)
+	leaving.value = next
+}
+const wide = ref(false)
+watch(
+	() =>
+		records.value.some((r) => leaving.value.has(r.id))
+			? wide.value
+			: width.value >= TABLE_WIDTH,
+	(now) => (wide.value = now)
+)
 /** The table's columns; null where the records show as cards. */
-const table = computed(() =>
-	width.value >= TABLE_WIDTH ? tableColumns(props.block) : null
+const table = computed(() => (wide.value ? tableColumns(props.block) : null))
+
+// The control in focus goes with the row or the card it was in: the focus
+// comes to the same answer in the new layout, or to its record. An answer
+// open takes it into its field itself.
+let heldRecord: string | null = null
+let heldAnswer: string | null = null
+watch(
+	() => table.value === null,
+	() => {
+		const at = document.activeElement
+		const anchor = at?.closest('.doc-section-record')?.id
+		heldRecord =
+			records.value.find((r) => recordAnchor(props.block.key, r.id) === anchor)
+				?.id ?? null
+		heldAnswer = at?.closest('.doc-answer-box')?.id ?? null
+	},
+	{ flush: 'pre' }
+)
+watch(
+	() => table.value === null,
+	() => {
+		const record = heldRecord
+		if (record === null || !focusLost()) return
+		if (heldAnswer)
+			document
+				.getElementById(heldAnswer)
+				?.querySelector<HTMLElement>('button.doc-answer')
+				?.focus()
+		// Out of sight in a card collapsed, or no answer: the record's title.
+		if (focusLost()) cards.get(record)?.focus()
+	},
+	{ flush: 'post' }
 )
 
 // The section folds or unfolds under the student when the next one to fill
@@ -366,6 +417,7 @@ watch(
 		round++
 		unread.value = []
 		search.clear()
+		leaving.value = new Set()
 		// A row on its way to the last document holds nothing back here.
 		adding.value = false
 		addRun++

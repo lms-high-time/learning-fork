@@ -3712,34 +3712,78 @@ describe('DocSection as a table', () => {
 		expect(cell(view, 'N1', 'what').text()).toContain('Замеры')
 	})
 
-	it('keeps an open answer and its draft as the sheet narrows to cards', async () => {
+	describe('as the sheet narrows to cards', () => {
 		const jsdomOwn = globalThis.ResizeObserver
 		let report!: ResizeObserverCallback
-		globalThis.ResizeObserver = class {
-			constructor(callback: ResizeObserverCallback) {
-				report = callback
-			}
-			observe() {}
-			unobserve() {}
-			disconnect() {}
-		} as unknown as typeof ResizeObserver
-		try {
-			const { view } = section('handoffs')
-			await cell(view, 'A2', 'who').get('button').trigger('click')
-			await view.get('textarea').setValue('Черновик')
+		beforeEach(() => {
+			globalThis.ResizeObserver = class {
+				constructor(callback: ResizeObserverCallback) {
+					report = callback
+				}
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			} as unknown as typeof ResizeObserver
+		})
+		afterEach(() => {
+			if (jsdomOwn) globalThis.ResizeObserver = jsdomOwn
+			else Reflect.deleteProperty(globalThis, 'ResizeObserver')
+		})
+		async function resize(to: number) {
 			report(
-				[{ contentRect: { width: 400 } } as ResizeObserverEntry],
+				[{ contentRect: { width: to } } as ResizeObserverEntry],
 				{} as ResizeObserver
 			)
 			await flushPromises()
+		}
+
+		it('keeps an open answer and its draft', async () => {
+			const { view } = await wide('handoffs')
+			await cell(view, 'A2', 'who').get('button').trigger('click')
+			await view.get('textarea').setValue('Черновик')
+			await resize(400)
 			expect(view.find('table').exists()).toBe(false)
 			expect(field(view).value).toBe('Черновик')
 			expect(document.activeElement).toBe(field(view))
-		} finally {
-			if (jsdomOwn) globalThis.ResizeObserver = jsdomOwn
-			else Reflect.deleteProperty(globalThis, 'ResizeObserver')
-		}
+		})
+
+		it('keeps the focus on the answer, or on the title of its card', async () => {
+			const { view } = await wide('handoffs')
+			const focus = (el: Element) => (el as HTMLElement).focus()
+			focus(cell(view, 'A3', 'who').get('button').element)
+			await resize(400)
+			expect(document.activeElement).toBe(
+				cell(view, 'A3', 'who').get('button').element
+			)
+			await resize(760)
+			focus(view.get('[aria-label="Delete the record “Олег”"]').element)
+			await resize(400)
+			expect(document.activeElement).toBe(
+				view.get(`#${recordAnchor('handoffs', 'A2')} h3 > button`).element
+			)
+		})
+
+		it('lets a deletion under way end first', async () => {
+			let land!: (answer: Write) => void
+			api.setCell.mockReturnValue(new Promise((done) => (land = done)))
+			const { view } = await wide('handoffs')
+			await cell(view, 'A2', 'who').get('button').trigger('click')
+			await view.get('textarea').setValue('Ира')
+			await view
+				.get('[aria-label="Delete the record “Олег”"]')
+				.trigger('click')
+			await flushPromises()
+			await resize(400)
+			expect(view.find('table').exists()).toBe(true)
+			expect(api.deleteRow).not.toHaveBeenCalled()
+			land(taken)
+			await flushPromises()
+			expect(api.deleteRow).toHaveBeenCalledTimes(1)
+			expect(view.find('table').exists()).toBe(false)
+			expect(cards(view)).toHaveLength(2)
+		})
 	})
+	const cards = (view: VueWrapper) => view.findAll('h3 > button')
 })
 
 describe('DocOutline', () => {
