@@ -3820,8 +3820,8 @@ describe('DocOutline', () => {
 			'#section-later',
 		])
 		expect(sectionLinks(view).map((a) => a.text())).toEqual([
-			'1. Передачи и сбои, draft',
-			'2. Договорённость, done',
+			'1. Передачи и сбои, 2 records, draft',
+			'2. Договорённость, 1 of 1, done',
 			'3. Проверка, empty',
 		])
 		// «Done» is for a screen reader: in sight, the dot says it.
@@ -3834,7 +3834,7 @@ describe('DocOutline', () => {
 	it('marks the section of the lesson the student is on', () => {
 		const view = outlinePage('L4')
 		expect(link(view, '#section-deal').text()).toBe(
-			'2. Договорённость, now, done'
+			'2. Договорённость, now, 1 of 1, done'
 		)
 	})
 
@@ -3849,8 +3849,10 @@ describe('DocOutline', () => {
 		expect(link(view, '#section-later').attributes('title')).toBe(
 			'Lesson 9 · “Проверить”'
 		)
-		// Started, it says its state.
-		expect(link(view, '#section-deal').text()).toBe('2. Договорённость, done')
+		// Started, it says how much is written.
+		expect(link(view, '#section-deal').text()).toBe(
+			'2. Договорённость, 1 of 1, done'
+		)
 		expect(link(view, '#section-handoffs').attributes('title')).toBeUndefined()
 	})
 

@@ -61,9 +61,17 @@
 									<span v-if="item.now" class="text-p-xs text-ink-teal-8"
 										><span class="sr-only">, </span>{{ __('now') }}</span
 									>
+									<!-- Started, how much is written in it, its state the
+									dot's to say and a word for a screen reader. -->
+									<span
+										v-if="item.count"
+										class="whitespace-nowrap text-p-xs"
+										:class="WORD_CLASS[item.state]"
+										><span class="sr-only">, </span>{{ item.count }}</span
+									>
 									<span
 										:class="
-											item.now || item.state === 'done'
+											item.now || item.count
 												? 'sr-only'
 												: `text-p-xs ${WORD_CLASS[item.state]}`
 										"
@@ -106,6 +114,7 @@ import { reachAnchor } from '@/utils/reachAnchor'
 import { safeUrl } from '@/utils/safeUrl'
 import {
 	sectionAnchor,
+	sectionCount,
 	sectionState,
 	STATE_DOT,
 	type SectionState,
@@ -113,8 +122,8 @@ import {
 
 // The contents of the course document (learning-services#920, design §1):
 // its sections in the document's order — not by lesson, the document reads
-// as one — each with a dot for its state, «now» at the lesson the student
-// is on and, at one not started, the lesson that fills it. Not its records: a long section has a search of its own
+// as one — each with a dot for its state, how much is written in it
+// (`sectionCount`), «now» at the lesson the student is on and, at one not started, the lesson that fills it. Not its records: a long section has a search of its own
 // (learning-services#963). The section in view is the
 // current one (`aria-current`), as an `IntersectionObserver` sees the
 // sections' `section-<key>` elements; without one, none is marked.
@@ -169,6 +178,7 @@ const items = computed(() =>
 			number: i + 1,
 			title: block.title,
 			state,
+			count: sectionCount(block),
 			now: !!block.lesson && block.lesson === props.currentLesson,
 			word:
 				state === 'empty' && lesson

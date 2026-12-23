@@ -10,13 +10,14 @@ import {
 	isBlank,
 	isMany,
 	isMissing,
+	isRequired,
 	titleColumn,
 	type CellValue,
 	type DocBlock,
 	type DocColumn,
 	type DocumentData,
 } from '@/utils/documentTable'
-import { pluralMessage, type PluralForms } from '@/utils/plural'
+import { plural, pluralMessage, type PluralForms } from '@/utils/plural'
 import { searchExcerpt, searchText } from '@/utils/searchText'
 
 /** One record of a section: a row of a «many», the fields of a «one». */
@@ -362,6 +363,41 @@ export function sectionState(block: DocBlock): SectionState {
 	if (block.filled) return 'done'
 	const written = recordsOf(block).some((record) => isWritten(block, record))
 	return written ? 'draft' : 'empty'
+}
+
+const RECORDS: PluralForms = {
+	one: '{0} record',
+	few: '{0} records [few]',
+	many: '{0} records [many]',
+	other: '{0} records',
+}
+
+const STEPS: PluralForms = {
+	one: '{0} step',
+	few: '{0} steps [few]',
+	many: '{0} steps [many]',
+	other: '{0} steps',
+}
+
+/**
+ * How much is written in a section, for the contents (learning-services#975):
+ * a «many»'s records with something written, «steps» in a chain; a «one»'s
+ * required answers given, of those required now — the optional ones left out,
+ * so a section done reads «6 of 6». Every answer counts where the course
+ * requires none. Null for a section not started.
+ */
+export function sectionCount(block: DocBlock): string | null {
+	const written = recordsOf(block).filter((r) => isWritten(block, r))
+	if (!written.length) return null
+	if (isMany(block))
+		return plural(written.length, block.chain?.who ? STEPS : RECORDS)
+	const { values } = written[0]
+	const required = block.columns.filter((c) => isRequired(c, values))
+	const counted = required.length ? required : block.columns
+	return __('{0} of {1}').format(
+		String(counted.filter((c) => !isBlank(values[c.key])).length),
+		String(counted.length)
+	)
 }
 
 /** A section's mark in a list's bar and the contents: by its state. */

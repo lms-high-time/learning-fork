@@ -2029,6 +2029,16 @@ describe('«In short»', () => {
 		expect(document.querySelector('textarea')).toBeNull()
 	})
 
+	// learning-services#975: a list of things not decided says nothing.
+	it('is not on the page before any of its answers is given', async () => {
+		if (server.doc.blocks[0].rows === 'one')
+			server.doc.blocks[0].values.owner = ''
+		if (server.doc.blocks[1].rows === 'many') server.doc.blocks[1].items = []
+		await openPage()
+		expect(document.querySelector('#section-deal')).not.toBeNull()
+		expect(lead()).toBeNull()
+	})
+
 	it('opens an answer not decided yet where its record is started', async () => {
 		await openPage()
 		link(2).click()
