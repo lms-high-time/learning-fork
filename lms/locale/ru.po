@@ -12038,6 +12038,38 @@ msgstr "без ответа: {0}"
 msgid "{0}: {1}"
 msgstr "{0}: {1}"
 
+#: frontend/src/utils/documentView.ts
+msgid "{0} record"
+msgstr "{0} запись"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} records [few]"
+msgstr "{0} записи"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} records [many]"
+msgstr "{0} записей"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} records"
+msgstr "{0} записи"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} step"
+msgstr "{0} шаг"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} steps [few]"
+msgstr "{0} шага"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} steps [many]"
+msgstr "{0} шагов"
+
+#: frontend/src/utils/documentView.ts
+msgid "{0} steps"
+msgstr "{0} шага"
+
 #: frontend/src/components/Documents/DocRecord.vue
 msgid "Delete record"
 msgstr "Удалить запись"

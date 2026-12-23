@@ -857,7 +857,12 @@ async function markNewSeen() {
 // started is filled by its lesson, and the line leads to its heading, which
 // says so.
 
-const lead = computed(() => leadLines(doc.value))
+// Nothing answered yet, there is nothing to say in short: the page opens
+// with its sections (learning-services#975).
+const lead = computed(() => {
+	const lines = leadLines(doc.value)
+	return lines.some((line) => line.value) ? lines : []
+})
 
 async function openLead(place: LeadPlace, decided: boolean) {
 	if (place.many) sectionViews.get(place.block)?.reveal(place.record)

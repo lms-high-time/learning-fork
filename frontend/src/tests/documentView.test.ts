@@ -19,6 +19,7 @@ import {
 	questionGroups,
 	RECORDS_FOUND,
 	recordsOf,
+	sectionCount,
 	sectionState,
 	SHORT_ANSWER,
 	runIn,
@@ -662,5 +663,60 @@ describe('tableColumns', () => {
 		expect(sizes(13)).toBeNull()
 		expect(sizes(0)).toBeNull()
 		expect(tableColumns(block(3, 'one'))).toBeNull()
+	})
+})
+
+// learning-services#975: how much is written, for the contents.
+describe('sectionCount', () => {
+	const one = (
+		values: Record<string, string>,
+		required: DocColumn['required'][] = [true, true, false]
+	) =>
+		({
+			key: 'b',
+			title: 'B',
+			lesson: null,
+			rows: 'one',
+			columns: required.map((r, i) => ({
+				key: `c${i}`,
+				title: `C${i}`,
+				required: r,
+			})),
+			values,
+		} as unknown as DocBlock)
+
+	it('counts the records with something written, not the blank ones', () => {
+		expect(sectionCount(handoffs([]))).toBeNull()
+		expect(sectionCount(handoffs([{ id: 'a' }]))).toBeNull()
+		expect(
+			sectionCount(handoffs([{ id: 'a', handoff_fix: 'Письмо' }, { id: 'b' }]))
+		).toBe('1 record')
+	})
+
+	it('calls a chain’s records steps', () => {
+		const items = ['a', 'b'].map((id) => ({ id, handoff_step: 'Замеры' }))
+		expect(
+			sectionCount({ ...handoffs(items), chain: { who: 'handoff_owner' } })
+		).toBe('2 steps')
+	})
+
+	it('counts a «one»’s required answers, the optional ones left out', () => {
+		expect(sectionCount(one({}))).toBeNull()
+		expect(sectionCount(one({ c0: 'Да', c2: 'Ещё' }))).toBe('1 of 2')
+		expect(sectionCount(one({ c0: 'Да', c1: 'Нет' }))).toBe('2 of 2')
+	})
+
+	it('counts an answer required by another once that one is given', () => {
+		const rule = { if_column: 'c0' }
+		expect(sectionCount(one({ c1: 'Да' }, [false, true, rule]))).toBe('1 of 1')
+		expect(sectionCount(one({ c0: 'Да', c1: 'Да' }, [false, true, rule]))).toBe(
+			'1 of 2'
+		)
+	})
+
+	it('counts every answer where none is required', () => {
+		expect(sectionCount(one({ c1: 'Да' }, [false, false, false]))).toBe(
+			'1 of 3'
+		)
 	})
 })
