@@ -24,6 +24,7 @@ import {
 	runIn,
 	shortLabel,
 	stepNumbers,
+	tableColumns,
 } from '@/utils/documentView'
 
 // Modelled on the handoffs course: a «many» of handoffs, one of whose columns
@@ -620,5 +621,46 @@ describe('counts on a Russian page', () => {
 		expect(doneText({ done: 1, total: 3, segments: [] })).toBe(
 			'Готово 1 из 3 разделов'
 		)
+	})
+})
+
+// learning-services#975: how many questions share a column of the table.
+describe('tableColumns', () => {
+	const block = (count: number, rows: 'many' | 'one' = 'many') =>
+		({
+			key: 'b',
+			title: 'B',
+			lesson: null,
+			rows,
+			columns: Array.from({ length: count }, (_, i) => ({
+				key: `c${i}`,
+				title: `C${i}`,
+				required: false,
+			})),
+			...(rows === 'many' ? { items: [] } : { values: {} }),
+		} as unknown as DocBlock)
+	const sizes = (count: number) =>
+		tableColumns(block(count))?.map((cell) => cell.length) ?? null
+
+	it('gives a question its own column up to five, then shares them', () => {
+		expect(sizes(3)).toEqual([1, 1, 1])
+		expect(sizes(5)).toEqual([1, 1, 1, 1, 1])
+		expect(sizes(6)).toEqual([2, 2, 2])
+		expect(sizes(9)).toEqual([2, 2, 2, 2, 1])
+		expect(sizes(12)).toEqual([3, 3, 3, 3])
+	})
+
+	it('keeps the course order', () => {
+		expect(
+			tableColumns(block(8))!
+				.flat()
+				.map((c) => c.key)
+		).toEqual(block(8).columns.map((c) => c.key))
+	})
+
+	it('leaves records of more questions, and a «one», as they are', () => {
+		expect(sizes(13)).toBeNull()
+		expect(sizes(0)).toBeNull()
+		expect(tableColumns(block(3, 'one'))).toBeNull()
 	})
 })

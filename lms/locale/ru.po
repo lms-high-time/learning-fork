@@ -12043,6 +12043,14 @@ msgid "Delete record"
 msgstr "Удалить запись"
 
 #: frontend/src/components/Documents/DocRecord.vue
+msgid "Delete the record “{0}”"
+msgstr "Удалить запись «{0}»"
+
+#: frontend/src/components/Documents/DocSection.vue
+msgid "Actions with the record"
+msgstr "Действия с записью"
+
+#: frontend/src/components/Documents/DocRecord.vue
 msgid "Step {0}"
 msgstr "Шаг {0}"
 

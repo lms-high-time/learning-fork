@@ -1,5 +1,11 @@
 <template>
-	<div v-if="visible" :id="answerBoxId(id)" ref="root" class="doc-answer-box">
+	<div
+		v-if="visible"
+		:id="answerBoxId(id)"
+		ref="root"
+		class="doc-answer-box"
+		:class="{ 'is-cell': cell }"
+	>
 		<!-- Open, the field is labelled by the question it answers, in full;
 			read, the label starts the answer's paragraph (learning-services#975). -->
 		<p
@@ -32,7 +38,7 @@
 			>{{ note }}</span
 		>
 		<span
-			v-if="empty === 'name' && !filled && !editing"
+			v-if="empty !== 'ask' && !filled && !editing"
 			:id="questionId"
 			class="sr-only"
 			>{{ question }}</span
@@ -85,7 +91,11 @@
 				</div>
 			</div>
 
-			<div v-else class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+			<div
+				v-else
+				class="mt-2 flex flex-wrap items-center gap-y-2"
+				:class="cell ? 'gap-x-1' : 'gap-x-3'"
+			>
 				<button
 					type="button"
 					class="doc-answer-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
@@ -102,8 +112,9 @@
 				>
 					{{ __('Discard') }}
 				</button>
-				<!-- Keys are for a keyboard; a phone has neither Ctrl nor Esc. -->
-				<span class="hidden text-p-xs text-ink-gray-6 sm:inline">{{
+				<!-- Keys are for a keyboard; a phone has neither Ctrl nor Esc. A
+					cell has no room for the line. -->
+				<span v-if="!cell" class="hidden text-p-xs text-ink-gray-6 sm:inline">{{
 					__('Saved when you leave the field · Ctrl+Enter to save')
 				}}</span>
 			</div>
@@ -120,7 +131,8 @@
 			@click="start"
 		>
 			<span class="min-w-0 flex-1 whitespace-pre-line break-words"
-				><span class="doc-answer-runin">{{ lead }}</span
+				><span v-if="cell === 'headed'" class="sr-only">{{ lead }}</span
+				><span v-else class="doc-answer-runin">{{ lead }}</span
 				>{{ shown }}</span
 			>
 			<span v-if="saving" class="doc-answer-mark font-sans">{{
@@ -136,20 +148,26 @@
 			ref="answer"
 			type="button"
 			class="doc-answer doc-answer-serif doc-answer-text doc-answer-prompt"
-			:class="{ 'is-pending': empty === 'name', 'is-saving': saving }"
-			:title="empty === 'name' ? question : undefined"
+			:class="{
+				'is-pending': empty !== 'ask',
+				'is-blank': empty === 'blank',
+				'is-saving': saving,
+			}"
+			:title="empty === 'ask' ? undefined : question"
 			:aria-describedby="emptyDescribedBy"
 			:aria-disabled="saving || undefined"
 			@click="start"
 		>
-			<span v-if="empty === 'name'" class="min-w-0 flex-1 break-words">{{
+			<span v-if="empty !== 'ask'" class="min-w-0 flex-1 break-words">{{
 				label
 			}}</span>
 			<!-- A question with nothing past its label reads as a question
 				whole, not as a label over nothing. -->
 			<span v-else class="min-w-0 flex-1 break-words"
 				><template v-if="prompt.rest"
-					><span class="doc-answer-runin">{{ runIn(prompt.head) }}</span
+					><span :class="cell === 'headed' ? 'sr-only' : 'doc-answer-runin'">{{
+						runIn(prompt.head)
+					}}</span
 					><span class="doc-answer-question">{{
 						` ${prompt.rest}`
 					}}</span></template
@@ -201,7 +219,7 @@ import { usePointerPress } from '@/composables/usePointerPress'
 // page, conflicts with the agent, refused writes. This only shows the state
 // and turns keys and clicks into the editor's calls.
 
-export type EmptyMode = 'ask' | 'name' | 'hidden'
+export type EmptyMode = 'ask' | 'name' | 'blank' | 'hidden'
 
 const props = defineProps<{
 	/** The answer's id, `answerId(block, record, column)`. */
@@ -223,12 +241,21 @@ const props = defineProps<{
 	/**
 	 * How the answer shows while empty, by the record (learning-services#975):
 	 * `ask` — its label and question, the one to answer next or every one
-	 * with the hints on; `name` — its label alone; `hidden` — nothing, the
+	 * with the hints on; `name` — its label alone; `blank` — a table's cell
+	 * with nothing in it, its label showing as it is pointed at or focused;
+	 * `hidden` — nothing, the
 	 * record offers it in its «You can also write» line.
 	 */
 	empty: EmptyMode
 	/** Empty and optional, with the hints on: it says it can be skipped. */
 	skippable?: boolean
+	/**
+	 * Set in a table's cell (learning-services#975): `headed` — the column's
+	 * heading names the answer already; `named` — one more in the same cell,
+	 * its label before its text. Enter then goes on to the row's next answer,
+	 * Shift+Enter breaks the line.
+	 */
+	cell?: 'headed' | 'named'
 	/** Written by the agent since the student last looked. */
 	isNew: boolean
 	editor: AnswerEditor
@@ -239,7 +266,11 @@ const props = defineProps<{
  * back: the page offers the undo in one toast, so the answers do not each
  * show their own.
  */
-const emit = defineEmits<{ discarded: [handle: { undo: () => boolean }] }>()
+const emit = defineEmits<{
+	discarded: [handle: { undo: () => boolean }]
+	/** Enter in a table's cell: the row opens its next answer. */
+	next: []
+}>()
 
 const labelId = useId()
 const noteId = useId()
@@ -285,7 +316,7 @@ const aside = computed(() =>
 const emptyDescribedBy = computed(
 	() =>
 		[
-			props.empty === 'name' && questionId,
+			props.empty !== 'ask' && questionId,
 			props.required && noteId,
 			props.isNew && newId,
 		]
@@ -317,7 +348,9 @@ const draft = computed({
 const rows = computed(() => {
 	const text = draft.value
 	const breaks = (text.match(/\n/g) ?? []).length
-	return Math.max(3, Math.ceil(text.length / 48) + breaks + 1)
+	return props.cell
+		? Math.max(2, Math.ceil(text.length / 18) + breaks)
+		: Math.max(3, Math.ceil(text.length / 48) + breaks + 1)
 })
 
 /** The focused element left the page, and the focus with it. */
@@ -375,6 +408,14 @@ function onKeydown(event: KeyboardEvent) {
 	} else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 		event.preventDefault()
 		void props.editor.save()
+	} else if (
+		props.cell &&
+		event.key === 'Enter' &&
+		!event.shiftKey &&
+		event.target === input.value
+	) {
+		event.preventDefault()
+		emit('next')
 	}
 }
 
@@ -633,6 +674,52 @@ onMounted(() => {
 	border-radius: 0.5rem;
 	font-size: 0.875rem;
 	font-weight: 500;
+}
+
+/* In a table's cell: the page's text face, smaller, the lines short. */
+.is-cell .doc-answer-text {
+	font-family: inherit;
+	font-size: 0.875rem;
+	line-height: 1.3125rem;
+}
+
+.is-cell .doc-answer-runin {
+	font-weight: 400;
+	color: var(--ink-gray-6);
+}
+
+/* What the record goes by: the row's first answer. */
+.is-cell.is-title .doc-answer {
+	font-weight: 500;
+}
+
+.is-cell .doc-answer-label {
+	font-size: 0.8125rem;
+	overflow-wrap: anywhere;
+}
+
+.is-cell .doc-answer-field {
+	min-height: 3.5rem;
+}
+
+.is-cell .doc-answer-control {
+	min-height: 2.25rem;
+	padding: 0 0.625rem;
+	font-size: 0.8125rem;
+}
+
+/* A cell with nothing in it: its label is there for the pointer, the
+   keyboard and a screen reader, not for the eye reading the table. */
+.doc-answer.is-blank > span:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 0;
+}
+
+.doc-answer.is-blank:hover > span,
+.doc-answer.is-blank:focus-visible > span {
+	opacity: 1;
 }
 
 .doc-answer:focus-visible,

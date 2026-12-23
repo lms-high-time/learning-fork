@@ -22,7 +22,7 @@ import type {
 	ManyBlock,
 	OneBlock,
 } from '@/utils/documentTable'
-import { ONE_RECORD, recordsOf } from '@/utils/documentView'
+import { ONE_RECORD, recordAnchor, recordsOf } from '@/utils/documentView'
 import {
 	answerBoxId,
 	answerFieldId,
@@ -3559,6 +3559,232 @@ function outlinePage(
 	mounted.push(view)
 	return Object.assign(view, { open, onUpdate })
 }
+
+// learning-services#975: on a wide sheet a section's records are a table.
+describe('DocSection as a table', () => {
+	const at = (row: string, column: string) =>
+		answerId('handoffs', row, column)
+	const cell = (view: VueWrapper, row: string, column: string) =>
+		view.get(`#${answerBoxId(at(row, column))}`)
+	const rows = (view: VueWrapper) => view.findAll('tbody > tr')
+	const heads = (view: VueWrapper) =>
+		view.findAll('thead th').map((th) => th.text())
+	/** Rendered once the section has read its width. */
+	async function wide(...args: Parameters<typeof section>) {
+		const shown = section(...args)
+		await flushPromises()
+		return shown
+	}
+	let width: ReturnType<typeof vi.spyOn>
+
+	beforeEach(() => {
+		width = vi.spyOn(Element.prototype, 'clientWidth', 'get')
+		width.mockReturnValue(760)
+		withSections(handoffs(), deal({ owner: 'Марина', kind: 'Сбой', cause: '' }))
+	})
+
+	it('gives each record a row and each question a column', async () => {
+		const { view } = await wide('handoffs')
+		expect(rows(view)).toHaveLength(3)
+		expect(view.find('h3').exists()).toBe(false)
+		expect(heads(view)).toHaveLength(HANDOFF_COLUMNS.length + 1)
+		expect(rows(view)[0].attributes('id')).toBe(recordAnchor('handoffs', 'A1'))
+		// The heading names the answer: the cell shows its text alone.
+		expect(cell(view, 'A1', 'who').find('.doc-answer-runin').exists()).toBe(
+			false
+		)
+	})
+
+	it('keeps cards on a narrow sheet, and answers of a «one» as they are', async () => {
+		width.mockReturnValue(639)
+		expect((await wide('handoffs')).view.find('table').exists()).toBe(false)
+		width.mockReturnValue(760)
+		expect((await wide('deal')).view.find('table').exists()).toBe(false)
+	})
+
+	it('has no table over no records', async () => {
+		withSections(blankHandoffs())
+		const { view } = await wide('handoffs', { next: true })
+		expect(view.find('table').exists()).toBe(false)
+	})
+
+	it('names an empty cell to a screen reader, its question a hint', async () => {
+		const { view } = await wide('handoffs')
+		const blank = cell(view, 'A2', 'note').get('button')
+		expect(blank.classes()).toContain('is-blank')
+		expect(blank.attributes('title')).toBe(HANDOFF_COLUMNS[4].title)
+		expect(view.find('.doc-answer-question').exists()).toBe(false)
+		expect(view.find('.doc-record-chip').exists()).toBe(false)
+	})
+
+	it('asks in every empty cell with the hints on', async () => {
+		const { view } = await wide('handoffs', { hints: true })
+		expect(cell(view, 'A3', 'who').find('.doc-answer-question').exists()).toBe(
+			true
+		)
+		expect(view.find('.is-blank').exists()).toBe(false)
+		// The column's heading has the label already: read out, not shown twice.
+		expect(cell(view, 'A2', 'what').text()).toContain('Смета')
+		expect(cell(view, 'A3', 'what').get('.sr-only').text()).toBe(
+			'Что передаёт.'
+		)
+	})
+
+	it('goes on to the next answer of the row on Enter, saving this one', async () => {
+		optimisticCells()
+		const { view } = await wide('handoffs')
+		await cell(view, 'A2', 'who').get('button').trigger('click')
+		await view.get('textarea').setValue('Олег и Ира')
+		await key(field(view), { key: 'Enter' })
+		await flushPromises()
+		expect(editor.editing.value).toBe(at('A2', 'what'))
+		expect(document.activeElement).toBe(field(view))
+		expect(api.setCell).toHaveBeenCalledWith(
+			'handoffs',
+			expect.objectContaining({ id: 'A2' }),
+			'who',
+			'Олег и Ира'
+		)
+	})
+
+	it('saves and closes on Enter in the last answer, the focus back on it', async () => {
+		optimisticCells()
+		const { view } = await wide('handoffs')
+		await cell(view, 'A2', 'note').get('button').trigger('click')
+		await view.get('textarea').setValue('Пишет')
+		await key(field(view), { key: 'Enter' })
+		await flushPromises()
+		expect(editor.editing.value).toBeNull()
+		expect(api.setCell).toHaveBeenCalledTimes(1)
+		expect(document.activeElement).toBe(
+			cell(view, 'A2', 'note').get('button').element
+		)
+	})
+
+	it('leaves Shift+Enter and an input method their Enter', async () => {
+		const { view } = await wide('handoffs')
+		await cell(view, 'A2', 'who').get('button').trigger('click')
+		await key(field(view), { key: 'Enter', shiftKey: true })
+		await key(field(view), { key: 'Enter', isComposing: true })
+		expect(editor.editing.value).toBe(at('A2', 'who'))
+	})
+
+	it('stays on an answer in conflict with the agent on Enter', async () => {
+		const { view } = await wide('handoffs')
+		inConflict('handoffs', 'A1', 'what')
+		await flushPromises()
+		await key(field(view), { key: 'Enter' })
+		expect(editor.editing.value).toBe(at('A1', 'what'))
+		expect(api.setCell).not.toHaveBeenCalled()
+	})
+
+	it('leaves Enter to a card, where it breaks the line', async () => {
+		width.mockReturnValue(400)
+		const { view } = await wide('handoffs')
+		editor.open(at('A2', 'who'))
+		await flushPromises()
+		await key(field(view), { key: 'Enter' })
+		expect(editor.editing.value).toBe(at('A2', 'who'))
+	})
+
+	it('adds a row and opens its first answer', async () => {
+		const { view } = await wide('handoffs')
+		await button(view, 'Add record').trigger('click')
+		await flushPromises()
+		expect(rows(view)).toHaveLength(4)
+		expect(editor.editing.value).toBe(at('N1', 'who'))
+		expect(document.activeElement).toBe(field(view))
+	})
+
+	it('deletes a row, hands the focus to the next one and returns it', async () => {
+		const { view, removed } = await wide('handoffs')
+		const bin = view.get('[aria-label="Delete the record “Марина”"]')
+		;(bin.element as HTMLElement).focus()
+		await bin.trigger('click')
+		await flushPromises()
+		expect(rows(view)).toHaveLength(2)
+		expect(document.activeElement).toBe(
+			cell(view, 'A2', 'who').get('button').element
+		)
+		expect(await removed.mock.calls[0][0].restore()).toBe(true)
+		await flushPromises()
+		expect(rows(view)).toHaveLength(3)
+		expect(cell(view, 'N1', 'what').text()).toContain('Замеры')
+	})
+
+	describe('as the sheet narrows to cards', () => {
+		const jsdomOwn = globalThis.ResizeObserver
+		let report!: ResizeObserverCallback
+		beforeEach(() => {
+			globalThis.ResizeObserver = class {
+				constructor(callback: ResizeObserverCallback) {
+					report = callback
+				}
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			} as unknown as typeof ResizeObserver
+		})
+		afterEach(() => {
+			if (jsdomOwn) globalThis.ResizeObserver = jsdomOwn
+			else Reflect.deleteProperty(globalThis, 'ResizeObserver')
+		})
+		async function resize(to: number) {
+			report(
+				[{ contentRect: { width: to } } as ResizeObserverEntry],
+				{} as ResizeObserver
+			)
+			await flushPromises()
+		}
+
+		it('keeps an open answer and its draft', async () => {
+			const { view } = await wide('handoffs')
+			await cell(view, 'A2', 'who').get('button').trigger('click')
+			await view.get('textarea').setValue('Черновик')
+			await resize(400)
+			expect(view.find('table').exists()).toBe(false)
+			expect(field(view).value).toBe('Черновик')
+			expect(document.activeElement).toBe(field(view))
+		})
+
+		it('keeps the focus on the answer, or on the title of its card', async () => {
+			const { view } = await wide('handoffs')
+			const focus = (el: Element) => (el as HTMLElement).focus()
+			focus(cell(view, 'A3', 'who').get('button').element)
+			await resize(400)
+			expect(document.activeElement).toBe(
+				cell(view, 'A3', 'who').get('button').element
+			)
+			await resize(760)
+			focus(view.get('[aria-label="Delete the record “Олег”"]').element)
+			await resize(400)
+			expect(document.activeElement).toBe(
+				view.get(`#${recordAnchor('handoffs', 'A2')} h3 > button`).element
+			)
+		})
+
+		it('lets a deletion under way end first', async () => {
+			let land!: (answer: Write) => void
+			api.setCell.mockReturnValue(new Promise((done) => (land = done)))
+			const { view } = await wide('handoffs')
+			await cell(view, 'A2', 'who').get('button').trigger('click')
+			await view.get('textarea').setValue('Ира')
+			await view
+				.get('[aria-label="Delete the record “Олег”"]')
+				.trigger('click')
+			await flushPromises()
+			await resize(400)
+			expect(view.find('table').exists()).toBe(true)
+			expect(api.deleteRow).not.toHaveBeenCalled()
+			land(taken)
+			await flushPromises()
+			expect(api.deleteRow).toHaveBeenCalledTimes(1)
+			expect(view.find('table').exists()).toBe(false)
+			expect(cards(view)).toHaveLength(2)
+		})
+	})
+	const cards = (view: VueWrapper) => view.findAll('h3 > button')
+})
 
 describe('DocOutline', () => {
 	beforeEach(() => {
