@@ -75,32 +75,63 @@
 				:count="search.count.value"
 				:heading="headingId"
 			/>
-			<!-- Hidden rather than unmounted: a card keeps what is open in it,
-				and one opened from elsewhere shows with its answer. -->
-			<div
-				v-for="record in records"
-				:id="many ? recordAnchor(block.key, record.id) : undefined"
-				:key="record.id"
-				class="doc-section-record"
-				:hidden="!search.shows(record.id) || undefined"
+			<!-- Side by side on a wide sheet, a record a row (learning-services#975);
+				cards on a phone, and for records of too many questions. Hidden
+				rather than unmounted: a record keeps what is open in it, and one
+				opened from elsewhere shows with its answer. -->
+			<table
+				v-if="table && records.length"
+				class="doc-section-table"
+				:aria-labelledby="headingId"
 			>
-				<DocRecord
-					:ref="(card) => keep(record.id, card)"
-					:block="block"
-					:record="record"
-					:editor="editor"
-					:api="api"
-					:alone="records.length === 1"
-					:step="steps.get(record.id) ?? null"
-					:groups="groups"
-					:marked="marked"
-					:needle="search.needle.value"
-					:hints="hints"
-					@removed="(entry) => onRemoved(record.id, entry)"
-					@discarded="(handle) => emit('discarded', handle)"
-					@ask="ask(record)"
-				/>
-			</div>
+				<thead :hidden="search.count.value === 0 || undefined">
+					<tr>
+						<th
+							v-for="cell in table"
+							:key="cell[0].key"
+							scope="col"
+							class="text-ink-gray-6"
+						>
+							{{ shortLabel(cell[0], block.columns) }}
+						</th>
+						<th scope="col" class="doc-section-actions">
+							<span class="sr-only">{{ __('Actions with the record') }}</span>
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					<DocRecord
+						v-for="record in records"
+						:id="recordAnchor(block.key, record.id)"
+						:key="record.id"
+						:ref="(row) => keep(record.id, row)"
+						class="doc-section-record"
+						:hidden="!search.shows(record.id) || undefined"
+						:table="table"
+						v-bind="recordProps(record)"
+						@removed="(entry) => onRemoved(record.id, entry)"
+						@discarded="(handle) => emit('discarded', handle)"
+						@ask="ask(record)"
+					/>
+				</tbody>
+			</table>
+			<template v-else>
+				<div
+					v-for="record in records"
+					:id="many ? recordAnchor(block.key, record.id) : undefined"
+					:key="record.id"
+					class="doc-section-record"
+					:hidden="!search.shows(record.id) || undefined"
+				>
+					<DocRecord
+						:ref="(card) => keep(record.id, card)"
+						v-bind="recordProps(record)"
+						@removed="(entry) => onRemoved(record.id, entry)"
+						@discarded="(handle) => emit('discarded', handle)"
+						@ask="ask(record)"
+					/>
+				</div>
+			</template>
 			<button
 				v-if="many"
 				ref="addButton"
@@ -147,7 +178,16 @@ export interface SectionRemoved extends RemovedRecord {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import {
+	computed,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	ref,
+	useId,
+	watch,
+} from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import DocRecord from '@/components/Documents/DocRecord.vue'
 import DocSearch from '@/components/Documents/DocSearch.vue'
 import {
@@ -166,7 +206,10 @@ import {
 	recordTitle,
 	sectionAnchor,
 	sectionState,
+	shortLabel,
 	stepNumbers,
+	TABLE_WIDTH,
+	tableColumns,
 	type DocRecord as RecordData,
 } from '@/utils/documentView'
 import {
@@ -270,6 +313,18 @@ const foldId = useId()
 const foldHint = __('Start this section')
 const root = ref<HTMLElement | null>(null)
 const foldButton = ref<HTMLButtonElement | null>(null)
+
+// The section's own width, not the window's: the contents take their side of
+// it. Read as it mounts, so the first paint is the table already.
+const width = ref(0)
+onMounted(() => (width.value = root.value?.clientWidth ?? 0))
+useResizeObserver(root, ([entry]) => {
+	width.value = entry.contentRect.width
+})
+/** The table's columns; null where the records show as cards. */
+const table = computed(() =>
+	width.value >= TABLE_WIDTH ? tableColumns(props.block) : null
+)
 
 // The section folds or unfolds under the student when the next one to fill
 // moves — the agent wrote into a section further on, or this one's turn
@@ -577,6 +632,19 @@ defineExpose({ reveal })
 
 /** The questions' groups, the same in every card: worked out once here. */
 const groups = computed(() => questionGroups(props.block.columns))
+/** What a record is given, a row of the table or a card. */
+const recordProps = (record: RecordData) => ({
+	block: props.block,
+	record,
+	editor: props.editor,
+	api: props.api,
+	alone: records.value.length === 1,
+	step: steps.value.get(record.id) ?? null,
+	groups: groups.value,
+	marked: props.marked,
+	needle: search.needle.value,
+	hints: props.hints,
+})
 /** Each card's «Step N», in a section the course marks as a chain. */
 const steps = computed(() => stepNumbers(props.block))
 
@@ -660,6 +728,31 @@ async function restore(
 
 .doc-section-record {
 	scroll-margin-top: 4.5rem;
+}
+
+/* Columns of one width: they stay put as an answer opens in one of them. */
+.doc-section-table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+	text-align: start;
+}
+
+.doc-section-table th {
+	padding-block: 0 0.5rem;
+	padding-inline: 0 0.875rem;
+	border-bottom: 1px solid var(--outline-gray-3);
+	font-size: 0.8125rem;
+	font-weight: 500;
+	line-height: 1.125rem;
+	text-align: start;
+	vertical-align: bottom;
+	overflow-wrap: break-word;
+}
+
+.doc-section-table .doc-section-actions {
+	width: 4rem;
+	padding: 0;
 }
 
 .doc-section-control {

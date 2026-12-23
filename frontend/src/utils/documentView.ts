@@ -178,6 +178,35 @@ export function pairedAnswers(texts: string[]): boolean[] {
 	return paired
 }
 
+/** The most columns a table of records has: past five, prose reads in slivers. */
+export const TABLE_COLUMNS = 5
+
+/**
+ * The most questions a section shown as a table asks of a record. A record of
+ * more — a course's agreement has 29 — is read as a card of its own.
+ */
+export const TABLE_QUESTIONS = 12
+
+/** The narrowest section, in pixels, whose records show as a table. */
+export const TABLE_WIDTH = 640
+
+/**
+ * The questions of a «many» section as the columns of its table
+ * (learning-services#975): each its own up to `TABLE_COLUMNS`, neighbours
+ * two or three to a column past that, in the course's order. Null for a
+ * section whose records stay cards.
+ */
+export function tableColumns(block: DocBlock): DocColumn[][] | null {
+	const { columns } = block
+	if (!isMany(block) || !columns.length || columns.length > TABLE_QUESTIONS)
+		return null
+	const size = Math.ceil(columns.length / TABLE_COLUMNS)
+	const cells: DocColumn[][] = []
+	for (let i = 0; i < columns.length; i += size)
+		cells.push(columns.slice(i, i + size))
+	return cells
+}
+
 /**
  * Each record's «Step N», by its id, in a section the course marks as a
  * chain (design §5.4): from 1, in record order. Empty for a section not

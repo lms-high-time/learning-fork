@@ -1,5 +1,65 @@
 <template>
+	<!-- A row of the section's table (learning-services#975): the same answers
+		and the same record, laid out in cells. -->
+	<tr v-if="cells" ref="root" class="doc-record-row">
+		<td
+			v-for="(cell, at) in cells"
+			:key="cell[0].id"
+			:inert="removing || undefined"
+			:class="{ 'opacity-60': removing }"
+		>
+			<span
+				v-if="step && !at"
+				class="mb-0.5 block text-p-xs font-medium text-ink-gray-6"
+				>{{ __('Step {0}').format(String(step)) }}</span
+			>
+			<div class="flex flex-col gap-1.5">
+				<DocAnswer
+					v-for="(answer, i) in cell"
+					:id="answer.id"
+					:key="answer.id"
+					:class="{ 'font-medium': !at && !i }"
+					:cell="i ? 'named' : 'headed'"
+					:label="answer.label"
+					:question="answer.column.title"
+					:value="answer.value"
+					:required="answer.required"
+					:condition="answer.condition"
+					:empty="answer.empty"
+					:skippable="answer.skippable"
+					:is-new="marked.has(answer.id)"
+					:editor="editor"
+					@discarded="(handle) => emit('discarded', handle)"
+					@next="openNext(answer.id)"
+				/>
+			</div>
+		</td>
+		<td class="doc-record-actions">
+			<button
+				type="button"
+				class="doc-record-tool text-ink-gray-6 hover:bg-surface-gray-2 hover:text-ink-gray-9"
+				:aria-label="__('Ask the agent about the record “{0}”').format(title)"
+				:title="__('Ask the agent')"
+				@click="emit('ask')"
+			>
+				<span class="lucide-bot size-4" aria-hidden="true" />
+			</button>
+			<button
+				ref="deleteButton"
+				type="button"
+				class="doc-record-tool text-ink-gray-6 hover:bg-surface-gray-2 hover:text-ink-gray-9"
+				:aria-label="__('Delete the record “{0}”').format(title)"
+				:title="__('Delete record')"
+				:aria-disabled="removing || undefined"
+				@mousedown.prevent
+				@click="remove"
+			>
+				<span class="lucide-trash-2 size-4" aria-hidden="true" />
+			</button>
+		</td>
+	</tr>
 	<div
+		v-else
 		ref="root"
 		:class="many ? 'doc-record-card border-outline-gray-2 bg-surface-base' : ''"
 	>
@@ -265,6 +325,11 @@ const props = withDefaults(
 		needle?: string
 		/** «Hints» on: every empty answer asks its question. */
 		hints?: boolean
+		/**
+		 * The columns of the section's table (`tableColumns`), when it shows
+		 * one: the record is its row then, not a card.
+		 */
+		table?: DocColumn[][] | null
 	}>(),
 	{
 		alone: false,
@@ -272,6 +337,7 @@ const props = withDefaults(
 		marked: () => new Set<string>(),
 		needle: '',
 		hints: false,
+		table: null,
 	}
 )
 
@@ -328,6 +394,7 @@ const nextGap = computed(() =>
 
 function emptyMode(column: DocColumn, required: boolean): EmptyMode {
 	if (props.hints) return 'ask'
+	if (props.table) return 'blank'
 	if (!required) return 'hidden'
 	return column === nextGap.value ? 'ask' : 'name'
 }
@@ -353,6 +420,29 @@ const answers = computed<Answer[]>(() =>
 		}
 	})
 )
+/** The answers by the table's cells; null for a card. */
+const cells = computed(
+	() =>
+		props.table
+			?.map((columns) => {
+				const keys = new Set(columns.map((c) => c.key))
+				return answers.value.filter((a) => keys.has(a.column.key))
+			})
+			.filter((cell) => cell.length) ?? null
+)
+
+/**
+ * Enter in a cell: the row's next answer opens, the one left being saved.
+ * After the last one, or when the next has a write in flight, it only saves.
+ */
+function openNext(id: string) {
+	const at = answers.value.findIndex((a) => a.id === id)
+	const next = answers.value[at + 1]
+	if (next && props.editor.open(next.id)) return
+	if (props.editor.conflict.value !== null) props.editor.toConflict()
+	else void props.editor.save()
+}
+
 const ids = computed(() => new Set(answers.value.map((a) => a.id)))
 // Collapsed, the card hides its answers' marks: its title carries one.
 const newHidden = computed(
@@ -489,6 +579,7 @@ const holds = computed(() => {
 
 const open = ref(
 	!many.value ||
+		!!props.table ||
 		props.alone ||
 		!written.value ||
 		missing.value.length > 0 ||
@@ -892,6 +983,34 @@ async function remove() {
 	cursor: progress;
 }
 
+/* A row of the table: hairlines between the rows, no box around a cell. */
+.doc-record-row > td {
+	padding-block: 0.625rem;
+	padding-inline: 0 0.875rem;
+	border-bottom: 1px solid var(--outline-gray-1);
+	vertical-align: top;
+}
+
+.doc-record-row > .doc-record-actions {
+	padding-inline-end: 0;
+	white-space: nowrap;
+}
+
+.doc-record-tool {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	margin-top: -0.25rem;
+	border-radius: 0.375rem;
+}
+
+.doc-record-tool[aria-disabled='true'] {
+	cursor: progress;
+}
+
+.doc-record-tool:focus-visible,
 .doc-record-toggle:focus-visible,
 .doc-record-ask:focus-visible,
 .doc-record-chip:focus-visible,
