@@ -125,6 +125,12 @@
 					:enrolled="Boolean(course.data.membership)"
 				/>
 
+				<!-- A student has them on a tab, with their own standing. -->
+				<CourseOutcomes
+					v-if="skills.length && !upcoming && !course.data.membership"
+					:skills="skills"
+				/>
+
 				<!-- An announced course shows what it will teach, not how: its
 				programme is still being built (learning-services#389). -->
 				<section v-if="upcoming" data-testid="course-announcement">
@@ -280,6 +286,7 @@ import type {
 import CourseCardOverlay from '@/components/CourseCardOverlay.vue'
 import CourseDocumentCard from '@/components/CourseDocumentCard.vue'
 import CourseOutline from '@/components/CourseOutline.vue'
+import CourseOutcomes from '@/components/CourseProgram/CourseOutcomes.vue'
 import CourseChapters from '@/components/CourseProgram/CourseChapters.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import CourseReviews from '@/components/CourseReviews.vue'
@@ -335,6 +342,8 @@ watch(
 // its slide, just without the topics. No lessons — the outline's own empty state.
 // The documents the course builds, from the same map (#340).
 const documents = computed(() => props.courseMap.data?.data?.documents ?? [])
+
+const skills = computed(() => props.courseMap.data?.data?.skills ?? [])
 
 // An announced course, for anyone not enrolled in it and not managing it:
 // Learning knows the flag before the map arrives, so the outline never

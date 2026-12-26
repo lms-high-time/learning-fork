@@ -6,17 +6,20 @@
 		<h1 class="text-4xl-semibold text-ink-gray-9">
 			{{ course.data.title }}
 		</h1>
-		<CourseCompetencies :competencies="competencies" />
+		<CourseSkillGroups v-if="skills?.length" :skills="skills" />
+		<CourseCompetencies v-else :competencies="competencies" />
 	</div>
 </template>
 
 <script setup lang="ts">
 import type { CourseDetails, Resource } from '@/types'
-import type { CourseCompetency } from '@/utils/courseProgram'
+import type { CourseCompetency, CourseSkill } from '@/utils/courseProgram'
 import CourseCompetencies from '@/components/CourseProgram/CourseCompetencies.vue'
+import CourseSkillGroups from '@/components/CourseProgram/CourseSkillGroups.vue'
 
 defineProps<{
 	course: Resource<CourseDetails | null>
 	competencies: CourseCompetency[]
+	skills?: CourseSkill[]
 }>()
 </script>
