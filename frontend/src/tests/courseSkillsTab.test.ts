@@ -285,6 +285,9 @@ describe('the course page tabs', () => {
 			tabKeys(await open({ skills, course: { membership: { name: 'm' } } }))
 		).toEqual(['overview', 'skills'])
 		expect(tabKeys(await open({ skills, viewer: AUTHOR }))).toContain('skills')
+		expect(
+			tabKeys(await open({ skills, competencies: [], viewer: AUTHOR }))
+		).toContain('skills')
 	})
 
 	it('gives a guest the same tabs as a learner', async () => {

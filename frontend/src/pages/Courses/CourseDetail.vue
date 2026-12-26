@@ -441,7 +441,7 @@ const skills = computed<CourseSkill[]>(() => courseMap.data?.data?.skills ?? [])
 const showSkills = computed<boolean>(() => {
 	const visitor = !course.data?.membership && !isAdmin.value
 	if (visitor && (course.data?.upcoming || skills.value.length)) return false
-	return competencies.value.length > 0
+	return competencies.value.length > 0 || skills.value.length > 0
 })
 
 // Header actions by tab. Enrolling and publishing also live on the overview,
