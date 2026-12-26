@@ -22,7 +22,7 @@ const __ = (message: string) => {
 	return {
 		format: (...args: unknown[]) =>
 			message.replace(/{(\d+)}/g, (match, number) =>
-				typeof args[number] !== 'undefined' ? String(args[number]) : match
+				typeof args[number] !== 'undefined' ? String(args[number]) : match,
 			),
 	}
 }
@@ -91,7 +91,7 @@ const guest: ProgramData = {
 				...lesson,
 				objectives: lesson.objectives.map(({ text }) => ({ text })),
 			})),
-		})
+		}),
 	),
 }
 
@@ -117,7 +117,7 @@ describe('CourseChapters', () => {
 		const chapters = wrapper.findAll('[data-testid="course-chapter"]')
 		expect(chapters).toHaveLength(2)
 		expect(
-			wrapper.findAll('[data-testid="chapter-count"]').map((c) => c.text())
+			wrapper.findAll('[data-testid="chapter-count"]').map((c) => c.text()),
 		).toEqual(['1 of 1', '0 of 2'])
 	})
 
@@ -128,7 +128,7 @@ describe('CourseChapters', () => {
 		expect(
 			wrapper
 				.findAll('[data-testid="course-lesson"]')
-				.map((l) => l.attributes('data-status'))
+				.map((l) => l.attributes('data-status')),
 		).toEqual(['completed', 'in-progress', 'next'])
 		expect(wrapper.text()).toContain('Up next')
 	})
@@ -138,12 +138,12 @@ describe('CourseChapters', () => {
 		const chapters = wrapper.findAll('[data-testid="course-chapter"]')
 		expect(chapters.map((c) => c.attributes('open'))).toEqual(['', undefined])
 		expect(
-			wrapper.findAll('[data-testid="chapter-count"]').map((c) => c.text())
+			wrapper.findAll('[data-testid="chapter-count"]').map((c) => c.text()),
 		).toEqual(['{0} lesson'.replace('{0}', '1'), '2 lessons'])
 		expect(
 			wrapper
 				.findAll('[data-testid="course-lesson"]')
-				.map((l) => l.attributes('data-status'))
+				.map((l) => l.attributes('data-status')),
 		).toEqual(['none', 'none', 'none'])
 		expect(wrapper.text()).not.toContain('covered')
 	})
@@ -163,11 +163,33 @@ describe('CourseChapters', () => {
 		])
 	})
 
-	it('keeps the lesson’s opening and topics under it', () => {
+	it('keeps the lesson’s opening under it, not its topics or sections', () => {
 		const wrapper = open(enrolled)
 		const first = wrapper.findAll('[data-testid="course-lesson"]')[0]
 		expect(first.text()).toContain('Зачем это вам')
-		expect(first.find('[data-testid="lesson-objectives"]').exists()).toBe(true)
+		expect(first.find('[data-testid="lesson-objectives"]').exists()).toBe(false)
+	})
+
+	// learning-services#1007
+	it('lists the lessons at once when every chapter holds one', () => {
+		const wrapper = open({
+			...guest,
+			chapters: guest.chapters.map((chapter) => ({
+				...chapter,
+				lessons: chapter.lessons.slice(0, 1),
+			})),
+		})
+		expect(wrapper.find('[data-testid="course-chapter"]').exists()).toBe(false)
+		expect(wrapper.findAll('[data-testid="course-lesson"]')).toHaveLength(2)
+		expect(wrapper.text()).not.toContain('chapters')
+		expect(
+			wrapper
+				.findAll('[data-testid="lesson-open"]')
+				.map((a) => a.attributes('href')),
+		).toEqual([
+			'/lms/courses/course-1/learn/1-1',
+			'/lms/courses/course-1/learn/2-1',
+		])
 	})
 
 	it('opens none once every chapter is passed', () => {
@@ -183,7 +205,7 @@ describe('CourseChapters', () => {
 		expect(
 			wrapper
 				.findAll('[data-testid="course-chapter"]')
-				.some((c) => c.attributes('open') === '')
+				.some((c) => c.attributes('open') === ''),
 		).toBe(false)
 	})
 

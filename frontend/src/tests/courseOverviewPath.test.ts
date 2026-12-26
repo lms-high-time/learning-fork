@@ -58,17 +58,17 @@ vi.mock('@/utils/', () => ({
 vi.mock('@/components/CourseCardOverlay.vue', () => stub('CourseCardOverlay'))
 vi.mock('@/components/CourseDocumentCard.vue', () => stub('CourseDocumentCard'))
 vi.mock('@/components/CourseOutline.vue', () =>
-	stub('CourseOutline', '<div data-testid="outline" />')
+	stub('CourseOutline', '<div data-testid="outline" />'),
 )
 vi.mock('@/components/SkeletonLoader.vue', () => stub('SkeletonLoader'))
 vi.mock('@/components/CourseReviews.vue', () =>
-	stub('CourseReviews', '<div data-testid="reviews" />')
+	stub('CourseReviews', '<div data-testid="reviews" />'),
 )
 vi.mock('@/components/CourseInstructors.vue', () => stub('CourseInstructors'))
 vi.mock('@/components/UserAvatar.vue', () => stub('UserAvatar'))
 vi.mock('@/components/RelatedCourses.vue', () => stub('RelatedCourses'))
 vi.mock('@/components/CourseProgram/CourseChapters.vue', () =>
-	stub('CourseChapters', '<div data-testid="course-chapters" />')
+	stub('CourseChapters', '<div data-testid="course-chapters" />'),
 )
 
 import { CourseOverviewHost } from './helpers/courseOverviewHost'
@@ -78,7 +78,7 @@ const __ = (message: string) => {
 	return {
 		format: (...args: unknown[]) =>
 			message.replace(/{(\d+)}/g, (match, number) =>
-				typeof args[number] !== 'undefined' ? String(args[number]) : match
+				typeof args[number] !== 'undefined' ? String(args[number]) : match,
 			),
 	}
 }
@@ -126,7 +126,7 @@ const program = (passed: boolean) => ({
 	},
 })
 
-const course = (membership: boolean) => ({
+const course = (membership: boolean, description?: string) => ({
 	data: {
 		name: 'c-1',
 		title: 'Курс',
@@ -134,14 +134,15 @@ const course = (membership: boolean) => ({
 		instructors: [],
 		short_introduction: 'Коротко',
 		description:
+			description ??
 			'<p>Опора — [patterns.sociocracy30.org](https://patterns.sociocracy30.org/), CC BY-SA.</p>',
 		membership: membership ? { name: 'm-1', progress: 0 } : null,
 	},
 })
 
-const open = async (membership: boolean) => {
+const open = async (membership: boolean, description?: string) => {
 	const wrapper = mount(CourseOverviewHost, {
-		props: { course: course(membership) as never },
+		props: { course: course(membership, description) as never },
 		global: {
 			provide: { $user: { data: { name: 'a@b.c' } } },
 			mocks: { __ },
@@ -171,7 +172,7 @@ describe('the course page (#636)', () => {
 		const wrapper = await open(false)
 		expect(wrapper.find('[data-testid="outline"]').exists()).toBe(false)
 		expect(
-			wrapper.find('[data-testid="course-program-loading"]').exists()
+			wrapper.find('[data-testid="course-program-loading"]').exists(),
 		).toBe(true)
 		answer(program(false))
 		await flushPromises()
@@ -183,7 +184,7 @@ describe('the course page (#636)', () => {
 		answer(null)
 		await flushPromises()
 		expect(
-			wrapper.find('[data-testid="course-program-loading"]').exists()
+			wrapper.find('[data-testid="course-program-loading"]').exists(),
 		).toBe(false)
 	})
 
@@ -207,7 +208,7 @@ describe('the course page (#636)', () => {
 		await flushPromises()
 		expect(wrapper.find('[data-testid="course-chapters"]').exists()).toBe(false)
 		expect(
-			wrapper.find('[data-testid="course-program-loading"]').exists()
+			wrapper.find('[data-testid="course-program-loading"]').exists(),
 		).toBe(true)
 		const card = wrapper.findAllComponents({ name: 'CourseCardOverlay' })[0]
 		expect(card.props('path')).toBeNull()
@@ -218,33 +219,50 @@ describe('the course page (#636)', () => {
 		maps[0].error = new Error('no app')
 		await flushPromises()
 		expect(
-			wrapper.find('[data-testid="course-program-loading"]').exists()
+			wrapper.find('[data-testid="course-program-loading"]').exists(),
 		).toBe(false)
 		expect(wrapper.text()).toContain('Course content')
 	})
 
 	it('turns a Markdown link in the description into a link', async () => {
 		const wrapper = await open(false)
-		const link = wrapper.get('[data-testid="course-about"] a')
+		const link = wrapper.get('[data-testid="course-about-first"] a')
 		expect(link.attributes('href')).toBe('https://patterns.sociocracy30.org/')
 		expect(link.text()).toBe('patterns.sociocracy30.org')
 		expect(wrapper.text()).not.toContain('](')
 	})
 
-	it('keeps «About» open and the student count for a visitor', async () => {
-		const wrapper = await open(false)
-		expect(wrapper.get('[data-testid="course-about"]').attributes('open')).toBe(
-			''
-		)
-		expect(wrapper.text()).toContain('4 students')
+	// learning-services#1007
+	it('puts a short description first for a visitor, a long one last', async () => {
+		const short = await open(false)
+		expect(short.find('[data-testid="course-about"]').exists()).toBe(false)
+		expect(short.text()).not.toContain('students')
+
+		const long = await open(false, 'Длинное описание курса. '.repeat(40))
+		expect(long.find('[data-testid="course-about-first"]').exists()).toBe(false)
+		expect(long.get('[data-testid="course-about"]').attributes('open')).toBe('')
 	})
 
-	it('folds «About» and drops the student count for a student', async () => {
-		const wrapper = await open(true)
+	it('keeps the paragraphs of a plain-text description', async () => {
+		const wrapper = await open(
+			false,
+			'Кому подойдёт.\n\n\nКак проходят\nзанятия.',
+		)
 		expect(
-			wrapper.get('[data-testid="course-about"]').attributes('open')
+			wrapper
+				.findAll('[data-testid="course-about-first"] p')
+				.map((p) => p.text()),
+		).toEqual(['Кому подойдёт.', 'Как проходят\nзанятия.'])
+	})
+
+	it('folds «About» for a student', async () => {
+		const wrapper = await open(true)
+		expect(wrapper.find('[data-testid="course-about-first"]').exists()).toBe(
+			false,
+		)
+		expect(
+			wrapper.get('[data-testid="course-about"]').attributes('open'),
 		).toBeUndefined()
-		expect(wrapper.text()).not.toContain('students')
 	})
 
 	it('hands the course card where the student is', async () => {

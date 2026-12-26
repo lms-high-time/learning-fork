@@ -135,7 +135,7 @@ describe('CourseOverview of an announced course', () => {
 		expect(
 			wrapper
 				.findAll('[data-testid="overlay"]')
-				.map((o) => o.attributes('data-notify'))
+				.map((o) => o.attributes('data-notify')),
 		).toContain('true')
 	})
 
@@ -145,7 +145,7 @@ describe('CourseOverview of an announced course', () => {
 		await flushPromises()
 
 		expect(
-			wrapper.find('[data-testid="course-announcement-loading"]').exists()
+			wrapper.find('[data-testid="course-announcement-loading"]').exists(),
 		).toBe(true)
 		expect(wrapper.text()).not.toContain('This course is coming soon.')
 		expect(wrapper.find('[data-testid="outline"]').exists()).toBe(false)
@@ -170,7 +170,8 @@ describe('CourseOverview of an announced course', () => {
 		await flushPromises()
 
 		expect(same.find('[data-testid="course-about"]').exists()).toBe(false)
-		expect(other.find('[data-testid="course-about"]').exists()).toBe(true)
+		expect(same.find('[data-testid="course-about-first"]').exists()).toBe(false)
+		expect(other.find('[data-testid="course-about-first"]').exists()).toBe(true)
 	})
 
 	it('subscribes a guest who came back from the login page', async () => {
@@ -193,7 +194,7 @@ describe('CourseOverview of an announced course', () => {
 			'lms_frappe_app.api.student.notify_when_released',
 			{
 				course: 'ops',
-			}
+			},
 		)
 		expect(replace).toHaveBeenCalledWith({ query: {} })
 		route.query = {}
@@ -210,7 +211,7 @@ describe('CourseOverview of an announced course', () => {
 		await flushPromises()
 
 		expect(wrapper.find('[data-testid="course-announcement"]').exists()).toBe(
-			false
+			false,
 		)
 	})
 
@@ -220,7 +221,7 @@ describe('CourseOverview of an announced course', () => {
 		await flushPromises()
 
 		expect(wrapper.find('[data-testid="course-announcement"]').exists()).toBe(
-			false
+			false,
 		)
 	})
 })
@@ -236,7 +237,7 @@ describe('CourseOverview for a tester', () => {
 		await flushPromises()
 
 		expect(wrapper.get('[data-testid="course-tester-note"]').text()).toContain(
-			'The course is not published yet'
+			'The course is not published yet',
 		)
 	})
 
@@ -246,7 +247,7 @@ describe('CourseOverview for a tester', () => {
 		await flushPromises()
 
 		expect(wrapper.find('[data-testid="course-tester-note"]').exists()).toBe(
-			false
+			false,
 		)
 	})
 })
@@ -308,12 +309,12 @@ describe('CourseCard of an announced course', () => {
 		expect(
 			mountCard({ upcoming: 1 })
 				.find('[data-testid="course-card-upcoming"]')
-				.exists()
+				.exists(),
 		).toBe(true)
 		expect(
 			mountCard({ upcoming: 0 })
 				.find('[data-testid="course-card-upcoming"]')
-				.exists()
+				.exists(),
 		).toBe(false)
 	})
 })
