@@ -74,6 +74,8 @@ const LEARNER_FILES: readonly string[] = [
 	'components/CourseProgram/CompetencyLevel.vue',
 	'components/CourseProgram/CourseChapters.vue',
 	'components/CourseProgram/CourseCompetencies.vue',
+	'components/CourseProgram/CourseOutcomes.vue',
+	'components/CourseProgram/CourseSkillGroups.vue',
 	'components/CourseProgram/LessonObjectives.vue',
 	// Lessons
 	'pages/Lesson.vue',

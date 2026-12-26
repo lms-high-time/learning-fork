@@ -287,7 +287,7 @@ import HeaderButton from '@/components/HeaderButton.vue'
 import { openFormRoute } from '@/composables/useFormRoute'
 import { safeUrl } from '@/utils/safeUrl'
 import { useCourseMap } from '@/composables/useCourseMap'
-import type { CourseCompetency } from '@/utils/courseProgram'
+import type { CourseCompetency, CourseSkill } from '@/utils/courseProgram'
 import type {
 	CourseDetails,
 	CourseInstructorInfo,
@@ -431,12 +431,17 @@ const competencies = computed<CourseCompetency[]>(
 	() => courseMap.data?.data?.competencies ?? []
 )
 
+const skills = computed<CourseSkill[]>(() => courseMap.data?.data?.skills ?? [])
+
 // An announced course shows what it will teach, not its skills: the same
 // viewers as the overview's announcement — not enrolled, not managing it.
+// A course with large skills shows them to a visitor on the overview itself:
+// the tab, with the skills the agent checks, is for whoever studies or runs
+// the course (learning-services#1007).
 const showSkills = computed<boolean>(() => {
-	const upcoming =
-		Boolean(course.data?.upcoming) && !course.data?.membership && !isAdmin.value
-	return !upcoming && competencies.value.length > 0
+	const visitor = !course.data?.membership && !isAdmin.value
+	if (visitor && (course.data?.upcoming || skills.value.length)) return false
+	return competencies.value.length > 0 || skills.value.length > 0
 })
 
 // Header actions by tab. Enrolling and publishing also live on the overview,
@@ -467,7 +472,7 @@ const tabs = computed<DetailTab[]>(() => [
 		icon: 'lucide-target',
 		when: showSkills.value,
 		flow: true,
-		props: { competencies: competencies.value },
+		props: { competencies: competencies.value, skills: skills.value },
 	},
 	{
 		key: 'dashboard',

@@ -141,11 +141,13 @@ const AUTHOR: Viewer = { name: 'author@example.com' }
 async function open({
 	course = {},
 	competencies = [skill],
+	skills,
 	viewer = LEARNER,
 	answer = true,
 }: {
 	course?: Record<string, unknown>
 	competencies?: unknown[]
+	skills?: unknown[]
 	viewer?: Viewer | null
 	answer?: boolean | 'error'
 } = {}) {
@@ -188,7 +190,7 @@ async function open({
 		await flushPromises()
 	} else if (answer) {
 		const map = resources['lms_frappe_app.api.public.course_map']
-		map.data = { data: { chapters: [], documents: [], competencies } }
+		map.data = { data: { chapters: [], documents: [], competencies, skills } }
 		map.fetched = true
 		await flushPromises()
 	}
@@ -270,6 +272,22 @@ describe('the course page tabs', () => {
 				.get('[data-testid="tabs"] li:nth-child(2)')
 				.attributes('data-skills')
 		).toBe(JSON.stringify([skill.key]))
+	})
+
+	// Large skills stand on the overview; the tab is for whoever studies or
+	// runs the course (learning-services#1007).
+	it('keeps the tab of a course with large skills for its students and authors', async () => {
+		const skills = [{ title: 'Назначать цену', text: '', parts: [skill] }]
+
+		expect(tabKeys(await open({ skills }))).toEqual([])
+		expect(tabKeys(await open({ skills, viewer: null }))).toEqual([])
+		expect(
+			tabKeys(await open({ skills, course: { membership: { name: 'm' } } }))
+		).toEqual(['overview', 'skills'])
+		expect(tabKeys(await open({ skills, viewer: AUTHOR }))).toContain('skills')
+		expect(
+			tabKeys(await open({ skills, competencies: [], viewer: AUTHOR }))
+		).toContain('skills')
 	})
 
 	it('gives a guest the same tabs as a learner', async () => {

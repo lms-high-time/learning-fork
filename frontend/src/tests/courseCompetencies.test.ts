@@ -9,7 +9,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
-import type { CourseCompetency, ProgramData } from '@/utils/courseProgram'
+import type {
+	CourseCompetency,
+	CourseSkill,
+	ProgramData,
+} from '@/utils/courseProgram'
 
 const mapData: { value: unknown } = { value: null }
 
@@ -83,6 +87,7 @@ vi.mock('@/components/CourseProgram/CourseChapters.vue', () => ({
 
 import { CourseOverviewHost } from './helpers/courseOverviewHost'
 import CourseCompetencies from '@/components/CourseProgram/CourseCompetencies.vue'
+import CourseSkillGroups from '@/components/CourseProgram/CourseSkillGroups.vue'
 
 const base = (key: string, title: string): CourseCompetency => ({
 	key,
@@ -117,11 +122,32 @@ const program = (list: CourseCompetency[]): ProgramData => ({
 	],
 })
 
-const mountOverview = () =>
+const skills: CourseSkill[] = [
+	{
+		title: 'Запускать проект',
+		text: 'Договариваетесь о цели и начинаете.',
+		parts: [
+			{
+				...base('sponsor', 'Выбор спонсора'),
+				target: 3,
+				status: 'level',
+				level: 3,
+			},
+			base('goal', 'Цель проекта'),
+		],
+	},
+]
+
+const mountOverview = (membership: unknown = null) =>
 	mount(CourseOverviewHost, {
 		props: {
 			course: reactive({
-				data: { name: 'course-1', title: 'Проекты', instructors: [] },
+				data: {
+					name: 'course-1',
+					title: 'Проекты',
+					instructors: [],
+					membership,
+				},
 			}) as never,
 		},
 		global: {
@@ -166,6 +192,47 @@ describe('the overview of a course with skills', () => {
 			documents[0].element.compareDocumentPosition(program_.element) &
 				Node.DOCUMENT_POSITION_FOLLOWING
 		).toBeTruthy()
+	})
+})
+
+// learning-services#1007
+describe('a course with large skills', () => {
+	it('shows a visitor the few on the overview, without the ones they are made of', async () => {
+		mapData.value = { data: { ...program(competencies), skills } }
+		const wrapper = mountOverview()
+		await flushPromises()
+
+		const block = wrapper.get('[data-testid="course-outcomes"]')
+		expect(block.get('h2').text()).toBe('After the course you will be able to')
+		expect(block.findAll('h3').map((h) => h.text())).toEqual([
+			'Запускать проект',
+		])
+		expect(block.text()).toContain('Договариваетесь о цели и начинаете.')
+		expect(wrapper.text()).not.toContain('Выбор спонсора')
+	})
+
+	it('leaves them to the tab for a student', async () => {
+		mapData.value = { data: { ...program(competencies), skills } }
+		const wrapper = mountOverview({ name: 'm-1' })
+		await flushPromises()
+
+		expect(wrapper.find('[data-testid="course-outcomes"]').exists()).toBe(false)
+	})
+
+	it('folds the parts, with the standing in each, under a skill on the tab', () => {
+		const wrapper = mount(CourseSkillGroups, {
+			props: { skills },
+			global: { mocks: { __: (s: string) => s } },
+		})
+
+		expect(wrapper.get('details').attributes('open')).toBeUndefined()
+		const parts = wrapper.findAll('[data-testid="course-skill-parts"] > li')
+		expect(parts).toHaveLength(2)
+		expect(parts[0].text()).toContain('Выбор спонсора')
+		expect(parts[0].text()).toContain('You apply it')
+		expect(parts[1].find('[data-testid="competency-level"]').exists()).toBe(
+			false
+		)
 	})
 })
 

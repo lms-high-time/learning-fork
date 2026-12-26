@@ -73,6 +73,16 @@ export type CourseCompetency = {
 	level?: number | null
 }
 
+/**
+ * A large skill the author wrote for the course page (learning-services#1007);
+ * its parts are the course's competencies, listed flat.
+ */
+export type CourseSkill = {
+	title: string
+	text: string
+	parts: CourseCompetency[]
+}
+
 export type ProgramLesson = {
 	id: string
 	number: number
@@ -110,6 +120,8 @@ export type ProgramData = {
 	/** Integrative competencies first, then base ones outside them; empty for a
 	 * course without the competency catalog. */
 	competencies?: CourseCompetency[]
+	/** The course's few large skills; empty or absent when its author wrote none. */
+	skills?: CourseSkill[]
 	/** An announced course (learning-services#389): no programme, only the
 	 * course objectives, and whether the viewer asked to hear of its release. */
 	upcoming?: boolean
@@ -129,14 +141,14 @@ export type LessonStatus =
 
 /** Every lesson in program order, each with its chapter's title and index. */
 export function flattenLessons(
-	chapters: ProgramChapter[],
+	chapters: ProgramChapter[]
 ): (ProgramLesson & { chapter: string; chapterIndex: number })[] {
 	return chapters.flatMap((chapter, chapterIndex) =>
 		chapter.lessons.map((lesson) => ({
 			...lesson,
 			chapter: chapter.title,
 			chapterIndex,
-		})),
+		}))
 	)
 }
 
@@ -148,7 +160,7 @@ export function flattenLessons(
  */
 export function lessonStatus(
 	lesson: ProgramLesson,
-	nextLesson: string | null | undefined,
+	nextLesson: string | null | undefined
 ): LessonStatus {
 	if (lesson.completed === undefined) return 'none'
 	if (lesson.completed) return 'completed'
@@ -182,7 +194,7 @@ export function coverage(objectives: ProgramObjective[]): number {
  * sends no counts to one.
  */
 export function chapterProgress(
-	chapter: ProgramChapter,
+	chapter: ProgramChapter
 ): { passed: number; total: number; done: boolean } | null {
 	if (chapter.status === undefined || chapter.lessons_total === undefined)
 		return null
@@ -200,15 +212,15 @@ export function chapterProgress(
  */
 export function openChapter(
 	chapters: ProgramChapter[],
-	nextLesson: string | null | undefined,
+	nextLesson: string | null | undefined
 ): number | null {
 	if (!chapters.length) return null
 	const enrolled = chapters.some((chapter) => chapter.status !== undefined)
 	if (!enrolled) return 0
 	const index = nextLesson
 		? chapters.findIndex((chapter) =>
-				chapter.lessons.some((lesson) => lesson.id === nextLesson),
-			)
+				chapter.lessons.some((lesson) => lesson.id === nextLesson)
+		  )
 		: -1
 	if (index >= 0) return index
 	// No next lesson named: the first chapter not passed yet, or none at all
@@ -249,7 +261,7 @@ export function coursePath(data: ProgramData): CoursePath | null {
 		started:
 			passed > 0 ||
 			lessons.some((lesson) =>
-				lesson.objectives.some((objective) => objective.status),
+				lesson.objectives.some((objective) => objective.status)
 			),
 	}
 }
