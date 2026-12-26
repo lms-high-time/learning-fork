@@ -22,7 +22,7 @@ const __ = (message: string) => {
 	return {
 		format: (...args: unknown[]) =>
 			message.replace(/{(\d+)}/g, (m, n) =>
-				args[Number(n)] === undefined ? m : String(args[Number(n)])
+				args[Number(n)] === undefined ? m : String(args[Number(n)]),
 			),
 	}
 }
@@ -75,7 +75,7 @@ describe('LessonBlocks', () => {
 			wrapper
 				.get('[data-testid="lesson-block-probability_scale"]')
 				.find('.lucide-circle-check')
-				.exists()
+				.exists(),
 		).toBe(false)
 	})
 
@@ -121,7 +121,7 @@ describe('LessonBlocks', () => {
 		expect(
 			page
 				.findAll('[data-testid="lesson-block-description"]')
-				.map((p) => p.text())
+				.map((p) => p.text()),
 		).toEqual(['Оценка каждого события'])
 		expect(page.find('.sr-only').exists()).toBe(false)
 	})
@@ -167,7 +167,7 @@ describe('CourseDocumentCard', () => {
 			global,
 		})
 		expect(wrapper.get('[data-testid="progress-text"]').text()).toBe(
-			'Done 2 of 5 sections'
+			'Done 2 of 5 sections',
 		)
 		// No sections from the server: the done ones first.
 		expect(states(wrapper)).toEqual(['done', 'done', 'empty', 'empty', 'empty'])
@@ -204,13 +204,13 @@ describe('CourseDocumentCard', () => {
 			global,
 		})
 		expect(wrapper.get('[data-testid="progress-text"]').text()).toBe(
-			'Done 1 of 3 sections'
+			'Done 1 of 3 sections',
 		)
 		expect(states(wrapper)).toEqual(['empty', 'done', 'empty'])
 		expect(
 			wrapper
 				.findAll('[data-testid="progress"] > span')
-				.map((s) => s.attributes('title'))
+				.map((s) => s.attributes('title')),
 		).toEqual(['Договорённости', 'Области решений', 'Как мы решаем'])
 	})
 
@@ -247,7 +247,7 @@ describe('CourseDocumentCard', () => {
 			global,
 		})
 		expect(wrapper.get('[data-testid="progress-text"]').text()).toBe(
-			'Done 1 of 3 sections, 1 in draft'
+			'Done 1 of 3 sections, 1 in draft',
 		)
 		expect(states(wrapper)).toEqual(['done', 'draft', 'empty'])
 	})
@@ -273,11 +273,11 @@ describe('CourseDocumentCard', () => {
 		expect(
 			card({ new_since_visit: 2 })
 				.get('[data-testid="course-document-news"]')
-				.text()
+				.text(),
 		).toBe('The agent added 2 answers')
 		for (const none of [{}, { new_since_visit: 0 }])
 			expect(
-				card(none).find('[data-testid="course-document-news"]').exists()
+				card(none).find('[data-testid="course-document-news"]').exists(),
 			).toBe(false)
 	})
 
@@ -306,7 +306,7 @@ describe('CourseDocumentCard', () => {
 			document.documentElement.lang = 'ru'
 			vi.stubGlobal('translatedMessages', catalogue)
 			vi.stubGlobal('__', (message: string) =>
-				__(catalogue[message] || message)
+				__(catalogue[message] || message),
 			)
 		})
 		afterEach(() => {
@@ -334,14 +334,14 @@ describe('CourseDocumentCard', () => {
 				})
 			const wrapper = card(4, 6)
 			expect(wrapper.get('[data-testid="progress-text"]').text()).toBe(
-				'Готово 4 из 6 разделов'
+				'Готово 4 из 6 разделов',
 			)
 			expect(wrapper.get('a').text()).toBe('Открыть документ')
 			expect(card(1, 1).get('[data-testid="progress-text"]').text()).toBe(
-				'Готово 1 из 1 раздела'
+				'Готово 1 из 1 раздела',
 			)
 			expect(card(1, 21).get('[data-testid="progress-text"]').text()).toBe(
-				'Готово 1 из 21 раздела'
+				'Готово 1 из 21 раздела',
 			)
 		})
 	})
@@ -353,167 +353,36 @@ describe('CourseDocumentCard', () => {
 				key: `k${index}`,
 				title,
 				...(filled ? { filled: filled[index] } : {}),
+			}),
+		)
+
+	// learning-services#1007
+	it('says what the document is for, and lists no sections', () => {
+		for (const enrolled of [false, true]) {
+			const wrapper = mount(CourseDocumentCard, {
+				props: {
+					documents: [
+						{
+							artifact: 'agreements_log',
+							title: 'Журнал',
+							purpose: 'Откройте, когда забыли, о чём договорились.',
+							blocks: sections(),
+						},
+					],
+					courseName: 'c1',
+					enrolled,
+				},
+				global,
 			})
-		)
-
-	it('lists the sections to a visitor, without marks', () => {
-		const wrapper = mount(CourseDocumentCard, {
-			props: {
-				documents: [
-					{ artifact: 'agreements_log', title: 'Журнал', blocks: sections() },
-				],
-				courseName: 'c1',
-				enrolled: false,
-			},
-			global,
-		})
-		const list = wrapper.get('[data-testid="course-document-sections"]')
-		expect(list.findAll('li').map((li) => li.text())).toEqual([
-			'Договорённости',
-			'Области решений',
-			'Как мы решаем',
-		])
-		expect(list.find('[data-filled]').exists()).toBe(false)
-		expect(list.find('.sr-only').exists()).toBe(false)
-		// A visitor has no document of their own to open yet.
-		expect(wrapper.find('a').exists()).toBe(false)
-		const caption = list.get(`#${list.get('ul').attributes('aria-labelledby')}`)
-		expect(caption.text()).toBe('Document sections')
+			expect(
+				wrapper.get('[data-testid="course-document-purpose"]').text(),
+			).toBe('Откройте, когда забыли, о чём договорились.')
+			expect(wrapper.text()).not.toContain('Области решений')
+			expect(wrapper.text()).not.toContain('on your own project')
+		}
 	})
 
-	it('marks the filled sections for a student', () => {
-		const wrapper = mount(CourseDocumentCard, {
-			props: {
-				documents: [
-					{
-						artifact: 'agreements_log',
-						title: 'Журнал',
-						blocks_total: 3,
-						blocks_filled: 1,
-						blocks: sections([true, false, false]),
-					},
-				],
-				courseName: 'c1',
-				enrolled: true,
-			},
-			global,
-		})
-		const items = wrapper.findAll('[data-testid="course-document-sections"] li')
-		expect(items.map((li) => li.attributes('data-filled'))).toEqual([
-			'true',
-			'false',
-			'false',
-		])
-		expect(items[0].get('.sr-only').text()).toContain('section filled')
-		expect(items[1].get('.sr-only').text()).toContain('not filled yet')
-		// The way into the document stays, under its sections.
-		expect(wrapper.find('a').exists()).toBe(true)
-	})
-
-	// learning-services#953: the list shows the states the bar above draws,
-	// a draft not as «not filled yet».
-	it('marks each section by the state the bar draws it with', () => {
-		const wrapper = mount(CourseDocumentCard, {
-			props: {
-				documents: [
-					{
-						artifact: 'agreements_log',
-						title: 'Журнал',
-						blocks_total: 3,
-						blocks_filled: 1,
-						blocks: [
-							{
-								key: 'a',
-								title: 'Договорённости',
-								filled: true,
-								state: 'done',
-							},
-							{ key: 'b', title: 'Области', filled: false, state: 'draft' },
-							{
-								key: 'c',
-								title: 'Как мы решаем',
-								filled: false,
-								state: 'empty',
-							},
-						],
-					},
-				],
-				courseName: 'c1',
-				enrolled: true,
-			},
-			global,
-		})
-		const items = wrapper.findAll('[data-testid="course-document-sections"] li')
-		expect(items.map((li) => li.attributes('data-state'))).toEqual(
-			states(wrapper)
-		)
-		expect(items.map((li) => li.attributes('data-state'))).toEqual([
-			'done',
-			'draft',
-			'empty',
-		])
-		expect(items.map((li) => li.get('.sr-only').text())).toEqual([
-			'— section filled',
-			'— draft',
-			'— not filled yet',
-		])
-		// Each by a mark of its own: the draft's is the bar's colour.
-		expect(items[0].find('.lucide-circle-check').exists()).toBe(true)
-		expect(items[1].find('.lucide-circle, .lucide-circle-check').exists()).toBe(
-			false
-		)
-		expect(items[1].find('.bg-surface-amber-5').exists()).toBe(true)
-		expect(
-			wrapper.find('[data-testid="progress"] > [data-state="draft"]').classes()
-		).toContain('bg-surface-amber-5')
-		expect(items[2].find('.lucide-circle').exists()).toBe(true)
-	})
-
-	it('reads a state it does not know by the fill', () => {
-		const wrapper = mount(CourseDocumentCard, {
-			props: {
-				documents: [
-					{
-						artifact: 'agreements_log',
-						title: 'Журнал',
-						blocks: [
-							{ key: 'a', title: 'Договорённости', filled: true, state: '?' },
-							{ key: 'b', title: 'Области', filled: false },
-						],
-					},
-				],
-				courseName: 'c1',
-				enrolled: true,
-			},
-			global,
-		})
-		const items = wrapper.findAll('[data-testid="course-document-sections"] li')
-		expect(items.map((li) => li.attributes('data-state'))).toEqual([
-			'done',
-			'empty',
-		])
-	})
-
-	// The page may count the viewer enrolled before the server does: no
-	// «not filled yet» it never said.
-	it('marks nothing for a student when the server sends no fill', () => {
-		const wrapper = mount(CourseDocumentCard, {
-			props: {
-				documents: [
-					{ artifact: 'agreements_log', title: 'Журнал', blocks: sections() },
-				],
-				courseName: 'c1',
-				enrolled: true,
-			},
-			global,
-		})
-		const list = wrapper.get('[data-testid="course-document-sections"]')
-		expect(list.findAll('li')).toHaveLength(3)
-		expect(list.find('[data-filled]').exists()).toBe(false)
-		expect(list.find('.sr-only').exists()).toBe(false)
-	})
-
-	it('keeps the card as it was when the server sends no sections', () => {
+	it('keeps to the title when the server sends no purpose', () => {
 		const wrapper = mount(CourseDocumentCard, {
 			props: {
 				documents: [{ artifact: 'agreements_log', title: 'Журнал' }],
@@ -522,8 +391,9 @@ describe('CourseDocumentCard', () => {
 			},
 			global,
 		})
+		expect(wrapper.text()).toContain('Журнал')
 		expect(
-			wrapper.find('[data-testid="course-document-sections"]').exists()
+			wrapper.find('[data-testid="course-document-purpose"]').exists(),
 		).toBe(false)
 	})
 
@@ -533,7 +403,7 @@ describe('CourseDocumentCard', () => {
 			global,
 		})
 		expect(wrapper.find('[data-testid="course-documents"]').exists()).toBe(
-			false
+			false,
 		)
 	})
 })

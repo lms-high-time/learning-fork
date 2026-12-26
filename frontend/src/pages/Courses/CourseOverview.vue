@@ -26,7 +26,7 @@
 								}}</span>
 							</router-link>
 							<span
-								v-if="hasRating || hasEnrollments || showAuthors"
+								v-if="hasRating || showAuthors"
 								class="lucide-dot size-5 text-ink-gray-7"
 							/>
 						</template>
@@ -39,22 +39,6 @@
 								<span v-if="course.data.rating_count">
 									({{ formatAmount(course.data.rating_count) }})
 								</span>
-							</div>
-							<span
-								v-if="hasEnrollments || showAuthors"
-								class="lucide-dot size-5 text-ink-gray-7"
-							/>
-						</template>
-						<template v-if="hasEnrollments">
-							<div class="flex items-center gap-1.5">
-								<span class="lucide-users-round size-4" />
-								<span>{{
-									plural(
-										course.data.enrollments,
-										STUDENTS,
-										formatAmount(course.data.enrollments)
-									)
-								}}</span>
 							</div>
 							<span
 								v-if="showAuthors"
@@ -119,6 +103,16 @@
 						<CourseCardOverlay :course="course" :notify="notify" :path="path" />
 					</div>
 				</section>
+
+				<!-- Whom the course suits and how it goes, before anything else about
+				it — when that is short; a student knows it already
+				(learning-services#1007). -->
+				<div
+					v-if="aboutFirst"
+					v-safe-html:rich="description"
+					data-testid="course-about-first"
+					class="ProseMirror prose prose-sm max-w-prose !whitespace-normal prose-a:text-ink-blue-7 prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2"
+				/>
 
 				<!-- What the course leaves you with, right after the task it helps
 				with and before how the work goes: the document is the course's
@@ -222,7 +216,9 @@
 				<!-- Open to a visitor deciding on the course; folded for a student,
 				who has decided (learning-services#636). -->
 				<details
-					v-if="course.data.description && !descriptionRepeatsIntro"
+					v-if="
+						course.data.description && !descriptionRepeatsIntro && !aboutFirst
+					"
 					:open="!course.data.membership"
 					data-testid="course-about"
 					class="group/about"
@@ -291,10 +287,14 @@ import CourseInstructors from '@/components/CourseInstructors.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import RelatedCourses from '@/components/RelatedCourses.vue'
 import { coursePath, type ProgramData } from '@/utils/courseProgram'
-import { markdownLinks } from '@/utils/markdownLinks'
+import {
+	descriptionHtml,
+	isShortDescription,
+	plainText,
+} from '@/utils/courseDescription'
 import { SHOW_COURSE_AUTHORS } from '@/utils/courseAuthors'
 import type { CourseMapResource } from '@/composables/useCourseMap'
-import { LESSONS, SECTIONS, STUDENTS, plural } from '@/utils/plural'
+import { LESSONS, SECTIONS, plural } from '@/utils/plural'
 
 const props = defineProps<{
 	course: Resource<CourseDetails | null>
@@ -356,12 +356,6 @@ const mapLoaded = computed<boolean>(() => Boolean(props.courseMap.data))
 // The meta line: a dot goes between items, so each item's dot shows only when
 // a later item does — hiding the author left one hanging (learning-services#396).
 const hasRating = computed<boolean>(() => Number(props.course.data?.rating) > 0)
-// A student has joined already: how many others did is the shop window's
-// (learning-services#636).
-const hasEnrollments = computed<boolean>(
-	() =>
-		Boolean(props.course.data?.enrollments) && !props.course.data?.membership
-)
 const showAuthors = computed<boolean>(
 	() => SHOW_COURSE_AUTHORS && Boolean(props.course.data?.instructors?.length)
 )
@@ -369,16 +363,19 @@ const isTester = computed<boolean>(() =>
 	Boolean(props.courseMap.data?.data?.tester)
 )
 
-const plainText = (html: string): string =>
-	html
-		.replace(/<[^>]*>/g, ' ')
-		.replace(/&nbsp;/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim()
 const descriptionRepeatsIntro = computed<boolean>(() => {
 	const intro = props.course.data?.short_introduction?.trim()
 	const description = props.course.data?.description
 	return Boolean(intro && description && plainText(description) === intro)
+})
+const aboutFirst = computed<boolean>(() => {
+	const description = props.course.data?.description
+	return Boolean(
+		description &&
+			!props.course.data?.membership &&
+			!descriptionRepeatsIntro.value &&
+			isShortDescription(description)
+	)
 })
 
 // A guest who asked to hear of the release comes back from the login page
@@ -433,7 +430,7 @@ const canReview = computed<boolean>(() => {
 // the text — never inside a tag, a link or code — and built as elements, not
 // strings; the sanitizer still sees the result.
 const description = computed<string>(() =>
-	markdownLinks(props.course.data?.description ?? '')
+	descriptionHtml(props.course.data?.description ?? '')
 )
 
 const outlineStats = computed(() => {

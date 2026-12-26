@@ -1,7 +1,7 @@
 <template>
 	<!-- The programme as a list of chapters, in place of the lesson map and the
 	slider: the course's shape at a glance, the student's chapter open and the
-	next lesson marked; a lesson's topics and document blocks open under it
+	next lesson marked; a lesson's opening and the way in open under it
 	(learning-services#636). -->
 	<section
 		data-testid="course-chapters"
@@ -13,7 +13,29 @@
 			</h2>
 			<span class="text-base text-ink-gray-6">{{ stats }}</span>
 		</div>
-		<ol class="divide-y divide-outline-gray-2 border-y border-outline-gray-2">
+		<!-- A chapter of one lesson is that lesson: two clicks opened one thought
+		twice (learning-services#1007). -->
+		<ol
+			v-if="flat"
+			class="border-y border-outline-gray-2 py-2"
+			data-testid="course-lessons-flat"
+		>
+			<li
+				v-for="(chapter, chapterIndex) in program.chapters"
+				:key="chapterIndex"
+			>
+				<ProgramLessonItem
+					:lesson="chapter.lessons[0]"
+					:status="statusOf(chapter.lessons[0])"
+					:number="chapterIndex + 1"
+					:lesson-href="lessonUrl(chapterIndex, 0)"
+				/>
+			</li>
+		</ol>
+		<ol
+			v-else
+			class="divide-y divide-outline-gray-2 border-y border-outline-gray-2"
+		>
 			<li
 				v-for="(chapter, chapterIndex) in program.chapters"
 				:key="chapterIndex"
@@ -80,102 +102,12 @@
 							v-for="(lesson, lessonIndex) in chapter.lessons"
 							:key="lesson.id"
 						>
-							<details
-								class="group/lesson"
-								data-testid="course-lesson"
-								:data-status="statusOf(lesson)"
-							>
-								<summary
-									class="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-gray-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
-								>
-									<span
-										class="flex size-5 shrink-0 items-center justify-center"
-										aria-hidden="true"
-									>
-										<span
-											v-if="statusOf(lesson) === 'completed'"
-											class="lucide-circle-check size-5 text-ink-green-6"
-										/>
-										<span
-											v-else-if="statusOf(lesson) === 'next'"
-											class="lucide-circle-arrow-right size-5 text-ink-blue-7"
-										/>
-										<span
-											v-else-if="statusOf(lesson) === 'in-progress'"
-											class="lucide-circle-dashed size-5 text-ink-blue-7"
-										/>
-										<span
-											v-else-if="statusOf(lesson) === 'ahead'"
-											class="lucide-circle size-5 text-ink-gray-4"
-										/>
-										<span
-											v-else
-											class="text-p-sm tabular-nums text-ink-gray-5"
-											>{{ lessonIndex + 1 }}</span
-										>
-									</span>
-									<span
-										class="min-w-0 flex-1 text-p-base"
-										:class="
-											statusOf(lesson) === 'next'
-												? 'font-semibold text-ink-gray-9'
-												: 'text-ink-gray-8'
-										"
-									>
-										{{ lesson.title }}
-										<span v-if="statusWord(lesson)" class="sr-only">
-											— {{ statusWord(lesson) }}</span
-										>
-									</span>
-									<span
-										v-if="statusOf(lesson) === 'next'"
-										class="shrink-0 rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-7"
-										aria-hidden="true"
-									>
-										{{ __('Up next') }}
-									</span>
-									<span
-										v-else-if="statusOf(lesson) === 'in-progress'"
-										class="shrink-0 text-p-xs text-ink-gray-6"
-										aria-hidden="true"
-									>
-										{{ __('Lesson in progress') }}
-									</span>
-									<span
-										class="lucide-chevron-down size-4 shrink-0 text-ink-gray-4 transition-transform group-open/lesson:rotate-180 motion-reduce:transition-none"
-										aria-hidden="true"
-									/>
-								</summary>
-								<div class="space-y-4 pb-4 pe-2 ps-10 pt-1">
-									<p
-										v-if="lesson.hook"
-										class="max-w-prose whitespace-pre-line text-p-base text-ink-gray-7"
-									>
-										{{ lesson.hook }}
-									</p>
-									<LessonObjectives
-										:objectives="lesson.objectives"
-										:showStatus="enrolled"
-									/>
-									<LessonBlocks
-										v-if="lesson.blocks?.length"
-										:blocks="lesson.blocks"
-										:courseName="courseName"
-										:linked="enrolled"
-									/>
-									<a
-										:href="safeUrl(lessonUrl(chapterIndex, lessonIndex))"
-										data-testid="lesson-open"
-										class="inline-flex min-h-11 items-center gap-1 text-p-base font-medium text-ink-blue-7 hover:underline"
-									>
-										{{ __('Open lesson') }}
-										<span
-											class="lucide-arrow-right size-4"
-											aria-hidden="true"
-										/>
-									</a>
-								</div>
-							</details>
+							<ProgramLessonItem
+								:lesson="lesson"
+								:status="statusOf(lesson)"
+								:number="lessonIndex + 1"
+								:lesson-href="lessonUrl(chapterIndex, lessonIndex)"
+							/>
 						</li>
 					</ol>
 				</details>
@@ -187,9 +119,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import LessonBlocks from '@/components/Documents/LessonBlocks.vue'
-import LessonObjectives from '@/components/CourseProgram/LessonObjectives.vue'
-import { safeUrl } from '@/utils/safeUrl'
+import ProgramLessonItem from '@/components/CourseProgram/ProgramLessonItem.vue'
 import { CHAPTERS, LESSONS, plural } from '@/utils/plural'
 import {
 	chapterProgress,
@@ -218,9 +148,14 @@ const lessonCount = computed(() =>
 		0
 	)
 )
+const flat = computed(
+	() =>
+		props.program.chapters.length > 1 &&
+		props.program.chapters.every((chapter) => chapter.lessons.length === 1)
+)
 const stats = computed(() =>
 	[
-		plural(props.program.chapters.length, CHAPTERS),
+		...(flat.value ? [] : [plural(props.program.chapters.length, CHAPTERS)]),
 		plural(lessonCount.value, LESSONS),
 	].join(' · ')
 )
@@ -269,19 +204,6 @@ const chapterMarkClass = (chapter: ProgramChapter, index: number): string => {
 
 const statusOf = (lesson: ProgramLesson): LessonStatus =>
 	lessonStatus(lesson, props.program.next_lesson)
-
-const statusWord = (lesson: ProgramLesson): string => {
-	switch (statusOf(lesson)) {
-		case 'completed':
-			return __('Lesson complete')
-		case 'in-progress':
-			return __('Lesson in progress')
-		case 'next':
-			return __('Up next')
-		default:
-			return ''
-	}
-}
 
 // The lesson page offers the way in, or a log-in or enrolment to someone who
 // cannot study yet.
