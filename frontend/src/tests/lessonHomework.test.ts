@@ -11,10 +11,7 @@ const resources: { reload: ReturnType<typeof vi.fn> }[] = []
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
 
 vi.mock('frappe-ui', () => ({
-	createResource: (config: {
-		url: string
-		makeParams?: () => unknown
-	}) => {
+	createResource: (config: { url: string; makeParams?: () => unknown }) => {
 		const resource = reactive({
 			data: null as unknown,
 			fetch: vi.fn(async () => {
@@ -141,7 +138,7 @@ const serverAnswers = (message: unknown, status = 200) =>
 		ok: status >= 200 && status < 300,
 		status,
 		json: async () => ({ message }),
-	}) as Response
+	} as Response)
 
 let fetchMock: ReturnType<typeof vi.spyOn>
 
@@ -497,7 +494,9 @@ describe('LessonHomework', () => {
 		answer({ homework: homework(), submission: submission() })
 		const wrapper = await mountBlock()
 		expect(
-			wrapper.find('[data-testid="homework-remove-F-1"]').attributes('aria-label')
+			wrapper
+				.find('[data-testid="homework-remove-F-1"]')
+				.attributes('aria-label')
 		).toBe('Detach protocol.pdf')
 	})
 
