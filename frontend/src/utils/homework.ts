@@ -372,3 +372,11 @@ export const isCurator = (user: CuratorFlags | null | undefined): boolean =>
 				user.is_moderator ||
 				user.is_system_manager)
 	)
+
+// How the course compiler opens the part an author wrote for a learner without
+// a case of their own (course-design, `ДОМАШКА_БЕЗ_ДЕЛА`). It replaces the
+// common line under the assignment (learning-services#1008).
+const NO_CASE_PART = 'Просто знакомитесь с методикой?'
+
+export const hasOwnNoCasePart = (description?: string | null): boolean =>
+	Boolean(description?.includes(NO_CASE_PART))

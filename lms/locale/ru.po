@@ -10705,6 +10705,18 @@ msgid "Could not subscribe"
 msgstr "Не удалось подписаться"
 
 #: frontend/src/pages/Courses/CourseOverview.vue
+msgid "No case of your own? You can take the course just to learn the method, working through ready-made examples."
+msgstr "Своего случая нет? Можно просто познакомиться с методикой: разберёте готовые примеры."
+
+#: frontend/src/components/Homework/LessonHomework.vue
+msgid "No case of your own? Use an example from the lesson, or skip this."
+msgstr "Нет своего случая? Сделайте задание на примере из урока или пропустите."
+
+#: frontend/src/components/Homework/LessonHomework.vue
+msgid "No case of your own? Use an example from the lesson."
+msgstr "Нет своего случая? Сделайте задание на примере из урока."
+
+#: frontend/src/pages/Courses/CourseOverview.vue
 msgid "After the course you will be able to"
 msgstr "После курса вы сможете"
 

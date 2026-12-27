@@ -245,6 +245,24 @@ describe('LessonHomework', () => {
 		expect(wrapper.find('button[type="submit"]').text()).toBe('Hand in')
 	})
 
+	// learning-services#1008
+	it('tells a learner without a case what to do, unless the author did', async () => {
+		const line = '[data-testid="homework-no-own-case"]'
+		answer({ homework: homework() })
+		expect((await mountBlock()).find(line).text()).toBe(
+			'No case of your own? Use an example from the lesson.'
+		)
+		answer({ homework: homework({ required: false }) })
+		expect((await mountBlock()).find(line).text()).toContain('or skip this')
+		answer({
+			homework: homework({
+				description:
+					'Сделайте.\n\nПросто знакомитесь с методикой? Вспомните покупку.',
+			}),
+		})
+		expect((await mountBlock()).find(line).exists()).toBe(false)
+	})
+
 	it('takes practice from the submission, and never calls it overdue', async () => {
 		answer({
 			// The flags differ on purpose: the submission's, set once, wins.

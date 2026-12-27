@@ -114,6 +114,21 @@
 					class="ProseMirror prose prose-sm max-w-prose !whitespace-normal prose-a:text-ink-blue-7 prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2"
 				/>
 
+				<!-- The same for every course, so authors don't write it: the agent
+				runs the lessons on ready-made examples
+				(learning-services#1008). -->
+				<p
+					v-if="program && !upcoming && !course.data.membership"
+					data-testid="course-no-own-case"
+					class="max-w-prose text-p-base text-ink-gray-7"
+				>
+					{{
+						__(
+							'No case of your own? You can take the course just to learn the method, working through ready-made examples.'
+						)
+					}}
+				</p>
+
 				<!-- What the course leaves you with, right after the task it helps
 				with and before how the work goes: the document is the course's
 				promise, so it sits in the main column, once for every screen.

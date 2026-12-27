@@ -211,6 +211,18 @@ describe('a course with large skills', () => {
 		expect(wrapper.text()).not.toContain('Выбор спонсора')
 	})
 
+	// learning-services#1008
+	it('tells a visitor, not a student, that a case of their own is optional', async () => {
+		mapData.value = { data: { ...program(competencies), skills } }
+		const line = '[data-testid="course-no-own-case"]'
+		const visitor = mountOverview()
+		await flushPromises()
+		expect(visitor.get(line).text()).toContain('No case of your own?')
+		const student = mountOverview({ name: 'm-1' })
+		await flushPromises()
+		expect(student.find(line).exists()).toBe(false)
+	})
+
 	it('leaves them to the tab for a student', async () => {
 		mapData.value = { data: { ...program(competencies), skills } }
 		const wrapper = mountOverview({ name: 'm-1' })
