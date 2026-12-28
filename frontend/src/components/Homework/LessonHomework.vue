@@ -46,6 +46,19 @@
 				v-safe-html:rich="render(homework.description)"
 				class="prose prose-sm max-w-none text-ink-gray-8"
 			/>
+			<p
+				v-if="editable && invited && !hasOwnNoCasePart(homework.description)"
+				class="text-p-sm text-ink-gray-6"
+				data-testid="homework-no-own-case"
+			>
+				{{
+					practice
+						? __(
+								'No case of your own? Use an example from the lesson, or skip this.'
+						  )
+						: __('No case of your own? Use an example from the lesson.')
+				}}
+			</p>
 
 			<!-- The tutor's word comes first: it is what the learner acts on. -->
 			<div
@@ -183,6 +196,7 @@ import {
 	dueLabel,
 	formatMoment,
 	formatSize,
+	hasOwnNoCasePart,
 	isFilesAllowed,
 	isOverdue,
 	isPractice,
