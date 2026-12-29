@@ -23,7 +23,7 @@
 		     not as a refusal after (#379). -->
 		<p
 			v-if="noneLeft"
-			class="rounded bg-surface-amber-1 p-3 text-p-sm text-ink-amber-3"
+			class="rounded-4 bg-surface-amber-1 p-3 text-p-sm text-ink-amber-7"
 			data-testid="new-team-none-left"
 		>
 			{{ __('You have as many teams as one person may start.') }}

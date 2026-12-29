@@ -8,7 +8,7 @@
 			<template v-slot="{ open }">
 				<button
 					type="button"
-					class="flex h-9 items-center gap-2 rounded-md duration-300 ease-in-out"
+					class="flex h-9 items-center gap-2 rounded-5 duration-300 ease-in-out"
 					:class="
 						isCollapsed
 							? 'px-2 w-auto'

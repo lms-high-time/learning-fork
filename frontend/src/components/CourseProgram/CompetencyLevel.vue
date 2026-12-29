@@ -5,10 +5,10 @@
 	a visitor, nor for a skill the course does not lead on its own. -->
 	<span
 		v-if="label"
-		class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-2 py-0.5 text-p-xs font-medium"
+		class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-4 px-2 py-0.5 text-p-xs font-medium"
 		:class="
 			reached
-				? 'bg-surface-green-2 text-ink-green-8'
+				? 'bg-surface-green-2 text-ink-green-7'
 				: 'bg-surface-gray-2 text-ink-gray-7'
 		"
 		data-testid="competency-level"

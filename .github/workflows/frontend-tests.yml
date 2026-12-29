@@ -10,30 +10,42 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   vitest:
     name: Vitest
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
+      # The bench layout, because frontend/package.json declares
+      # `@framework/ui: link:../../frappe/ui` the way helpdesk and crm do. A
+      # checkout at the workspace root resolves that link outside the workspace,
+      # and vitest then fails with "Failed to resolve import
+      # @framework/ui/ConditionBuilder", naming neither the link nor the cause.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: apps/lms
+
+      # Only the package the link points at, at the stand's frappe version
+      # (FRAPPE_REV in .github/helper/bench_init.sh). It is bundled into the SPA
+      # at build time, so this is the version learners get.
+      - name: Fetch frappe's ui package
+        run: bash apps/lms/.github/helper/fetch_framework_ui.sh apps/frappe
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           check-latest: true
-
-      - name: Cache yarn
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ~/.cache/yarn
-          key: ${{ runner.os }}-yarn-${{ hashFiles('frontend/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn-
+          cache: yarn
+          cache-dependency-path: apps/lms/frontend/yarn.lock
 
       - name: Install dependencies
-        working-directory: frontend
+        working-directory: apps/lms/frontend
         run: yarn install --frozen-lockfile
 
       - name: Run vitest
-        working-directory: frontend
+        working-directory: apps/lms/frontend
         run: yarn test --run

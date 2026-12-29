@@ -26,7 +26,7 @@
 			</span>
 			<button
 				type="button"
-				class="rounded p-1.5 text-ink-gray-7 transition-colors hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+				class="rounded-4 p-1.5 text-ink-gray-7 transition-colors hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 				ref="closeButton"
 				:aria-label="__('Close')"
 				data-testid="assistant-panel-close"

@@ -1,7 +1,7 @@
 <template>
 	<div
 		v-if="course.title"
-		class="flex flex-col h-full rounded-md overflow-auto text-ink-gray-9 bg-surface-elevation-1"
+		class="flex flex-col h-full rounded-5 overflow-auto text-ink-gray-9 bg-surface-elevation-1"
 	>
 		<!-- The cover window is 16:9, the format of the course posters and of the
 		thumbnail field in the course editor, so a 16:9 cover is shown whole at
@@ -9,7 +9,7 @@
 		fills the window and is cropped, rather than letterboxed. -->
 		<div
 			data-testid="course-card-cover"
-			class="w-[100%] shrink-0 bg-cover bg-center bg-no-repeat border-x rounded-t-md"
+			class="w-[100%] shrink-0 bg-cover bg-center bg-no-repeat border-x rounded-t-5"
 			:class="
 				course.image
 					? 'aspect-video border-t'
@@ -24,9 +24,9 @@
 			<!-- <div class="flex items-center flex-wrap relative top-4 px-2 w-fit">
 				<div
 					v-if="course.featured"
-					class="flex items-center gap-x-1 text-xs text-ink-amber-6 bg-surface-base border border-outline-amber-1 px-2 py-0.5 rounded-md me-1 mb-1"
+					class="flex items-center gap-x-1 text-xs text-ink-amber-5 bg-surface-base border border-outline-amber-1 px-2 py-0.5 rounded-5 me-1 mb-1"
 				>
-					<Star class="size-3 stroke-2" />
+					<LucideStar class="size-3 stroke-2" />
 					<span>
 						{{ __('Featured') }}
 					</span>
@@ -34,7 +34,7 @@
 				<div
 					v-if="course.tags"
 					v-for="tag in course.tags?.split(', ')"
-					class="text-xs border bg-surface-base text-ink-gray-9 px-2 py-0.5 rounded-md mb-1 me-1"
+					class="text-xs border bg-surface-base text-ink-gray-9 px-2 py-0.5 rounded-5 mb-1 me-1"
 				>
 					{{ tag }}
 				</div>
@@ -47,7 +47,7 @@
 				{{ course.title }}
 			</div>
 		</div>
-		<div class="flex flex-col flex-auto p-4 border-x border-b rounded-b-md">
+		<div class="flex flex-col flex-auto p-4 border-x border-b rounded-b-5">
 			<!-- An announcement has no lessons, students or rating yet
 			(learning-services#391). -->
 			<div
@@ -82,7 +82,7 @@
 				</div>
 
 				<Tooltip v-if="course.featured" :text="__('Featured')">
-					<span class="lucide-award size-4 text-ink-amber-6" />
+					<span class="lucide-award size-4 text-ink-amber-5" />
 				</Tooltip>
 			</div>
 
@@ -149,7 +149,6 @@
 import { sessionStore } from '@/stores/session'
 import { Badge, Tooltip } from 'frappe-ui'
 import { formatAmount, formatRating } from '@/utils'
-import { theme } from '@/utils/theme'
 import { computed, watch } from 'vue'
 import CourseInstructors from '@/components/CourseInstructors.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -171,19 +170,6 @@ const coverColor = computed(() => {
 })
 </script>
 <style>
-.course-card-pills {
-	background: #ffffff;
-	margin-left: 0;
-	margin-right: 0.5rem;
-	padding: 3.5px 8px;
-	font-size: 11px;
-	text-align: center;
-	letter-spacing: 0.011em;
-	text-transform: uppercase;
-	font-weight: 600;
-	width: fit-content;
-}
-
 .avatar-group {
 	display: inline-flex;
 	align-items: center;

@@ -91,7 +91,7 @@
 				</h2>
 				<p
 					v-if="documentToFill(course, space.isOrganization)"
-					class="mx-3 mb-1 rounded bg-surface-gray-2 px-3 py-2 text-p-sm text-ink-gray-7 sm:mx-4"
+					class="mx-3 mb-1 rounded-4 bg-surface-gray-2 px-3 py-2 text-p-sm text-ink-gray-7 sm:mx-4"
 					data-testid="fill-document-hint"
 				>
 					{{

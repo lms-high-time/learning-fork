@@ -103,7 +103,7 @@ const mountOverview = (course: Record<string, unknown>) =>
 	mount(CourseOverviewHost, {
 		props: { course: reactive({ data: { instructors: [], ...course } }) },
 		global: {
-			provide: { $user: { data: { name: 'a@b.c' } } },
+			provide: { $user: { data: { name: 'a@b.c', username: 'a' } } },
 			mocks: { __: (s: string) => s },
 			stubs: { CourseDocumentCard: true },
 		},
@@ -206,7 +206,7 @@ describe('CourseOverview of an announced course', () => {
 			name: 'ops',
 			title: 'Стыки',
 			upcoming: 1,
-			instructors: [{ name: 'a@b.c' }],
+			instructors: [{ username: 'a' }],
 		})
 		await flushPromises()
 

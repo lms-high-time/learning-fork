@@ -1,92 +1,49 @@
 <template>
-	<FormShell :title="__('Enroll a Student')" size="xl" @close="close">
-		<template #default>
-			<div v-if="loadingCourse" class="p-4 text-base text-ink-gray-6">
-				{{ __('Loading...') }}
-			</div>
-			<div v-else-if="refusal" class="p-4 text-base text-ink-gray-6">
-				{{ refusal }}
-			</div>
-			<div v-else data-testid="course-enrollment-fields" class="space-y-4">
-				<FormControl
-					type="checkbox"
-					:label="__('Purchased Certificate')"
-					v-model="purchasedCertificate"
-				/>
-				<Link
-					doctype="User"
-					:label="__('Student')"
-					placeholder=" "
-					v-model="student"
-					:required="true"
-					:onCreate="openMemberSettings"
-				/>
-				<Link
-					v-if="purchasedCertificate"
-					doctype="LMS Payment"
-					:label="__('Payment')"
-					placeholder=" "
-					v-model="payment"
-					:onCreate="openPaymentSettings"
-				/>
-				<!-- Enrolling here gives access and nothing else. A client company's
-				employee comes in through a course allocation, which adds the
-				deadline, the company's quiz policy and the manager's report — and the
-				report is built from allocations, so an employee enrolled here never
-				shows up in it (learning-services#310). -->
-				<p
-					data-testid="course-enrollment-allocation-hint"
-					class="text-p-sm text-ink-gray-6"
-				>
-					{{
-						__(
-							"For a team member, assign the course through the team instead: that adds the deadline and puts them in the lead's report."
-						)
-					}}
-					<a :href="safeUrl(allocationUrl)" class="text-ink-gray-8 underline">{{
-						__('Assign a course')
-					}}</a>
-				</p>
-			</div>
-		</template>
-		<template #actions>
-			<div
-				v-if="!refusal && !loadingCourse"
-				class="flex items-center justify-end"
+	<EnrollStudentsForm
+		:target="target"
+		:refusal="refusal"
+		:loading="loadingCourse"
+		@close="close"
+		@enrolled="onEnrolled"
+	>
+		<!-- Enrolling here gives access and nothing else. A client company's
+		employee comes in through a course allocation, which adds the deadline,
+		the company's quiz policy and the manager's report — and the report is
+		built from allocations, so an employee enrolled here never shows up in it
+		(learning-services#310). -->
+		<template #note>
+			<p
+				data-testid="course-enrollment-allocation-hint"
+				class="text-p-sm text-ink-gray-6"
 			>
-				<HeaderButton
-					data-testid="course-enrollment-save"
-					:label="__('Save')"
-					variant="solid"
-					:loading="enrollment.loading"
-					@click="enrollStudent()"
-				/>
-			</div>
+				{{
+					__(
+						"For a team member, assign the course through the team instead: that adds the deadline and puts them in the lead's report."
+					)
+				}}
+				<a :href="safeUrl(allocationUrl)" class="text-ink-gray-8 underline">{{
+					__('Assign a course')
+				}}</a>
+			</p>
 		</template>
-	</FormShell>
+	</EnrollStudentsForm>
 </template>
 <script setup lang="ts">
-import {
-	createResource,
-	FormControl,
-	getCachedListResource,
-	toast,
-} from 'frappe-ui'
-import { computed, inject, ref } from 'vue'
+import { createResource, getCachedListResource } from 'frappe-ui'
+import { computed, inject } from 'vue'
 import { useRoute } from 'vue-router'
-import { openSettings } from '@/utils'
-import Link from '@/components/Controls/Link.vue'
+import EnrollStudentsForm from '@/components/Enrollment/EnrollStudentsForm.vue'
+import { paidKindForCourse } from '@/components/Enrollment/enrollment'
 import { safeUrl } from '@/utils/safeUrl'
-import FormShell from '@/components/FormShell.vue'
-import HeaderButton from '@/components/HeaderButton.vue'
 import { useFormRoute } from '@/composables/useFormRoute'
 import type {
+	BulkEnrollResult,
 	CourseDetails,
-	CourseInstructorInfo,
+	EnrollTarget,
 	Resource,
 	SessionUser,
 } from '@/types'
-import { resourceErrorMessage, submitResource } from '@/utils/resource'
+import { isInstructorOf } from '@/utils/instructors'
 
 const props = defineProps<{
 	courseName: string
@@ -104,10 +61,6 @@ const route = useRoute()
 const readOnlyMode = (window as Window & { read_only_mode?: boolean })
 	.read_only_mode
 
-const student = ref<string | null>(null)
-const payment = ref<string | null>(null)
-const purchasedCertificate = ref<boolean>(false)
-
 // The course page keeps its active tab in route.hash and CourseEditor keeps the
 // open lesson in route.query, so both have to travel back with us — closing to a
 // hash-less CourseDetail would flip the parent to tab 0 behind the form. Same
@@ -118,7 +71,7 @@ const parent = {
 	hash: route.hash,
 	query: { ...route.query },
 }
-const { close, saveAndReplace } = useFormRoute(parent)
+const { close } = useFormRoute(parent)
 
 // Parent context a URL cannot carry: the Enroll button only existed on the
 // Dashboard tab, which CourseDetail shows to moderators and to the course's own
@@ -139,9 +92,7 @@ const course = createResource({
 const loadingCourse = computed(() => !course.data && course.loading)
 
 const isInstructor = computed(() =>
-	(course.data?.instructors ?? []).some(
-		(instructor: CourseInstructorInfo) => instructor.name === user.data?.name
-	)
+	isInstructorOf(course.data?.instructors, user.data?.username)
 )
 
 // Copied from CourseDetail.vue's isAdmin(), which gated the Dashboard tab the
@@ -157,74 +108,33 @@ const refusal = computed(() => {
 	return ''
 })
 
-// This form's own insert. The modal reached the dashboard's list resource
-// through `:students` and reloaded it directly; a routed page has no parent to
-// receive that from, and a deep link has no dashboard tab mounted at all.
-// A plain createResource rather than a list resource, so a save does not also
-// fire frappe-ui's unfiltered follow-up list fetch.
-const enrollment = createResource({
-	url: 'frappe.client.insert',
-	makeParams() {
-		return {
-			doc: {
-				doctype: 'LMS Enrollment',
-				course: props.courseName,
-				member: student.value,
-				payment: purchasedCertificate.value ? payment.value : null,
-				purchased_certificate: purchasedCertificate.value,
-			},
-		}
-	},
-}) as unknown as Resource<unknown>
+const target = computed<EnrollTarget | null>(() => {
+	const details = course.data
+	if (!details?.name) return null
+	return {
+		doctype: 'LMS Course',
+		name: props.courseName,
+		paidKind: paidKindForCourse(details),
+		priceLabel: details.price ?? null,
+	}
+})
 
-// The list this page inserted into lives on the tab behind it. Null on a deep
+// The list the enrollments land in lives on the tab behind this form. Null on a deep
 // link, where that tab was never mounted — correct, since it fetches on mount.
 const reloadStudents = () => {
 	getCachedListResource(['courseProgress', props.courseName])?.reload()
 }
 
-// Link calls these with one argument unless it is in `inlineCreate` mode, which
-// neither field is — it closes its own dropdown first, so there is no second
-// close callback to invoke here.
-//
-// Leaving the form to open Settings is the modal's behaviour kept intact: the
-// settings drawer would otherwise sit under a full-screen form on a phone.
-const openMemberSettings = () => {
-	if (openSettings('Members')) close()
-}
+// The dashboard's Enrolled stat reads CourseDetail's course resource, which has
+// no cache key (see above), so CourseDetail hands its reload down instead.
+// Null on a deep link outside CourseDetail.
+const reloadCourseDetails = inject<(() => void) | null>(
+	'reloadCourseDetails',
+	null
+)
 
-const openPaymentSettings = () => {
-	if (openSettings('Transactions')) close()
-}
-
-const validateData = (): boolean => {
-	if (!student.value) {
-		toast.error(__('Please select a student to enroll.'))
-		return false
-	}
-	if (purchasedCertificate.value && !payment.value) {
-		toast.error(__('Please select a payment for the purchased certificate.'))
-		return false
-	}
-	return true
-}
-
-const enrollStudent = () => {
-	if (refusal.value) return
-	if (!validateData()) return
-	submitResource(
-		enrollment,
-		{},
-		{
-			onSuccess() {
-				reloadStudents()
-				toast.success(__('Student enrolled successfully'))
-				saveAndReplace(parent)
-			},
-			onError(err: unknown) {
-				toast.error(resourceErrorMessage(err, __('Error')))
-			},
-		}
-	)
+const onEnrolled = (result: BulkEnrollResult) => {
+	reloadStudents()
+	if (result.added.length) reloadCourseDetails?.()
 }
 </script>

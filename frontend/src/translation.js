@@ -17,6 +17,7 @@ let loaded = null
 export default function translationPlugin(app) {
 	app.config.globalProperties.__ = translate
 	window.__ = translate
+	if (window.translatedMessages) messages.value = window.translatedMessages
 	if (!messages.value && !loaded) loaded = fetchTranslations()
 }
 

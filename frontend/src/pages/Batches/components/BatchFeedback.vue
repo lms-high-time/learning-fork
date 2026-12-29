@@ -75,8 +75,12 @@
 				/>
 			</div>
 		</div>
-		<div v-else class="text-ink-gray-7 leading-5">
-			{{ __('No feedback received yet.') }}
+		<div v-else class="text-p-sm text-ink-gray-6">
+			{{
+				__(
+					'Students can rate this batch and leave a note. Their average ratings show up here.'
+				)
+			}}
 		</div>
 	</div>
 	<FeedbackModal
@@ -103,6 +107,12 @@ const props = defineProps({
 	batch: {
 		type: String,
 		required: true,
+	},
+	// Per-batch: a Course Creator only manages a batch they author, unlike the
+	// session-wide user.data.is_instructor.
+	canManage: {
+		type: Boolean,
+		default: false,
 	},
 })
 
@@ -186,6 +196,6 @@ const submitFeedback = () => {
 }
 
 const isAdmin = computed(() => {
-	return user.data?.is_moderator || user.data?.is_evaluator
+	return user.data?.is_moderator || user.data?.is_evaluator || props.canManage
 })
 </script>

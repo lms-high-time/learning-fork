@@ -26,7 +26,7 @@
 					data-testid="save-status"
 					class="flex min-w-0 items-center gap-1.5 text-p-sm"
 					:class="
-						status?.tone === 'failed' ? 'text-ink-red-7' : 'text-ink-gray-6'
+						status?.tone === 'failed' ? 'text-ink-red-6' : 'text-ink-gray-6'
 					"
 					:title="compact ? status?.text : undefined"
 				>
@@ -179,13 +179,13 @@
 					phone, beside the line from a tablet up. -->
 				<section
 					v-if="news.count.value"
-					class="doc-page-news mt-6 rounded-lg bg-surface-blue-1 px-4 py-3.5"
+					class="doc-page-news mt-6 rounded-6 bg-surface-blue-1 px-4 py-3.5"
 					:aria-labelledby="newsId"
 					data-testid="agent-news"
 				>
 					<p
 						:id="newsId"
-						class="doc-page-news-title text-p-base text-ink-blue-9"
+						class="doc-page-news-title text-p-base text-ink-blue-8"
 					>
 						{{ plural(news.count.value, AGENT_NEWS) }}
 					</p>
@@ -197,7 +197,7 @@
 						>
 							<a
 								:href="safeUrl(`#${item.anchor}`)"
-								class="doc-page-news-link text-ink-blue-9"
+								class="doc-page-news-link text-ink-blue-8"
 								@click="(event) => openNews(event, item)"
 								>{{ item.title }}</a
 							><span class="sr-only">, </span>
@@ -207,7 +207,7 @@
 					<button
 						v-if="newsLeftOut"
 						type="button"
-						class="doc-page-news-more text-ink-blue-8 hover:text-ink-blue-9"
+						class="doc-page-news-more text-ink-blue-7 hover:text-ink-blue-8"
 						aria-expanded="false"
 						@click="showAllNews"
 					>
@@ -215,7 +215,7 @@
 					</button>
 					<button
 						type="button"
-						class="doc-page-control doc-page-news-seen border border-outline-blue-2 bg-surface-base text-ink-blue-9 hover:bg-surface-blue-2"
+						class="doc-page-control doc-page-news-seen border border-outline-blue-2 bg-surface-base text-ink-blue-8 hover:bg-surface-blue-2"
 						:aria-disabled="news.marking.value || undefined"
 						@click="markNewSeen"
 					>
@@ -972,7 +972,7 @@ usePageMeta(() => ({
    told by more than colour. */
 .doc-page-hints-on {
 	background-color: var(--surface-gray-2);
-	color: var(--ink-blue-8);
+	color: var(--ink-blue-7);
 }
 
 /* «Mark as seen» after the list on a phone, where the line takes the width;

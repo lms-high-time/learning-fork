@@ -45,7 +45,7 @@
 			>
 				<h2 class="text-lg-semibold text-ink-gray-9">{{ group.title }}</h2>
 				<ul
-					class="divide-y divide-outline-gray-1 rounded-md border border-outline-gray-1"
+					class="divide-y divide-outline-gray-1 rounded-5 border border-outline-gray-1"
 				>
 					<li
 						v-for="row in group.rows"
@@ -67,7 +67,7 @@
 								</div>
 								<p
 									v-if="row.last_comment"
-									class="text-p-sm text-ink-amber-8 whitespace-pre-line"
+									class="text-p-sm text-ink-amber-7 whitespace-pre-line"
 								>
 									{{ row.last_comment }}
 								</p>
@@ -91,7 +91,7 @@
 								}}</span>
 								<span
 									v-if="isOverdue(row)"
-									class="font-medium text-ink-red-7"
+									class="font-medium text-ink-red-6"
 									>{{ __('Overdue') }}</span
 								>
 							</div>

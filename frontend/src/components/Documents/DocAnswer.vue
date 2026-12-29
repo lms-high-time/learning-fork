@@ -18,13 +18,13 @@
 		<span
 			v-if="isNew"
 			:id="newId"
-			class="mb-1 inline-block rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-9"
+			class="mb-1 inline-block rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-8"
 			>{{ __('new from the agent') }}</span
 		>
 		<span
 			v-if="clarify && !editing"
 			:id="clarifyId"
-			class="mb-1 inline-flex items-center gap-1 rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-9"
+			class="mb-1 inline-flex items-center gap-1 rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-8"
 			:class="{ 'ms-1': isNew }"
 			><span class="lucide-flag size-3 shrink-0" aria-hidden="true" />{{
 				__('to clarify')
@@ -61,9 +61,9 @@
 			<div
 				v-if="conflict !== null"
 				role="alert"
-				class="mt-2.5 rounded-lg bg-surface-amber-1 px-3.5 py-3"
+				class="mt-2.5 rounded-6 bg-surface-amber-1 px-3.5 py-3"
 			>
-				<p class="mb-1.5 text-p-sm font-semibold text-ink-amber-9">
+				<p class="mb-1.5 text-p-sm font-semibold text-ink-amber-8">
 					{{ __('While you were writing, the agent changed this answer') }}
 				</p>
 				<p
@@ -74,7 +74,7 @@
 				<div class="flex flex-wrap gap-2">
 					<button
 						type="button"
-						class="doc-answer-control border border-outline-amber-3 bg-surface-base text-ink-amber-9 hover:bg-surface-amber-2"
+						class="doc-answer-control border border-outline-amber-3 bg-surface-base text-ink-amber-8 hover:bg-surface-amber-2"
 						@mousedown.prevent
 						@click="editor.takeAgent()"
 					>
@@ -82,7 +82,7 @@
 					</button>
 					<button
 						type="button"
-						class="doc-answer-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
+						class="doc-answer-control bg-surface-blue-8 text-ink-base hover:bg-surface-blue-9"
 						@mousedown.prevent
 						@click="editor.keepMine()"
 					>
@@ -98,7 +98,7 @@
 			>
 				<button
 					type="button"
-					class="doc-answer-control bg-surface-blue-8 text-ink-blue-1 hover:bg-surface-blue-9"
+					class="doc-answer-control bg-surface-blue-8 text-ink-base hover:bg-surface-blue-9"
 					@mousedown.prevent
 					@click="editor.save()"
 				>
@@ -189,12 +189,12 @@
 		<p
 			v-if="failed && !saving"
 			role="alert"
-			class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-p-sm text-ink-red-8"
+			class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-p-sm text-ink-red-7"
 		>
 			{{ __('Not saved. Your text is still here.') }}
 			<button
 				type="button"
-				class="doc-answer-control border border-outline-red-3 bg-surface-base text-ink-red-8 hover:bg-surface-red-1"
+				class="doc-answer-control border border-outline-red-3 bg-surface-base text-ink-red-7 hover:bg-surface-red-1"
 				@click="retry"
 			>
 				{{ __('Try again') }}

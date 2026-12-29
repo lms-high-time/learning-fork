@@ -150,6 +150,23 @@ describe('About me', () => {
 		expect(wrapper.findAll('button')).toHaveLength(0)
 	})
 
+	it('asks nothing when it does not know whose profile it is', async () => {
+		// Without a user the server answers about the viewer.
+		server.answers[URL] = { ok: true, data: profileOf() }
+		const wrapper = mount(ProfileAbout, {
+			props: { profile: { data: { username: 'ola' } } },
+			global: {
+				mocks: { __: (globalThis as any).__ },
+				provide: { $user: viewer, $dayjs: () => ({ format: () => '' }) },
+			},
+		})
+		await flushPromises()
+		expect(server.fetched.filter(({ url }) => url === URL)).toEqual([])
+		expect(wrapper.find('[data-testid="profile-facts"]').exists()).toBe(false)
+		expect(wrapper.find('[data-testid="loading"]').exists()).toBe(false)
+		expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+	})
+
 	it('says why the own profile could not be read', async () => {
 		server.answers[URL] = {
 			ok: false,

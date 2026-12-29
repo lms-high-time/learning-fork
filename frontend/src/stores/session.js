@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { createResource } from 'frappe-ui'
 import { usersStore } from './user'
 import { clearBrowserData } from '@/utils/browserData'
+import { forgetContinuePanelClosed } from '@/utils/continuePanel'
 import { computed, reactive, ref } from 'vue'
 
 export const sessionStore = defineStore('lms-session', () => {
@@ -27,6 +28,8 @@ export const sessionStore = defineStore('lms-session', () => {
 		async onSuccess() {
 			userResource.reset()
 			user.value = null
+			// A closed continue-your-course panel comes back on the next sign-in.
+			forgetContinuePanelClosed()
 			// Before navigating: once the page unloads, the cleanup cannot finish.
 			await clearBrowserData()
 			// To the site root rather than a reload: the page the visitor was on is

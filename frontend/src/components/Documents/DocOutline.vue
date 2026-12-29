@@ -19,7 +19,7 @@
 					:tabindex="drawer ? -1 : undefined"
 					:class="
 						drawer
-							? 'doc-outline-panel absolute inset-y-0 start-0 overflow-y-auto overscroll-contain bg-surface-base px-3.5 py-5 shadow-2xl'
+							? 'doc-contents-panel absolute inset-y-0 start-0 overflow-y-auto overscroll-contain bg-surface-base px-3.5 py-5 shadow-2xl'
 							: ''
 					"
 				>
@@ -30,7 +30,7 @@
 						<button
 							v-if="drawer"
 							type="button"
-							class="doc-outline-close text-ink-gray-9 hover:bg-surface-gray-2"
+							class="doc-contents-close text-ink-gray-9 hover:bg-surface-gray-2"
 							:aria-label="__('Close contents')"
 							@click="close"
 						>
@@ -42,7 +42,7 @@
 							<li v-for="item in items" :key="item.key">
 								<a
 									:href="safeUrl(`#${item.anchor}`)"
-									class="doc-outline-link text-ink-gray-9"
+									class="doc-contents-link text-ink-gray-9"
 									:class="{ 'is-current': current === item.key }"
 									:aria-current="current === item.key ? 'location' : undefined"
 									:title="item.lessonTitle"
@@ -58,7 +58,7 @@
 									>
 									<!-- The commas part the words for a screen reader, which
 									runs inline text together. -->
-									<span v-if="item.now" class="text-p-xs text-ink-teal-8"
+									<span v-if="item.now" class="text-p-xs text-ink-teal-7"
 										><span class="sr-only">, </span>{{ __('now') }}</span
 									>
 									<!-- Started, how much is written in it, its state the
@@ -164,7 +164,7 @@ const WORDS: Record<SectionState, () => string> = {
 }
 const WORD_CLASS: Record<SectionState, string> = {
 	done: 'text-ink-gray-7',
-	draft: 'text-ink-amber-8',
+	draft: 'text-ink-amber-7',
 	empty: 'text-ink-gray-6',
 }
 
@@ -446,7 +446,7 @@ watch(
 </script>
 
 <style scoped>
-.doc-outline-close {
+.doc-contents-close {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -455,11 +455,11 @@ watch(
 	border-radius: 0.5rem;
 }
 
-.doc-outline-panel {
+.doc-contents-panel {
 	width: min(20rem, 86vw);
 }
 
-.doc-outline-link {
+.doc-contents-link {
 	display: flex;
 	gap: 0.5rem;
 	align-items: center;
@@ -469,24 +469,24 @@ watch(
 	font-size: 0.875rem;
 }
 
-.doc-outline-link:hover {
+.doc-contents-link:hover {
 	background-color: var(--surface-gray-2);
 }
 
-.doc-outline-link.is-current {
+.doc-contents-link.is-current {
 	background-color: var(--surface-gray-3);
 	font-weight: 500;
 }
 
 /* A finger needs room the mouse does not (design §9). */
 @media (max-width: 639px) {
-	.doc-outline-link {
+	.doc-contents-link {
 		min-height: 2.5rem;
 	}
 }
 
-.doc-outline-close:focus-visible,
-.doc-outline-link:focus-visible {
+.doc-contents-close:focus-visible,
+.doc-contents-link:focus-visible {
 	outline: 2px solid var(--outline-blue-6);
 	outline-offset: 2px;
 }

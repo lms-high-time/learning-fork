@@ -9,6 +9,7 @@
  "field_order": [
   "title",
   "description",
+  "authors",
   "published",
   "column_break_cwjx",
   "enforce_course_order",
@@ -22,6 +23,12 @@
   "member_count"
  ],
  "fields": [
+  {
+   "fieldname": "authors",
+   "fieldtype": "Table MultiSelect",
+   "label": "Authors",
+   "options": "LMS Content Author"
+  },
   {
    "fieldname": "program_courses",
    "fieldtype": "Table",
@@ -100,7 +107,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-29 22:00:00.000000",
+ "modified": "2026-12-29 22:00:00.000000",
  "modified_by": "sayali@frappe.io",
  "module": "LMS",
  "name": "LMS Program",
@@ -148,6 +155,24 @@
   {
    "read": 1,
    "role": "LMS Student"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Moderator",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Course Creator",
+   "write": 1
   }
  ],
  "row_format": "Dynamic",

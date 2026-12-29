@@ -13,7 +13,7 @@ const { call, telemetryPlugin } = vi.hoisted(() => ({
 }))
 
 vi.mock('frappe-ui', () => ({ call }))
-vi.mock('frappe-ui/frappe', () => ({ telemetryPlugin }))
+vi.mock('@framework/ui/telemetry/index', () => ({ telemetryPlugin }))
 
 async function load() {
 	vi.resetModules()

@@ -29,7 +29,7 @@
 				/>
 				<p
 					v-if="doc.new_since_visit"
-					class="text-p-sm text-ink-blue-8"
+					class="text-p-sm text-ink-blue-7"
 					data-testid="course-document-news"
 				>
 					{{ plural(doc.new_since_visit, AGENT_ADDED) }}

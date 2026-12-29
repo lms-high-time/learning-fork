@@ -35,7 +35,7 @@
 						class="shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-p-base"
 						:class="
 							tab === item.value
-								? 'border-ink-gray-9 text-ink-gray-9'
+								? 'border-current text-ink-gray-9'
 								: 'border-transparent text-ink-gray-5 hover:text-ink-gray-8'
 						"
 						@click="choose(item.value)"

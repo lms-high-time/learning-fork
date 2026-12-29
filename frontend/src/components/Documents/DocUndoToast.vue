@@ -12,7 +12,7 @@
 				v-if="offer"
 				:key="offer.id"
 				data-testid="undo-toast"
-				class="pointer-events-auto flex max-w-[32rem] items-center gap-1 rounded-lg bg-surface-gray-9 py-1 pe-1 ps-4 text-p-sm text-ink-base shadow-xl"
+				class="pointer-events-auto flex max-w-[32rem] items-center gap-1 rounded-6 bg-surface-gray-9 py-1 pe-1 ps-4 text-p-sm text-ink-base shadow-xl"
 				@mouseenter="hold('hovered', true)"
 				@mouseleave="hold('hovered', false)"
 				@focusin="hold('focused', true)"
@@ -32,7 +32,7 @@
 				>
 				<button
 					type="button"
-					class="doc-undo-control font-semibold text-ink-blue-3"
+					class="doc-undo-control font-semibold text-ink-blue-2"
 					:aria-keyshortcuts="isMac ? 'Meta+Z' : 'Control+Z'"
 					@click="take"
 				>

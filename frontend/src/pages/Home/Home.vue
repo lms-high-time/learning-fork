@@ -11,7 +11,7 @@
 						type="button"
 						@click="showStreakModal = true"
 						data-testid="home-streak"
-						class="px-2 py-1 rounded-md cursor-pointer text-sm tabular-nums text-ink-gray-6 hover:text-ink-gray-9 transition-colors focus-visible:ring focus-visible:ring-outline-gray-3"
+						class="px-2 py-1 rounded-5 cursor-pointer text-sm tabular-nums text-ink-gray-6 hover:text-ink-gray-9 transition-colors focus-visible:ring focus-visible:ring-outline-gray-3"
 					>
 						{{ __('Streak: {0}').format(streakInfo.data?.current_streak || 0) }}
 					</button>

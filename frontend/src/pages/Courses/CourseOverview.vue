@@ -32,7 +32,7 @@
 						</template>
 						<template v-if="Number(course.data.rating) > 0">
 							<div class="flex items-center gap-1">
-								<LucideStar class="size-4 text-transparent fill-yellow-500" />
+								<LucideStar class="size-4 text-transparent fill-ink-amber-7" />
 								<span class="font-medium text-ink-gray-9">{{
 									formatRating(course.data.rating)
 								}}</span>
@@ -54,7 +54,7 @@
 							>
 								<UserAvatar
 									v-for="instructor in course.data.instructors"
-									:key="instructor.name"
+									:key="instructor.username"
 									:user="instructor"
 								/>
 							</span>
@@ -76,10 +76,10 @@
 					<div
 						v-if="isTester"
 						data-testid="course-tester-note"
-						class="flex items-start gap-2 rounded-md bg-surface-blue-1 px-3 py-2.5 text-p-sm text-ink-gray-8"
+						class="flex items-start gap-2 rounded-5 bg-surface-blue-1 px-3 py-2.5 text-p-sm text-ink-gray-8"
 					>
 						<span
-							class="lucide-flask-conical size-4 shrink-0 mt-0.5 text-ink-blue-6"
+							class="lucide-flask-conical size-4 shrink-0 mt-0.5 text-ink-blue-5"
 						/>
 						<span>
 							{{
@@ -111,7 +111,7 @@
 					v-if="aboutFirst"
 					v-safe-html:rich="description"
 					data-testid="course-about-first"
-					class="ProseMirror prose prose-sm max-w-prose !whitespace-normal prose-a:text-ink-blue-7 prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2"
+					class="ProseMirror prose prose-sm max-w-prose !whitespace-normal prose-a:text-ink-blue-6 prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2"
 				/>
 
 				<!-- The same for every course, so authors don't write it: the agent
@@ -164,7 +164,7 @@
 						<div
 							v-for="width in ['w-11/12', 'w-9/12', 'w-10/12']"
 							:key="width"
-							class="h-4 rounded bg-surface-gray-2 animate-pulse"
+							class="h-4 rounded-4 bg-surface-gray-2 animate-pulse"
 							:class="width"
 						/>
 					</div>
@@ -209,7 +209,7 @@
 							{{ outlineStats }}
 						</div>
 					</div>
-					<div class="border rounded-md p-2">
+					<div class="border rounded-5 p-2">
 						<SkeletonLoader
 							v-if="outline.loading && !outline.data"
 							variant="course-outline"
@@ -220,7 +220,7 @@
 							class="flex items-center justify-center px-4 py-10 text-center"
 						>
 							<span class="text-sm text-ink-gray-5">
-								{{ __('Course Content coming soon!') }}
+								{{ __('Course content coming soon!') }}
 							</span>
 						</div>
 						<CourseOutline
@@ -245,7 +245,7 @@
 					class="group/about"
 				>
 					<summary
-						class="flex cursor-pointer list-none items-center justify-between gap-4 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
+						class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
 					>
 						<h2 class="text-3xl-semibold text-ink-gray-9">
 							{{ __('About this course') }}
@@ -257,7 +257,7 @@
 					</summary>
 					<div
 						v-safe-html:rich="description"
-						class="ProseMirror prose prose-sm mt-4 max-w-prose !whitespace-normal prose-a:text-ink-blue-7 prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2"
+						class="ProseMirror prose prose-sm mt-4 max-w-prose !whitespace-normal prose-a:text-ink-blue-6 prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2"
 					/>
 				</details>
 
@@ -314,6 +314,7 @@ import {
 	isShortDescription,
 	plainText,
 } from '@/utils/courseDescription'
+import { isInstructorOf } from '@/utils/instructors'
 import { SHOW_COURSE_AUTHORS } from '@/utils/courseAuthors'
 import type { CourseMapResource } from '@/composables/useCourseMap'
 import { LESSONS, SECTIONS, plural } from '@/utils/plural'
@@ -328,9 +329,7 @@ const props = defineProps<{
 const user = inject<SessionUser>('$user')
 
 const isCourseInstructor = computed<boolean>(() =>
-	(props.course.data?.instructors || []).some(
-		(i) => i.name === user?.data?.name
-	)
+	isInstructorOf(props.course.data?.instructors, user?.data?.username)
 )
 
 const isCourseAdmin = computed<boolean>(

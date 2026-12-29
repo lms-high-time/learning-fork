@@ -1,5 +1,5 @@
 import { call } from 'frappe-ui'
-import { telemetryPlugin } from 'frappe-ui/frappe'
+import { telemetryPlugin } from '@framework/ui/telemetry/index'
 
 // frappe-ui's telemetry plugin (checked against frappe-ui 1.0.0-beta.29) imports
 // pulse_client.js from pulse.m.frappe.cloud before it reads whether telemetry is on, so a site with telemetry disabled

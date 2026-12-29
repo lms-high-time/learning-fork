@@ -22,7 +22,7 @@ vi.mock('frappe-ui', () => ({
 		props: ['options'],
 		template: `<div>
 			<template v-for="group in options">
-				<template v-for="item in group.items">
+				<template v-for="item in group.options">
 					<button
 						v-if="!item.condition || item.condition()"
 						:data-label="item.label"

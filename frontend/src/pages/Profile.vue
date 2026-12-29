@@ -28,7 +28,7 @@
 				/>
 				<div
 					v-else
-					class="flex size-14 shrink-0 items-center justify-center rounded-full bg-surface-blue-2 text-xl font-semibold text-ink-blue-7 md:size-16"
+					class="flex size-14 shrink-0 items-center justify-center rounded-full bg-surface-blue-2 text-xl font-semibold text-ink-blue-6 md:size-16"
 					aria-hidden="true"
 				>
 					{{ initials }}
@@ -63,16 +63,16 @@
 
 			<div v-if="tabButtons.length > 1" class="mt-8">
 				<TabButtons
-					:class="
-						isMobile
-							? 'flex w-full [&>div]:w-full [&_button]:min-w-0 [&_button]:grow [&_button>span]:w-full'
-							: 'inline-block'
-					"
+					:fluid="isMobile"
 					:options="tabButtons"
 					v-model="activeTab"
 				/>
 			</div>
-			<router-view :profile="profile" :key="profile.data?.name" />
+			<router-view
+				v-if="!awaitingEmail && !onBlockedEvaluatorTab"
+				:profile="profile"
+				:key="profile.data?.username"
+			/>
 			<ProfileSettings
 				v-if="isSessionUser() && route.name === 'ProfileAbout'"
 				:user="profile.data.name"
@@ -141,6 +141,52 @@ const profile = createResource({
 	},
 })
 
+// get_profile_details sends another user's email to no one. The moderator-only
+// tabs (Roles, Slots, Schedule) act on it, so a moderator reads it from User
+// under their own DocPerms, and the tabs wait for it.
+const resolvedEmail = ref(null)
+
+const applyResolvedEmail = () => {
+	const data = profile.data
+	if (data && !data.name && resolvedEmail.value?.username === data.username)
+		data.name = resolvedEmail.value.name
+}
+
+// A lookup can outlive a navigation to another profile, so each response is
+// bound to the username it asked about and dropped once that profile is gone.
+const settleEmail = (username, name) => {
+	if (username !== profile.data?.username) return
+	resolvedEmail.value = { username, name }
+	applyResolvedEmail()
+}
+
+const profileEmail = createResource({ url: 'frappe.client.get_value' })
+
+const awaitingEmail = computed(
+	() =>
+		Boolean($user.data?.is_moderator) &&
+		Boolean(profile.data) &&
+		!profile.data.name &&
+		resolvedEmail.value?.username !== profile.data.username
+)
+
+watch(
+	() => awaitingEmail.value && profile.data?.username,
+	(username) => {
+		if (!username) return
+		profileEmail.submit(
+			{ doctype: 'User', filters: { username }, fieldname: 'name' },
+			{
+				onSuccess: (data) => settleEmail(username, data?.name || null),
+				onError: () => settleEmail(username, null),
+			}
+		)
+	},
+	{ immediate: true }
+)
+
+watch(() => profile.data, applyResolvedEmail)
+
 const setActiveTab = () => {
 	let fragments = route.path.split('/')
 	let sections = ['roles', 'slots', 'schedule']
@@ -149,7 +195,7 @@ const setActiveTab = () => {
 			activeTab.value = convertToTitleCase(section)
 		}
 	})
-	if (!activeTab.value) activeTab.value = 'About'
+	if (!activeTab.value || onBlockedEvaluatorTab.value) activeTab.value = 'About'
 }
 
 // Only when the tab and the route disagree: pushing the route already shown
@@ -162,7 +208,10 @@ watchEffect(() => {
 		Slots: { name: 'ProfileEvaluator' },
 		Schedule: { name: 'ProfileEvaluationSchedule' },
 	}[activeTab.value]
-	if (route.name !== target.name) router.push(target)
+	// Without this, the replace below re-runs the effect and pushes About again.
+	if (!target || route.name === target.name) return
+	if (onBlockedEvaluatorTab.value) router.replace(target)
+	else router.push(target)
 })
 
 // The page is reused from one profile to the next: what was being edited
@@ -176,7 +225,10 @@ watch(
 )
 
 const isSessionUser = () => {
-	return $user.data?.name === profile.data?.name
+	return (
+		Boolean(profile.data?.username) &&
+		$user.data?.username === profile.data?.username
+	)
 }
 
 // The name and photo are edited in place (learning-services#626). The old
@@ -185,7 +237,7 @@ const isSessionUser = () => {
 const editing = ref(false)
 const editButton = ref(null)
 watch(
-	() => [route.query.edit, profile.data?.name],
+	() => [route.query.edit, profile.data?.username],
 	([edit]) => {
 		if (edit !== '1' || !profile.data) return
 		if (isSessionUser() && !readOnlyMode) editing.value = true
@@ -204,12 +256,35 @@ const currentUserHasHigherAccess = () => {
 	return $user.data?.is_evaluator || $user.data?.is_moderator
 }
 
-const isEvaluatorOrModerator = () => {
-	return (
-		profile.data?.roles?.includes('Batch Evaluator') ||
-		profile.data?.roles?.includes('Moderator')
-	)
+// Another evaluator's slots and schedule are keyed on their email, which only a
+// moderator is sent; the endpoints refuse anyone else anyway.
+const canSeeEvaluatorTabs = () => {
+	if ($user.data?.is_moderator) return true
+	return $user.data?.is_evaluator && isSessionUser()
 }
+
+// Only a Batch Evaluator can be picked as a course or batch evaluator, so only
+// their profile has availability. Moderator alone lets you edit it, not have it.
+const profileCanEvaluate = () => {
+	return Boolean(profile.data?.roles?.includes('Batch Evaluator'))
+}
+
+const showEvaluatorTabs = () => canSeeEvaluatorTabs() && profileCanEvaluate()
+
+const EVALUATOR_TABS = ['ProfileEvaluator', 'ProfileEvaluationSchedule']
+
+// A deep link to /slots or /schedule is sent to About once the profile it names
+// is known and can't show them.
+const onBlockedEvaluatorTab = computed(
+	() =>
+		EVALUATOR_TABS.includes(route.name) &&
+		profile.data?.username === props.username &&
+		!showEvaluatorTabs()
+)
+
+watch(onBlockedEvaluatorTab, (blocked) => {
+	if (blocked) activeTab.value = 'About'
+})
 
 // No «Certificates» tab (learning-services#626); its old link lands on About.
 // A learner is left with one tab, so the strip is not shown at all; the
@@ -220,7 +295,7 @@ const getTabButtons = () => {
 		buttons.push({ label: __('Roles'), value: 'Roles' })
 	}
 
-	if (currentUserHasHigherAccess() && isEvaluatorOrModerator()) {
+	if (showEvaluatorTabs()) {
 		buttons.push({ label: __('Slots'), value: 'Slots' })
 		buttons.push({ label: __('Schedule'), value: 'Schedule' })
 	}

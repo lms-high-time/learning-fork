@@ -20,7 +20,7 @@
 						name: 'ProgramDetail',
 						params: { programName: program.name },
 					}"
-					class="flex flex-col rounded-lg border p-4 hover:border-outline-gray-3"
+					class="flex flex-col rounded-6 border p-4 hover:border-outline-gray-3"
 				>
 					<span class="text-base-medium text-ink-gray-9">
 						{{ program.title || program.name }}

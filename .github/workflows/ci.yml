@@ -20,25 +20,20 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   tests:
     name: Server Tests
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
+    timeout-minutes: 30
     services:
-      redis-cache:
+      redis:
         image: redis:alpine
         ports:
-          - 13000:6379
-      redis-queue:
-        image: redis:alpine
-        ports:
-          - 11000:6379
-      redis-socketio:
-        image: redis:alpine
-        ports:
-          - 12000:6379
+          - 6379:6379
       mariadb:
         image: anandology/mariadb-utf8mb4:10.3
         ports:
@@ -47,74 +42,28 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=2s --health-retries=3
     steps:
-    - uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0
-    - name: setup python
-      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-      with:
-        python-version: '3.14'
-    - name: setup node
-      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-      with:
-        node-version: '24'
-        check-latest: true
-    - name: install bench
-      run: |
-        pip3 install frappe-bench
-        which bench
-    # The bench is built fresh each run, not cached: a sound cache key would
-    # have to cover the frappe commit, Python and bench versions, to save the
-    # few minutes of a shallow clone and dependency install.
-    - name: bench init
-      env:
-        FRAPPE_WATCH_BRANCH: ${{ inputs.frappe-branch }}
-      run: bash .github/helper/bench_init.sh ~/frappe-bench --skip-redis-config-generation --skip-assets --python "$(which python)"
-    - name: add lms app to bench
-      working-directory: /home/runner/frappe-bench
-      run: bench get-app lms $GITHUB_WORKSPACE
-    - name: create bench site
-      working-directory: /home/runner/frappe-bench
-      run: bench new-site --mariadb-root-password root --admin-password admin frappe.local
-    - name: install lms app
-      working-directory: /home/runner/frappe-bench
-      run: bench --site frappe.local install-app lms
-    - name: setup requirements
-      working-directory: /home/runner/frappe-bench
-      run: bench setup requirements --dev
-    - name: block endpoints
-      working-directory: /home/runner/frappe-bench
-      run: bench --site frappe.local set-config block_endpoints 1
-    - name: allow tests
-      working-directory: /home/runner/frappe-bench
-      run: bench --site frappe.local set-config allow_tests true
-    - name: bench build
-      working-directory: /home/runner/frappe-bench
-      run: bench --site frappe.local build
-    - name: run tests
-      working-directory: /home/runner/frappe-bench
-      run: bench --site frappe.local run-tests --app lms --coverage
-    - name: Upload coverage data
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-      with:
-        path: /home/runner/frappe-bench/sites/coverage.xml
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-  coverage:
-    name: Coverage Wrap Up
-    needs: tests
-    # Coverage is the pinned version's; a frappe-develop.yml run reports none.
-    if: ${{ !inputs.frappe-branch }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Clone
-        uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
+      - uses: ./.github/actions/setup-bench
+        with:
+          site: frappe.local
+          db-root-password: root
+          frappe-branch: ${{ inputs.frappe-branch }}
+          # The suite creates more than Frappe's 60 users an hour.
+          site-config: '{"allow_tests": true, "block_endpoints": 1, "throttle_user_limit": 1000}'
 
-      - name: Download artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - name: Run tests
+        working-directory: /home/runner/frappe-bench
+        run: bench --site frappe.local run-tests --app lms --coverage
 
+      # Coverage is the pinned version's; a frappe-develop.yml run reports none.
       - name: Upload coverage data
+        if: ${{ !inputs.frappe-branch }}
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         with:
           name: Server
           token: ${{ secrets.CODECOV_TOKEN }}
+          files: /home/runner/frappe-bench/sites/coverage.xml
           # Coverage upload is informational; don't hard-fail CI when Codecov's
           # CLI GPG-key fetch flakes or when a fork PR has no CODECOV_TOKEN.
           fail_ci_if_error: false

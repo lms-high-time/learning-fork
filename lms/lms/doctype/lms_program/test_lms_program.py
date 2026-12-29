@@ -34,7 +34,6 @@ class TestLMSProgram(BaseTestUtils):
 				"program_courses": [{"course": course.name}],
 			}
 		).insert()
-		self.cleanup_items.clear()
 
 	def test_joining_lands_in_the_members_table_and_is_counted(self):
 		frappe.set_user(self.student)

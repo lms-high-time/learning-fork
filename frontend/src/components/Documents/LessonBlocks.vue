@@ -14,12 +14,12 @@
 				<router-link
 					v-if="linked"
 					:to="to(block)"
-					class="inline-flex items-center gap-1 font-medium text-ink-gray-8 underline decoration-outline-gray-3 underline-offset-2 hover:text-ink-gray-9"
+					class="inline-flex items-center gap-1 font-medium text-ink-gray-8 underline decoration-[color:var(--outline-gray-3)] underline-offset-2 hover:text-ink-gray-9"
 					:data-testid="`lesson-block-${block.key}`"
 				>
 					<span
 						v-if="block.filled"
-						class="lucide-circle-check size-3.5 text-ink-green-6"
+						class="lucide-circle-check size-3.5 text-ink-green-5"
 						:aria-label="__('Done')"
 					/>
 					{{ block.title }}
@@ -53,13 +53,13 @@
 			<router-link
 				v-if="linked"
 				:to="to(block)"
-				class="inline-flex items-center gap-1 font-medium text-ink-gray-8 underline decoration-outline-gray-3 underline-offset-2 hover:text-ink-gray-9"
+				class="inline-flex items-center gap-1 font-medium text-ink-gray-8 underline decoration-[color:var(--outline-gray-3)] underline-offset-2 hover:text-ink-gray-9"
 				:data-testid="`lesson-block-${block.key}`"
 				:title="block.description || undefined"
 			>
 				<span
 					v-if="block.filled"
-					class="lucide-circle-check size-3.5 text-ink-green-6"
+					class="lucide-circle-check size-3.5 text-ink-green-5"
 					:aria-label="__('Done')"
 				/>
 				{{ block.title }}

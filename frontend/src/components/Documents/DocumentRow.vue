@@ -10,7 +10,7 @@
 			name: 'Document',
 			params: { courseName: course, artifact: doc.artifact },
 		}"
-		class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 rounded-lg px-3 py-3 hover:bg-surface-gray-2 sm:px-4"
+		class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 rounded-6 px-3 py-3 hover:bg-surface-gray-2 sm:px-4"
 		:aria-labelledby="`${id}-title ${id}-done`"
 		:aria-describedby="described"
 		:data-testid="`document-${doc.artifact}`"
@@ -38,7 +38,7 @@
 			<span
 				v-if="doc.new_since_visit"
 				:id="`${id}-news`"
-				class="mt-1.5 flex items-center gap-1.5 text-p-sm text-ink-blue-8"
+				class="mt-1.5 flex items-center gap-1.5 text-p-sm text-ink-blue-7"
 				data-testid="document-news"
 				><span
 					class="size-1.5 shrink-0 rounded-full bg-surface-blue-8"

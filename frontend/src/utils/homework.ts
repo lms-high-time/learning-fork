@@ -210,10 +210,10 @@ export function statusLabel(status: HomeworkStatus | null | undefined): string {
 
 // The badge colours: a homework's status as a tinted pill.
 export const STATUS_CLASSES: Record<HomeworkStatus | 'none', string> = {
-	Assigned: 'bg-surface-blue-1 text-ink-blue-7',
-	Submitted: 'bg-surface-amber-2 text-ink-amber-8',
-	Returned: 'bg-surface-red-2 text-ink-red-7',
-	Accepted: 'bg-surface-green-2 text-ink-green-8',
+	Assigned: 'bg-surface-blue-1 text-ink-blue-6',
+	Submitted: 'bg-surface-amber-2 text-ink-amber-7',
+	Returned: 'bg-surface-red-2 text-ink-red-6',
+	Accepted: 'bg-surface-green-2 text-ink-green-7',
 	none: 'bg-surface-gray-2 text-ink-gray-6',
 }
 

@@ -1,7 +1,7 @@
 <template>
 	<div class="space-y-6">
 		<form
-			class="space-y-3 rounded border p-4"
+			class="space-y-3 rounded-4 border p-4"
 			data-testid="assign-form"
 			@submit.prevent="assign"
 		>

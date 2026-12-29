@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import { config } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { safeHtml, vExternal } from '../directives'
 
 // main.js registers these on the app, so a component that uses one renders
@@ -24,3 +25,7 @@ vi.stubGlobal('__', (message: string) => {
 			),
 	}
 })
+
+// Our pages read the learner's space from a store (learning-services#347), and
+// upstream's page tests do not know it: give every file a Pinia, as main.js does.
+setActivePinia(createPinia())
