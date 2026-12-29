@@ -47,7 +47,7 @@ vi.mock('frappe-ui', async () => {
 	}
 })
 
-vi.mock('frappe-ui/frappe', () => ({
+vi.mock('@framework/ui/telemetry/index', () => ({
 	useTelemetry: () => ({ capture: () => {} }),
 	useOnboarding: () => ({ updateOnboardingStep: () => {} }),
 }))

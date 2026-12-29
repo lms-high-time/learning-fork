@@ -4,7 +4,7 @@
 	(learning-services#626). -->
 	<div
 		ref="root"
-		class="mt-5 rounded-md border border-outline-gray-2 p-4 md:p-5"
+		class="mt-5 rounded-5 border border-outline-gray-2 p-4 md:p-5"
 		role="group"
 		:aria-label="__('Edit name and photo')"
 		data-testid="profile-name-edit"

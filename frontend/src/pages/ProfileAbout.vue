@@ -64,7 +64,7 @@
 		<div v-if="groupIds.length > 1" class="mt-5 flex justify-end">
 			<button
 				type="button"
-				class="rounded py-1 text-p-sm font-medium text-ink-blue-7 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6"
+				class="rounded-4 py-1 text-p-sm font-medium text-ink-blue-6 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6"
 				data-testid="profile-groups-toggle"
 				@click="setAllOpen(!allOpen)"
 			>
@@ -81,7 +81,7 @@
 				@toggle="remember(group.id, $event)"
 			>
 				<summary
-					class="grid cursor-pointer list-none grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-3 rounded py-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
+					class="grid cursor-pointer list-none grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-3 rounded-4 py-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
 				>
 					<span
 						class="lucide-chevron-right size-4 text-ink-gray-5 rtl:-scale-x-100 transition-transform group-open/fold:rotate-90 motion-reduce:transition-none"
@@ -102,7 +102,7 @@
 						class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium"
 						:class="
 							group.missing
-								? 'bg-surface-blue-2 text-ink-blue-7'
+								? 'bg-surface-blue-2 text-ink-blue-6'
 								: 'bg-surface-gray-2 text-ink-gray-6'
 						"
 					>
@@ -144,7 +144,7 @@
 		</h2>
 		<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
 			<div v-for="badge in badges.data" :key="badge.badge">
-				<HoverCard :leave-delay="0.01">
+				<HoverCard :leave-delay="10">
 					<template #trigger>
 						<div class="relative">
 							<img
@@ -165,7 +165,7 @@
 					</template>
 					<template #default>
 						<div class="w-[250px] text-base">
-							<div class="bg-surface-gray-2 rounded-t-md py-5">
+							<div class="bg-surface-gray-2 rounded-t-5 py-5">
 								<img
 									:src="safeUrl(badge.badge_image)"
 									:alt="badge.badge"
@@ -186,7 +186,7 @@
 									{{ dayjs(badge.issued_on).format('DD MMM YYYY') }}
 								</div>
 								<div
-									v-if="user.data?.name == profile.data?.name"
+									v-if="user.data?.username == profile.data?.username"
 									class="flex flex-col mt-4"
 								>
 									<span class="text-xs-medium text-ink-gray-7 mb-1">
@@ -459,7 +459,7 @@ const write = async (method, params, fallback) => {
 const badges = createResource({
 	url: 'lms.lms.api.get_badges',
 	params: {
-		member: props.profile.data.name,
+		member: props.profile.data.username,
 	},
 	auto: true,
 	transform(data) {

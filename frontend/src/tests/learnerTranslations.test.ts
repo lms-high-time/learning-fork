@@ -38,7 +38,6 @@ const LEARNER_FILES: readonly string[] = [
 	'components/Sidebar/SpaceSwitcher.vue',
 	'components/Sidebar/UserDropdown.vue',
 	'components/CommandPalette/CommandPalette.vue',
-	'components/CommandPalette/CommandPaletteGroup.vue',
 	'components/CommandPalette/categories.ts',
 	'components/Notifications/NotificationPanel.vue',
 	'components/AssistantPanel/AssistantPanel.vue',

@@ -50,7 +50,7 @@
 					read, not announced as the button's name. -->
 					<summary
 						:aria-labelledby="`chapter-${chapterIndex}-title chapter-${chapterIndex}-count`"
-						class="grid cursor-pointer list-none grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-3 rounded py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
+						class="grid cursor-pointer list-none grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-3 rounded-4 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
 					>
 						<span
 							class="flex size-8 items-center justify-center rounded-full text-p-sm font-semibold tabular-nums"
@@ -196,9 +196,9 @@ const countWords = (chapter: ProgramChapter): string => {
 
 const chapterMarkClass = (chapter: ProgramChapter, index: number): string => {
 	const progress = progressOf(chapter)
-	if (progress?.done) return 'bg-surface-green-2 text-ink-green-7'
+	if (progress?.done) return 'bg-surface-green-2 text-ink-green-6'
 	if (enrolled.value && index === first)
-		return 'bg-surface-blue-2 text-ink-blue-7'
+		return 'bg-surface-blue-2 text-ink-blue-6'
 	return 'bg-surface-gray-2 text-ink-gray-7'
 }
 

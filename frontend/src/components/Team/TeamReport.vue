@@ -71,7 +71,7 @@
 							<td class="py-2 pe-3">{{ percent(row.progress) }}</td>
 							<td
 								class="whitespace-nowrap py-2 pe-3"
-								:class="row.overdue ? 'text-ink-red-4' : ''"
+								:class="row.overdue ? 'text-ink-red-6' : ''"
 								:title="row.deadline ? formatDay(row.deadline) : undefined"
 							>
 								{{ deadlineText(row) }}

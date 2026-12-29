@@ -18,7 +18,7 @@
 			<textarea
 				v-model="comment"
 				rows="5"
-				class="w-full rounded-md border border-outline-gray-2 p-3 text-p-sm leading-relaxed text-ink-gray-9"
+				class="w-full rounded-5 border border-outline-gray-2 p-3 text-p-sm leading-relaxed text-ink-gray-9"
 				:placeholder="__('What to fix')"
 			/>
 		</label>

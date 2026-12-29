@@ -2,7 +2,7 @@
 	<Tooltip v-if="url && collapsed" :text="title">
 		<button
 			type="button"
-			class="flex items-center justify-center rounded p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+			class="flex items-center justify-center rounded-4 p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 			:aria-label="title"
 			data-testid="suggested-action"
 			@click="start"
@@ -12,7 +12,7 @@
 	</Tooltip>
 	<div
 		v-else-if="url"
-		class="flex flex-col gap-3 text-ink-gray-9 py-2.5 px-3 bg-surface-base shadow-sm rounded-md"
+		class="flex flex-col gap-3 text-ink-gray-9 py-2.5 px-3 bg-surface-base shadow-sm rounded-5"
 		data-testid="suggested-action"
 	>
 		<div class="flex flex-col text-p-sm gap-1">

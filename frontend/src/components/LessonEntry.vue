@@ -10,7 +10,7 @@
 			<div
 				v-if="entry.completed"
 				data-testid="lesson-completed"
-				class="mt-3 inline-flex items-center gap-1.5 text-p-sm-medium text-ink-green-3"
+				class="mt-3 inline-flex items-center gap-1.5 text-p-sm-medium text-ink-green-7"
 			>
 				<span class="lucide-circle-check size-4" aria-hidden="true" />
 				{{ __('Lesson completed') }}

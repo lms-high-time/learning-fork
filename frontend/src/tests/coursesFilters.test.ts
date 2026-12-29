@@ -88,7 +88,6 @@ vi.mock('@/stores/space', () => ({
 }))
 
 vi.mock('frappe-ui', () => ({
-	call: vi.fn(() => Promise.resolve(0)),
 	usePageMeta: vi.fn(),
 	// The footer's total. It is aborted and resubmitted alongside the list, so
 	// the counter below is what proves the two stay in step.
@@ -121,9 +120,11 @@ vi.mock('frappe-ui', () => ({
 		},
 		emits: ['update:modelValue'],
 		methods: {
-			onChange() {
-				this.$emit('update:modelValue', !this.modelValue)
-				this.$emit('update:modelValue', !this.modelValue)
+			onChange(event: Event) {
+				this.$emit(
+					'update:modelValue',
+					(event.target as HTMLInputElement).checked
+				)
 			},
 		},
 		template: `<input
@@ -133,6 +134,7 @@ vi.mock('frappe-ui', () => ({
 			@change="onChange"
 		/>`,
 	}),
+	// Like rc.1's TextInput, emits update:modelValue on input and on change.
 	FormControl: {
 		inheritAttrs: false,
 		props: ['modelValue', 'type', 'label', 'placeholder'],
@@ -142,6 +144,8 @@ vi.mock('frappe-ui', () => ({
 			:data-testid="'control-' + (label || type)"
 			:type="type"
 			:value="modelValue"
+			@input="$emit('update:modelValue', $event.target.value)"
+			@change="$emit('update:modelValue', $event.target.value)"
 		/>`,
 	},
 	TabButtons: {
@@ -178,8 +182,15 @@ vi.mock('@/components/Controls/ClearableCombobox.vue', () => stub('<div />'))
 // Stands in for the whole page shell, so this file stays about filter state.
 vi.mock('@/components/Layouts/ListPage.vue', () => ({
 	default: {
-		props: ['rows', 'breadcrumbs', 'title'],
+		props: ['rows', 'breadcrumbs', 'title', 'searchQuery', 'filtered'],
+		emits: ['clearFilters'],
 		template: `<div>
+			<button
+				data-testid="clear-filters"
+				:data-query="searchQuery"
+				:data-filtered="String(filtered)"
+				@click="$emit('clearFilters')"
+			/>
 			<slot name="actions" />
 			<slot name="tabs" />
 			<slot name="filters" />
@@ -208,12 +219,7 @@ async function mountCourses(user: { data: Record<string, unknown> | null }) {
 			// useRouter), so the outlet has to be stubbed or it stays an
 			// unresolved custom element and Vue warns on every mount.
 			stubs: {
-				'router-link': { template: '<a><slot /></a>' },
 				'router-view': true,
-				// Below `sm` the filters render inside PageBody's BottomSheet,
-				// which teleports to body — without this the sheet's contents
-				// leave the wrapper and no mobile filter is findable.
-				teleport: true,
 			},
 		},
 	})

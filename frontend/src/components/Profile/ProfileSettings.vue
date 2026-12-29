@@ -12,7 +12,7 @@
 			{{ __('Settings') }}
 		</h2>
 		<div
-			class="mt-3 divide-y divide-outline-gray-2 rounded-md border border-outline-gray-2"
+			class="mt-3 divide-y divide-outline-gray-2 rounded-5 border border-outline-gray-2"
 		>
 			<div :class="row">
 				<div>
@@ -30,7 +30,7 @@
 					:value="language"
 					:disabled="readOnlyMode || savingLanguage"
 					aria-labelledby="profile-language"
-					class="h-8 w-full rounded border-outline-gray-2 bg-surface-base ps-3 pe-8 text-base text-ink-gray-9 md:w-44"
+					class="h-8 w-full rounded-4 border-outline-gray-2 bg-surface-base ps-3 pe-8 text-base text-ink-gray-9 md:w-44"
 					data-testid="profile-language"
 					@change="changeLanguage($event.target)"
 				>
@@ -58,7 +58,7 @@
 				<div
 					role="radiogroup"
 					aria-labelledby="profile-theme"
-					class="inline-flex w-full rounded-lg bg-surface-gray-2 p-0.5 md:w-auto"
+					class="inline-flex w-full rounded-6 bg-surface-gray-2 p-0.5 md:w-auto"
 					data-testid="profile-theme"
 				>
 					<label
@@ -75,7 +75,7 @@
 							@change="setThemePreference(mode.value)"
 						/>
 						<span
-							class="block whitespace-nowrap rounded-md px-2 py-1 text-center md:px-3 text-p-sm font-medium text-ink-gray-6 transition-colors hover:text-ink-gray-9 peer-checked:bg-surface-base peer-checked:text-ink-gray-9 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-outline-blue-6"
+							class="block whitespace-nowrap rounded-5 px-2 py-1 text-center md:px-3 text-p-sm font-medium text-ink-gray-6 transition-colors hover:text-ink-gray-9 peer-checked:bg-surface-base peer-checked:text-ink-gray-9 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-outline-blue-6"
 						>
 							{{ mode.label }}
 						</span>
@@ -94,7 +94,7 @@
 			{{ __('Account') }}
 		</h2>
 		<div
-			class="mt-3 divide-y divide-outline-gray-2 rounded-md border border-outline-gray-2"
+			class="mt-3 divide-y divide-outline-gray-2 rounded-5 border border-outline-gray-2"
 		>
 			<div :class="row">
 				<div>
@@ -111,7 +111,7 @@
 				</div>
 				<a
 					href="/update-password"
-					class="inline-flex h-8 items-center justify-center rounded border border-outline-gray-2 bg-surface-base px-3 text-base font-medium text-ink-gray-8 transition-colors hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6"
+					class="inline-flex h-8 items-center justify-center rounded-4 border border-outline-gray-2 bg-surface-base px-3 text-base font-medium text-ink-gray-8 transition-colors hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6"
 					data-testid="profile-password"
 				>
 					{{ __('Change password') }}

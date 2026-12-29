@@ -1,6 +1,6 @@
 <template>
 	<details
-		class="rounded border px-3 py-2"
+		class="rounded-4 border px-3 py-2"
 		:data-testid="`homework-due-${item.id}`"
 	>
 		<summary class="cursor-pointer text-p-sm text-ink-gray-7">

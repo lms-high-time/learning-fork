@@ -28,14 +28,14 @@
 				<li v-for="(course, index) in path" :key="course.name">
 					<router-link
 						:to="{ name: 'CourseDetail', params: { courseName: course.name } }"
-						class="flex gap-4 rounded-lg border p-4 hover:border-outline-gray-3"
+						class="flex gap-4 rounded-6 border p-4 hover:border-outline-gray-3"
 						:data-testid="`program-step-${index + 1}`"
 					>
 						<span
 							class="grid size-8 shrink-0 place-items-center rounded-full border text-p-base-medium"
 							:class="
 								status(course) === 'completed'
-									? 'border-transparent bg-surface-green-3 text-ink-green-3'
+									? 'border-transparent bg-surface-green-3 text-ink-green-7'
 									: 'text-ink-gray-7'
 							"
 							aria-hidden="true"
@@ -69,7 +69,7 @@
 
 		<!-- One action: join, or go on with the next course. -->
 		<aside class="lg:sticky lg:top-5 lg:self-start">
-			<div class="space-y-3 rounded-lg border p-5" data-testid="program-action">
+			<div class="space-y-3 rounded-6 border p-5" data-testid="program-action">
 				<template v-if="details.is_member">
 					<div class="text-p-sm text-ink-gray-7">
 						{{ __('You are in this program') }} ·

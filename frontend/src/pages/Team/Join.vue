@@ -38,7 +38,7 @@
 			<template v-else>
 				<p
 					v-if="invite.verified === false"
-					class="rounded bg-surface-amber-1 p-3 text-p-sm text-ink-amber-3"
+					class="rounded-4 bg-surface-amber-1 p-3 text-p-sm text-ink-amber-7"
 					data-testid="join-unverified"
 				>
 					{{

@@ -113,13 +113,13 @@
 					<span
 						v-if="newHidden"
 						:id="newId"
-						class="shrink-0 whitespace-nowrap rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-9"
+						class="shrink-0 whitespace-nowrap rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-8"
 						data-testid="record-new"
 						>{{ __('new from the agent') }}</span
 					>
 					<span
 						v-if="gapsHidden"
-						class="shrink-0 whitespace-nowrap rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-9"
+						class="shrink-0 whitespace-nowrap rounded-full bg-surface-amber-2 px-2 py-0.5 text-p-xs font-medium text-ink-amber-8"
 						>{{ __('unanswered: {0}').format(missing.length) }}</span
 					>
 				</span>
@@ -203,7 +203,7 @@
 								<span v-if="i" aria-hidden="true"> · </span>
 								<button
 									type="button"
-									class="doc-record-chip text-ink-blue-8 hover:text-ink-blue-9"
+									class="doc-record-chip text-ink-blue-7 hover:text-ink-blue-8"
 									:data-offer="answerBoxId(answer.id)"
 									:title="answer.column.title"
 									@click="offer(answer)"

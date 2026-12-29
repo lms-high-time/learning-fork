@@ -18,7 +18,7 @@
 				</p>
 				<details v-if="skill.parts.length" class="group/parts mt-3">
 					<summary
-						class="inline-flex cursor-pointer list-none items-center gap-1 rounded text-p-sm font-medium text-ink-gray-6 hover:text-ink-gray-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
+						class="inline-flex cursor-pointer list-none items-center gap-1 rounded-4 text-p-sm font-medium text-ink-gray-6 hover:text-ink-gray-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
 					>
 						{{ __('What it is made of') }}
 						<!-- Said aloud after the same words under every skill. -->

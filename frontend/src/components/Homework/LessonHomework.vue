@@ -23,7 +23,7 @@
 					{{ dueLabel(homework.due, submission?.due_at, !practice) }}
 					<span
 						v-if="isOverdue(submission)"
-						class="font-medium text-ink-red-7"
+						class="font-medium text-ink-red-6"
 						data-testid="homework-overdue"
 						>· {{ __('Overdue') }}</span
 					>
@@ -63,7 +63,7 @@
 			<!-- The tutor's word comes first: it is what the learner acts on. -->
 			<div
 				v-if="submission?.status === 'Returned' && comment"
-				class="rounded-md bg-surface-amber-1 px-3 py-2 text-p-sm text-ink-amber-8"
+				class="rounded-5 bg-surface-amber-1 px-3 py-2 text-p-sm text-ink-amber-7"
 				data-testid="homework-comment"
 			>
 				<div class="font-medium">{{ __("Reviewer's comment") }}</div>
@@ -73,7 +73,7 @@
 			<!-- Accepted: the verdict, and the answer as it was accepted. -->
 			<template v-if="!editable && submission">
 				<p
-					class="text-p-sm font-medium text-ink-green-8"
+					class="text-p-sm font-medium text-ink-green-7"
 					data-testid="homework-accepted"
 				>
 					{{ acceptedLine }}
@@ -92,7 +92,7 @@
 					v-if="textAllowed"
 					v-model="draft"
 					rows="6"
-					class="w-full rounded-md border border-outline-gray-2 p-3 text-p-sm leading-relaxed text-ink-gray-9"
+					class="w-full rounded-5 border border-outline-gray-2 p-3 text-p-sm leading-relaxed text-ink-gray-9"
 					:aria-label="__('Your answer')"
 					:placeholder="__('Your answer')"
 				/>
@@ -141,11 +141,11 @@
 					</ul>
 					<!-- The input is hidden; the ring shows where keyboard focus is. -->
 					<label
-						class="inline-flex cursor-pointer rounded focus-within:ring-2 focus-within:ring-outline-gray-3"
+						class="inline-flex cursor-pointer rounded-4 focus-within:ring-2 focus-within:ring-outline-gray-3"
 					>
 						<input type="file" multiple class="sr-only" @change="onFiles" />
 						<span
-							class="rounded bg-surface-gray-2 px-3 py-1.5 text-p-sm font-medium text-ink-gray-8"
+							class="rounded-4 bg-surface-gray-2 px-3 py-1.5 text-p-sm font-medium text-ink-gray-8"
 						>
 							{{ __('Attach files') }}
 						</span>
@@ -154,7 +154,7 @@
 						v-if="tooLarge"
 						id="homework-too-large"
 						role="alert"
-						class="text-p-sm text-ink-red-7"
+						class="text-p-sm text-ink-red-6"
 						data-testid="homework-too-large"
 					>
 						{{

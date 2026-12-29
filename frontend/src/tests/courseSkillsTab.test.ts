@@ -64,7 +64,7 @@ vi.mock('frappe-ui', async () => {
 	}
 })
 
-vi.mock('frappe-ui/frappe', () => ({
+vi.mock('@framework/ui/telemetry/index', () => ({
 	useTelemetry: () => ({ capture: () => {} }),
 	useOnboarding: () => ({ updateOnboardingStep: () => {} }),
 }))
@@ -134,9 +134,12 @@ import CourseDetail from '@/pages/Courses/CourseDetail.vue'
 
 const skill = { key: 'k', kind: 'base', title: 'Умение' }
 
-type Viewer = { name: string; is_moderator?: boolean }
+type Viewer = { name: string; username?: string; is_moderator?: boolean }
 const LEARNER: Viewer = { name: 'pupil@example.com' }
-const AUTHOR: Viewer = { name: 'author@example.com' }
+const AUTHOR: Viewer = {
+	name: 'author@example.com',
+	username: 'author',
+}
 
 async function open({
 	course = {},
@@ -181,7 +184,7 @@ async function open({
 		published: 1,
 		upcoming: 0,
 		membership: null,
-		instructors: [{ name: AUTHOR.name }],
+		instructors: [{ username: AUTHOR.username }],
 		...course,
 	}
 	await flushPromises()

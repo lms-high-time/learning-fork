@@ -1,5 +1,5 @@
 <template>
-	<div class="border-2 rounded-md min-w-80 max-w-sm">
+	<div class="border-2 rounded-5 min-w-80 max-w-sm">
 		<VideoPreview
 			:video-link="course.data?.video_link"
 			:fallback-image="course.data?.image"
@@ -116,9 +116,12 @@
 							{{ __('Next: {0}').format(entry.title) }}
 						</div>
 					</template>
-					<router-link
+					<Button
 						v-else
-						:to="{
+						variant="solid"
+						size="md"
+						class="w-full"
+						:route="{
 							name: 'Lesson',
 							params: {
 								courseName: course.data?.name,
@@ -131,15 +134,13 @@
 							},
 						}"
 					>
-						<Button variant="solid" size="md" class="w-full">
-							<template #prefix>
-								<span class="lucide-book-text size-4" />
-							</template>
-							<span>
-								{{ __('Continue Learning') }}
-							</span>
-						</Button>
-					</router-link>
+						<template #prefix>
+							<span class="lucide-book-text size-4" />
+						</template>
+						<span>
+							{{ progress ? __('Continue Learning') : __('Start Learning') }}
+						</span>
+					</Button>
 					<CertificationLinks :courseName="course.data.name" class="w-full" />
 				</div>
 				<!-- An announced course takes no enrolments; the one thing to do is
@@ -159,7 +160,7 @@
 					>
 						<div class="flex items-start gap-2 text-p-sm text-ink-gray-8">
 							<span
-								class="lucide-circle-check size-4 shrink-0 mt-0.5 text-ink-green-6"
+								class="lucide-circle-check size-4 shrink-0 mt-0.5 text-ink-green-5"
 							/>
 							<span>
 								{{
@@ -194,9 +195,12 @@
 						<span>{{ __('Notify me when it is out') }}</span>
 					</Button>
 				</div>
-				<router-link
+				<Button
 					v-else-if="course.data?.paid_course && !isAdmin"
-					:to="{
+					variant="solid"
+					size="md"
+					class="w-full mb-8 text-p-base-medium"
+					:route="{
 						name: 'Billing',
 						params: {
 							type: 'course',
@@ -204,22 +208,21 @@
 						},
 					}"
 				>
-					<Button variant="solid" size="md" class="w-full text-p-base-medium">
-						<template #prefix>
-							<span class="lucide-credit-card size-4" />
-						</template>
-						<span>
-							{{ __('Buy this course') }}
-						</span>
-					</Button>
-				</router-link>
-				<Badge
+					<template #prefix>
+						<span class="lucide-credit-card size-4" />
+					</template>
+					<span>
+						{{ __('Buy this course') }}
+					</span>
+				</Button>
+				<Alert
 					v-else-if="course.data?.disable_self_learning && !isAdmin"
-					theme="blue"
-					size="lg"
-				>
-					{{ __('Contact the Administrator to enroll for this course') }}
-				</Badge>
+					class="mb-4"
+					:icon="false"
+					:description="
+						__('Contact the Administrator to enroll for this course')
+					"
+				/>
 				<Button
 					v-else-if="!isAdmin"
 					@click="enrollStudent()"
@@ -285,29 +288,27 @@
 </template>
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
-import { Badge, Button, call, createResource, toast } from 'frappe-ui'
+import { Alert, Button, call, createResource, toast } from 'frappe-ui'
+import type { FrappeResourceError } from 'frappe-ui'
+import { resourceErrorMessage } from '@/utils/resource'
 import { useRouter } from 'vue-router'
 import CertificationLinks from '@/components/CertificationLinks.vue'
 import VideoPreview from '@/components/VideoPreview.vue'
-import { useTelemetry } from 'frappe-ui/frappe'
 import { openExternal } from '@/utils/openExternal'
 import { safeUrl } from '@/utils/safeUrl'
 import { useSpace } from '@/stores/space'
 import type { CoursePath } from '@/utils/courseProgram'
 import { withSpace } from '@/utils/space'
-import type {
-	CourseDetails,
-	CourseInstructorInfo,
-	Resource,
-	SessionUser,
-} from '@/types'
+import type { CourseDetails, Resource, SessionUser } from '@/types'
+import { isInstructorOf } from '@/utils/instructors'
+import { useTelemetry } from '@framework/ui/telemetry/index'
 
+const { capture } = useTelemetry()
 const router = useRouter()
 const user = inject<SessionUser>('$user')!
 const space = useSpace()
 const readOnlyMode = (window as Window & { read_only_mode?: boolean })
 	.read_only_mode
-const { capture } = useTelemetry()
 
 const props = withDefaults(
 	defineProps<{
@@ -526,27 +527,24 @@ function enrollStudent() {
 				})
 			}, 1000)
 		})
-		.catch((err: { messages?: string[] } | string) => {
-			const msg = typeof err === 'string' ? err : err.messages?.[0] ?? 'Error'
+		.catch((err: FrappeResourceError) => {
+			const msg = resourceErrorMessage(err, 'Error')
 			toast.warning(__(msg))
 			console.error(err)
 		})
 }
 
-const is_instructor = (): boolean => {
-	let user_is_instructor = false
-	props.course.data?.instructors.forEach((instructor: CourseInstructorInfo) => {
-		if (!user_is_instructor && instructor.name == user.data?.name) {
-			user_is_instructor = true
-		}
-	})
-	return user_is_instructor
-}
+const is_instructor = (): boolean =>
+	isInstructorOf(props.course.data?.instructors, user.data?.username)
 
 const priceLabel = computed<string>(() => {
 	if (props.course.data?.paid_course) return props.course.data?.price || ''
 	return __('Free')
 })
+
+const progress = computed<number>(
+	() => props.course.data?.membership?.progress ?? 0
+)
 
 const canGetCertificate = computed<boolean>(() => {
 	return Boolean(
@@ -566,7 +564,7 @@ const certificate = createResource({
 		openExternal(
 			`/api/method/frappe.utils.print_format.download_pdf?doctype=LMS+Certificate&name=${
 				data.name
-			}&format=${encodeURIComponent(data.template)}`
+			}&format=${encodeURIComponent(data.template)}&no_letterhead=1`
 		)
 	},
 }) as Resource<{ name: string; template: string } | null>

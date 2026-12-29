@@ -46,6 +46,12 @@ jobs:
         with:
           path: apps/lms
 
+      # Only the package the link points at, at the stand's frappe version
+      # (FRAPPE_REV in .github/helper/bench_init.sh). It is bundled into the SPA
+      # at build time, so this is the version learners get.
+      - name: Fetch frappe's ui package
+        run: bash apps/lms/.github/helper/fetch_framework_ui.sh apps/frappe
+
       - name: Create bench structure
         run: |
           mkdir -p sites

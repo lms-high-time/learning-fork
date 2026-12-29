@@ -8,7 +8,7 @@
 		:data-status="status"
 	>
 		<summary
-			class="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-gray-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
+			class="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-5 px-2 py-2 hover:bg-surface-gray-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-blue-6 [&::-webkit-details-marker]:hidden"
 		>
 			<span
 				class="flex size-5 shrink-0 items-center justify-center"
@@ -16,15 +16,15 @@
 			>
 				<span
 					v-if="status === 'completed'"
-					class="lucide-circle-check size-5 text-ink-green-6"
+					class="lucide-circle-check size-5 text-ink-green-5"
 				/>
 				<span
 					v-else-if="status === 'next'"
-					class="lucide-circle-arrow-right size-5 text-ink-blue-7"
+					class="lucide-circle-arrow-right size-5 text-ink-blue-6"
 				/>
 				<span
 					v-else-if="status === 'in-progress'"
-					class="lucide-circle-dashed size-5 text-ink-blue-7"
+					class="lucide-circle-dashed size-5 text-ink-blue-6"
 				/>
 				<span
 					v-else-if="status === 'ahead'"
@@ -47,7 +47,7 @@
 			</span>
 			<span
 				v-if="status === 'next'"
-				class="shrink-0 rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-7"
+				class="shrink-0 rounded-full bg-surface-blue-2 px-2 py-0.5 text-p-xs font-medium text-ink-blue-6"
 				aria-hidden="true"
 			>
 				{{ __('Up next') }}
@@ -74,7 +74,7 @@
 			<a
 				:href="safeUrl(lessonHref)"
 				data-testid="lesson-open"
-				class="inline-flex min-h-11 items-center gap-1 text-p-base font-medium text-ink-blue-7 hover:underline"
+				class="inline-flex min-h-11 items-center gap-1 text-p-base font-medium text-ink-blue-6 hover:underline"
 			>
 				{{ __('Open lesson') }}
 				<span class="lucide-arrow-right size-4" aria-hidden="true" />

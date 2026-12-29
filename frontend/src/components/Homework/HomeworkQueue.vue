@@ -66,7 +66,7 @@
 
 		<template v-else>
 			<ul
-				class="divide-y divide-outline-gray-1 rounded-md border border-outline-gray-1"
+				class="divide-y divide-outline-gray-1 rounded-5 border border-outline-gray-1"
 			>
 				<li v-for="row in rows" :key="row.id" data-testid="queue-row">
 					<router-link
@@ -112,7 +112,7 @@
 							<span v-if="row.version" class="text-ink-gray-6">{{
 								__('Version {0}').format(row.version)
 							}}</span>
-							<span v-if="isOverdue(row)" class="font-medium text-ink-red-7">{{
+							<span v-if="isOverdue(row)" class="font-medium text-ink-red-6">{{
 								__('Overdue')
 							}}</span>
 						</div>

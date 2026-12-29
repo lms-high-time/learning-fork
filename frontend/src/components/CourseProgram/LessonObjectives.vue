@@ -86,8 +86,8 @@ function marker(objective: ProgramObjective): string {
 }
 
 function markerClass(objective: ProgramObjective): string {
-	if (objective.status === 'covered') return 'text-ink-green-6'
-	if (objective.status === 'touched') return 'text-ink-green-5'
+	if (objective.status === 'covered') return 'text-ink-green-5'
+	if (objective.status === 'touched') return 'text-ink-green-4'
 	return 'text-ink-gray-4'
 }
 

@@ -71,7 +71,7 @@
 					<span v-if="due"> · {{ due }}</span>
 					<span
 						v-if="isOverdue(card.submission)"
-						class="font-medium text-ink-red-7"
+						class="font-medium text-ink-red-6"
 						>· {{ __('Overdue') }}</span
 					>
 				</div>

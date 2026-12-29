@@ -1,6 +1,6 @@
 <template>
 	<section
-		class="space-y-2 rounded-md border border-outline-gray-1 p-3"
+		class="space-y-2 rounded-5 border border-outline-gray-1 p-3"
 		data-testid="homework-diff"
 	>
 		<h3 class="text-p-sm font-medium text-ink-gray-8">
@@ -15,12 +15,12 @@
 			<template v-for="(part, index) in parts" :key="index"
 				><del
 					v-if="part.type === 'del'"
-					class="rounded-sm bg-surface-red-2 text-ink-red-7"
+					class="rounded-1 bg-surface-red-2 text-ink-red-6"
 					><span class="sr-only">{{ __('Removed:') + ' ' }}</span
 					>{{ part.text }}</del
 				><ins
 					v-else-if="part.type === 'add'"
-					class="rounded-sm bg-surface-green-2 text-ink-green-8 no-underline"
+					class="rounded-1 bg-surface-green-2 text-ink-green-7 no-underline"
 					><span class="sr-only">{{ __('Added:') + ' ' }}</span
 					>{{ part.text }}</ins
 				><span v-else>{{ part.text }}</span></template
@@ -36,7 +36,7 @@
 			<li
 				v-for="file in files.added"
 				:key="`added-${file.id}`"
-				class="text-ink-green-8"
+				class="text-ink-green-7"
 				data-testid="diff-added"
 			>
 				{{ __('Added: {0}').format(file.name) }}
@@ -44,7 +44,7 @@
 			<li
 				v-for="file in files.removed"
 				:key="`removed-${file.id}`"
-				class="text-ink-red-7"
+				class="text-ink-red-6"
 				data-testid="diff-removed"
 			>
 				{{ __('Removed: {0}').format(file.name) }}

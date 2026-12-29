@@ -40,7 +40,7 @@
 						<li v-for="author in authors" :key="author.user">
 							<button
 								type="button"
-								class="rounded px-2 py-1 text-p-sm"
+								class="rounded-4 px-2 py-1 text-p-sm"
 								:class="
 									person === author.user
 										? 'bg-surface-gray-7 text-ink-base'
@@ -110,7 +110,7 @@
 
 						<article
 							v-if="block.sameFor.length"
-							class="rounded border p-3"
+							class="rounded-4 border p-3"
 							data-testid="team-same"
 						>
 							<div class="mb-1 text-p-sm-medium text-ink-gray-7">
@@ -127,7 +127,7 @@
 							<article
 								v-for="entry in block.filled"
 								:key="entry.user"
-								class="rounded border p-3"
+								class="rounded-4 border p-3"
 							>
 								<div
 									v-if="!person"

@@ -16,7 +16,7 @@
 					class="flex flex-wrap items-center gap-2 text-p-sm"
 				>
 					<code
-						class="min-w-0 flex-1 truncate rounded bg-surface-gray-2 px-2 py-1"
+						class="min-w-0 flex-1 truncate rounded-4 bg-surface-gray-2 px-2 py-1"
 						>{{ link.url }}</code
 					>
 					<Button variant="subtle" @click="copy(link.url)">

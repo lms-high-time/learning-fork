@@ -99,7 +99,7 @@
 			<Button
 				v-else
 				variant="ghost"
-				class="!text-ink-blue-7"
+				class="!text-ink-blue-6"
 				:aria-label="__('Fill in: {0}').format(name)"
 				data-testid="profile-fact-edit"
 				@click="startEditing"

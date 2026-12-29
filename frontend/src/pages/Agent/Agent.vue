@@ -22,7 +22,7 @@
 					<li
 						v-for="(step, index) in steps"
 						:key="index"
-						class="flex gap-3 rounded-lg bg-surface-gray-2 p-3"
+						class="flex gap-3 rounded-6 bg-surface-gray-2 p-3"
 					>
 						<span
 							class="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-gray-4 text-sm font-semibold text-ink-gray-8"
@@ -39,7 +39,7 @@
 				</h2>
 				<div class="flex items-center gap-2">
 					<code
-						class="min-w-0 flex-1 truncate rounded bg-surface-gray-2 px-3 py-2 text-p-base text-ink-gray-9"
+						class="min-w-0 flex-1 truncate rounded-4 bg-surface-gray-2 px-3 py-2 text-p-base text-ink-gray-9"
 						>{{ studentUrl }}</code
 					>
 					<Button
@@ -90,7 +90,7 @@
 						class="shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-p-base"
 						:class="
 							client === item.value
-								? 'border-ink-gray-9 text-ink-gray-9'
+								? 'border-current text-ink-gray-9'
 								: 'border-transparent text-ink-gray-5 hover:text-ink-gray-8'
 						"
 						@click="client = item.value"
@@ -149,7 +149,7 @@
 
 					<template v-else-if="client === 'chatgpt'">
 						<p
-							class="rounded bg-surface-amber-1 p-3 text-p-sm text-ink-gray-8"
+							class="rounded-4 bg-surface-amber-1 p-3 text-p-sm text-ink-gray-8"
 							data-testid="agent-chatgpt-plan"
 						>
 							{{
@@ -245,7 +245,7 @@
 						<p>{{ __('Run in the terminal:') }}</p>
 						<div class="flex items-center gap-2">
 							<code
-								class="min-w-0 flex-1 truncate rounded bg-surface-gray-2 px-3 py-2 text-p-sm text-ink-gray-9"
+								class="min-w-0 flex-1 truncate rounded-4 bg-surface-gray-2 px-3 py-2 text-p-sm text-ink-gray-9"
 								data-testid="agent-claude-code"
 								>{{ claudeCodeCommand(name, studentUrl) }}</code
 							>
@@ -290,7 +290,7 @@
 					<li
 						v-for="prompt in prompts"
 						:key="prompt"
-						class="flex items-center gap-2 rounded-lg border p-2 ps-3"
+						class="flex items-center gap-2 rounded-6 border p-2 ps-3"
 					>
 						<span class="flex-1 text-p-base text-ink-gray-9">{{ prompt }}</span>
 						<Button
@@ -304,7 +304,7 @@
 			</section>
 
 			<section
-				class="space-y-2 rounded-lg bg-surface-gray-2 p-4"
+				class="space-y-2 rounded-6 bg-surface-gray-2 p-4"
 				data-testid="agent-web-chat"
 			>
 				<h2 class="text-lg-semibold text-ink-gray-9">
@@ -332,7 +332,7 @@
 				<details
 					v-for="item in faq"
 					:key="item.question"
-					class="rounded-lg border px-4 py-3"
+					class="rounded-6 border px-4 py-3"
 				>
 					<summary
 						class="cursor-pointer text-p-base font-medium text-ink-gray-9"
@@ -360,7 +360,7 @@
 				</p>
 				<div class="flex items-center gap-2">
 					<code
-						class="min-w-0 flex-1 truncate rounded bg-surface-gray-2 px-3 py-2 text-p-base text-ink-gray-9"
+						class="min-w-0 flex-1 truncate rounded-4 bg-surface-gray-2 px-3 py-2 text-p-base text-ink-gray-9"
 						>{{ curatorUrl }}</code
 					>
 					<Button

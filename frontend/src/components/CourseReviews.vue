@@ -7,7 +7,7 @@
 			:class="{ 'mb-8': visibleReviews.length }"
 		>
 			<div v-if="reviews.data?.length" class="flex items-center gap-2">
-				<LucideStar class="size-5 text-transparent fill-yellow-500" />
+				<LucideStar class="size-5 text-transparent fill-ink-amber-7" />
 				<span class="text-3xl-semibold text-ink-gray-9">
 					{{ avg_rating ? formatRating(avg_rating) : '0' }}
 				</span>
@@ -64,7 +64,7 @@
 							class="size-4 text-transparent"
 							:class="
 								i <= Math.ceil(review.rating)
-									? 'fill-yellow-500'
+									? 'fill-ink-amber-7'
 									: 'fill-surface-gray-3'
 							"
 						/>
@@ -151,12 +151,14 @@ const reviews = createResource({
 	makeParams() {
 		return { course: props.courseName }
 	},
-	auto: true,
+	auto: Boolean(props.courseName),
 }) as Resource<CourseReviewInfo[] | null>
 
 watch(
 	() => props.courseName,
-	() => reviews.reload()
+	() => {
+		if (props.courseName) reviews.reload()
+	}
 )
 
 // «3 оценки», «5 оценок»: the count picks the noun's form, which a «1 or
