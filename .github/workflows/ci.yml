@@ -49,7 +49,8 @@ jobs:
           site: frappe.local
           db-root-password: root
           frappe-branch: ${{ inputs.frappe-branch }}
-          site-config: '{"allow_tests": true, "block_endpoints": 1}'
+          # The suite creates more than Frappe's 60 users an hour.
+          site-config: '{"allow_tests": true, "block_endpoints": 1, "throttle_user_limit": 1000}'
 
       - name: Run tests
         working-directory: /home/runner/frappe-bench
