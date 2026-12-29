@@ -176,11 +176,15 @@ test.describe("Batch Creation", () => {
 		await closeOnboardingModal(page);
 
 		// Publish
-		await button(page, "Publish").click();
+		// Exact and in the header: the onboarding panel has "Publish the course".
+		const header = page.locator("header");
+		await header.getByRole("button", { name: /^Publish$/ }).click();
 		await expect(page.getByText(/Batch published/i)).toBeVisible({
 			timeout: 10000,
 		});
-		await expect(button(page, "Unpublish")).toBeVisible();
+		await expect(
+			header.getByRole("button", { name: /^Unpublish$/ })
+		).toBeVisible();
 
 		// Capture batch slug
 		const batchName = page.url().split("/").pop()!.split("#")[0];
