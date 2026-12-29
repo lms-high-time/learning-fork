@@ -259,7 +259,11 @@ const props = defineProps({
 })
 
 const panel = useAssistantPanel()
-const isOwn = computed(() => user.data?.name === props.profile.data.name)
+const isOwn = computed(
+	() =>
+		Boolean(props.profile.data.name) &&
+		user.data?.name === props.profile.data.name
+)
 // Someone else's profile, shown to the platform's roles, is read-only; so is
 // every profile while the site is being updated — the interview included, as
 // the chat's saves would fail too.
@@ -270,7 +274,10 @@ const { data, answer, state, failure, load } = useContractResource({
 	makeParams: () => ({ user: props.profile.data.name }),
 	fallback: () => __('Could not load the profile'),
 })
-load()
+// Another person's email reaches only a moderator. Asked without one, the
+// server answers about the viewer, and their own facts would appear under
+// someone else's name.
+if (props.profile.data.name) load()
 
 // The last profile read, kept through a re-read that failed: the learner
 // keeps what they were looking at and is told the refresh did not come.

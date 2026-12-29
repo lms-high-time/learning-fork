@@ -497,8 +497,8 @@ const showSkills = computed<boolean>(() => {
 // the tab alone no longer says who is looking.
 const enrollsHere = (tab?: { key: string }) =>
 	isAdmin.value && ['overview', 'dashboard'].includes(tab?.key ?? '')
-const publishesHere = (tab?: { key: string }) =>
-	['overview', 'settings'].includes(tab?.key ?? '')
+// The settings tab has a publish button of its own, next to Save.
+const publishesHere = (tab?: { key: string }) => tab?.key === 'overview'
 // Enrolling from the form in the <router-view> below moves the dashboard's
 // Enrolled stat; with no cache key the form cannot reach this resource itself.
 provide('reloadCourseDetails', () => course.reload())
